@@ -31,5 +31,6 @@
 - [ ] **3B — Core Threads, Mailbox, Shared, Canais & Mutexes (`eui` + `euc`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*` + mailbox, `shared_*` + `shared_add`, `chan_*`, `mutex_*`, `setjmp` erro, `Cleanup` alerta+`ex.err`), opcodes `200..234`, `include/std/thread.e`, `struct eu_globals` no tradutor, clone de `fe.st` + rebase de bytecode no interpretador
 - [ ] **3C — Suíte de Testes, FFI Concorrente & Sanitizers:** `t_threads.e`, `t_mailbox.e`, `t_shared.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e`, `t_thread_ffi.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
 
-### Fase 4 — Expansão v2 & Otimizações *(Futuro)*
+### Fase 4 — Expansão v2, Bônus & Otimizações *(Futuro)*
 - [ ] Primitivas v2: `cond_*`, `chan_select()` com timeout, `thread_pool` na stdlib, `shared_freeze(seq)` zero-copy somente-leitura e *auto-attach* para callbacks vindos de threads C estrangeiras
+- [ ] **Bônus (`std/try.e` / `try_call`):** biblioteca-atalho pura em Euphoria sobre `thread_create(..., 1)` + `thread_join()` oferecendo isolamento de erros estilo `try/catch` com rollback natural de globais (zero código C extra!)

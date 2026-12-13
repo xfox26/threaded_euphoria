@@ -51,10 +51,11 @@
     },
     {
       "id": "phase_4_v2_and_optimizations",
-      "name": "v2 Primitives & Advanced Optimizations",
+      "name": "v2 Primitives, Bonus Helpers & Advanced Optimizations",
       "status": "pending",
       "tasks": [
-        {"id": "P4-1", "title": "Add cond_*, chan_select() with timeout, std/thread.e thread_pool, shared_freeze(seq) zero-copy, and foreign C-thread callback auto-attach", "status": "pending"}
+        {"id": "P4-1", "title": "Add cond_*, chan_select() with timeout, std/thread.e thread_pool, shared_freeze(seq) zero-copy, and foreign C-thread callback auto-attach", "status": "pending"},
+        {"id": "P4-2", "title": "Bonus: pure-Euphoria std/try.e (try_call) helper built atop isolated thread_create(...,1)+thread_join() with zero extra C backend code", "status": "pending"}
       ]
     }
   ]

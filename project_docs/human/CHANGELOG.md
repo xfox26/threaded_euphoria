@@ -6,6 +6,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-13
 
+### Fase 2 — Especificação Técnica & API (MVP v1) Elaborada para Revisão
+- **Arquitetura aprovada pelo usuário:** Modelo Híbrido 3 (`ADR-004` e `ADR-005` aceitos).
+- **Decisões de API fechadas (`ADR-006`, `ADR-007`, `ADR-008`):**
+  - Biblioteca padrão `include std/thread.e` apoiada em `machine_func`/`machine_proc` (faixa `M_*` `200..226`).
+  - `thread_create(rid, args, auto_start = 0)` cria suspensa por padrão com 3º parâmetro opcional para início imediato + `thread_start(tid)`.
+  - Captura isolada de erro fatal por thread filha via `_Thread_local jmp_buf` (`THREAD_CRASH_ISOLATE` padrão, configurável para `THREAD_CRASH_ABORT`).
+  - Ao encerrar a `main` com threads filhas ainda ativas (`THREAD_RUNNING`), emitir alerta no `stderr`, gravar `ex.err` detalhado e encerrar imediatamente.
+  - Escopo MVP v1: `thread_*`, `chan_*` e `mutex_*`.
+  - Transporte neutro `eu_msg_t` em heap de sistema (`malloc`/`free`) para eliminar ponteiros cruzados entre slabs `_Thread_local`.
+- **Especificação publicada:** [SPEC_PHASE2.md](./SPEC_PHASE2.md) e [SPEC_PHASE2.json](../ai/SPEC_PHASE2.json), aguardando revisão do usuário antes da Fase 3.
+
 ### Fase 1 — Auditoria Profunda & Relatório de Viabilidade Concluídos
 - **Auditoria completa do código-fonte:** mapeados com linhas exatas `be_task.c/h`, `object.h`, `execute.h`, `symtab.h`, `be_alloc.c/h`, `be_execute.c`, `be_symtab.c`, `be_runtime.c`, `be_rterror.c`, `be_machine.c`, `compile.e`, `c_decl.e`, `include/euphoria.h`, `be_callc.c`, `be_w.c`, `be_socket.c` e `be_pcre.c`.
 - **Validação empírica multiplataforma:** confirmado suporte nativo a `_Thread_local`, `<stdatomic.h>`, `pthreads` (Linux) e Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE` (`-D_WIN32_WINNT=0x0600 -static`) em Linux x64, Windows x64 e Windows x86 com zero DLLs externas.

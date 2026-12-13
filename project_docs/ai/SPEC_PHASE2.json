@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0",
+  "phase": "phase_2_design_and_spec",
+  "status": "draft_awaiting_user_review",
+  "api_module": "include/std/thread.e",
+  "backing_mechanism": "machine_func / machine_proc (M_* range 200..226)",
+  "decisions": {
+    "api_exposure": "stdlib include std/thread.e via machine_func/machine_proc (no new reserved keywords)",
+    "thread_creation": "thread_create(rid, args={}, auto_start=0) creates suspended by default; optional 3rd arg auto_start=1 starts immediately; thread_start(tid) starts suspended threads; supports procedure and function",
+    "worker_crash_policy": "Isolated capture via _Thread_local jmp_buf + setjmp/longjmp in CleanUpError_va and SimpleRTFatal (default THREAD_CRASH_ISOLATE); configurable global THREAD_CRASH_ABORT",
+    "main_exit_pending_threads": "If main exits normally with THREAD_RUNNING workers, emit stderr warning + write ex.err with active thread diagnostics, then terminate immediately with non-zero exit code",
+    "v1_mvp_scope": ["thread_*", "chan_*", "mutex_*"],
+    "deferred_to_v2": ["cond_*", "shared_*", "atomic_*", "chan_select", "thread_pool", "shared_freeze"]
+  },
+  "opcodes": [
+    {"id": 200, "name": "M_THREAD_CREATE", "kind": "func", "arg": "{rid, args, auto_start}", "ret": "atom tid"},
+    {"id": 201, "name": "M_THREAD_START", "kind": "func", "arg": "tid", "ret": "integer 1|0"},
+    {"id": 202, "name": "M_THREAD_JOIN", "kind": "func", "arg": "tid", "ret": "{JOIN_OK|JOIN_ERROR, val|err_str}"},
+    {"id": 203, "name": "M_THREAD_JOIN_ALL", "kind": "proc", "arg": "0", "ret": "void"},
+    {"id": 204, "name": "M_THREAD_SELF", "kind": "func", "arg": "0", "ret": "atom tid"},
+    {"id": 205, "name": "M_THREAD_STATUS", "kind": "func", "arg": "tid", "ret": "integer status"},
+    {"id": 206, "name": "M_THREAD_ERROR", "kind": "func", "arg": "tid", "ret": "sequence err_str"},
+    {"id": 207, "name": "M_THREAD_LIST", "kind": "func", "arg": "0", "ret": "sequence of tids"},
+    {"id": 208, "name": "M_THREAD_YIELD", "kind": "proc", "arg": "0", "ret": "void"},
+    {"id": 209, "name": "M_THREAD_SLEEP", "kind": "proc", "arg": "seconds", "ret": "void"},
+    {"id": 210, "name": "M_THREAD_CPU_COUNT", "kind": "func", "arg": "0", "ret": "integer cores"},
+    {"id": 211, "name": "M_THREAD_CRASH_POLICY", "kind": "func", "arg": "policy|-1", "ret": "integer policy"},
+    {"id": 212, "name": "M_CHAN_CREATE", "kind": "func", "arg": "capacity", "ret": "atom ch"},
+    {"id": 213, "name": "M_CHAN_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_CLOSED"},
+    {"id": 214, "name": "M_CHAN_TRY_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_FULL|CHAN_CLOSED"},
+    {"id": 215, "name": "M_CHAN_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_CLOSED, val|0}"},
+    {"id": 216, "name": "M_CHAN_TRY_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_EMPTY|CHAN_CLOSED, val|0}"},
+    {"id": 217, "name": "M_CHAN_CLOSE", "kind": "proc", "arg": "ch", "ret": "void"},
+    {"id": 218, "name": "M_CHAN_IS_CLOSED", "kind": "func", "arg": "ch", "ret": "integer 1|0"},
+    {"id": 219, "name": "M_CHAN_LEN", "kind": "func", "arg": "ch", "ret": "integer"},
+    {"id": 220, "name": "M_CHAN_CAP", "kind": "func", "arg": "ch", "ret": "integer"},
+    {"id": 221, "name": "M_CHAN_DESTROY", "kind": "proc", "arg": "ch", "ret": "void"},
+    {"id": 222, "name": "M_MUTEX_CREATE", "kind": "func", "arg": "0", "ret": "atom mtx"},
+    {"id": 223, "name": "M_MUTEX_LOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
+    {"id": 224, "name": "M_MUTEX_TRYLOCK", "kind": "func", "arg": "mtx", "ret": "integer 1|0"},
+    {"id": 225, "name": "M_MUTEX_UNLOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
+    {"id": 226, "name": "M_MUTEX_DESTROY", "kind": "proc", "arg": "mtx", "ret": "void"}
+  ],
+  "new_source_files": [
+    "source/be_os_thread.h",
+    "source/be_os_thread.c",
+    "source/be_thread.h",
+    "source/be_thread.c",
+    "include/std/thread.e"
+  ],
+  "wire_transport": {
+    "struct": "eu_msg_t (flat array of eu_wire_node_t allocated via raw system malloc/free)",
+    "reason": "Guarantees zero Euphoria heap pointers (d_list/freeblk_list) ever cross threads; survives sender exit; iterative pack/unpack prevents C stack overflow."
+  },
+  "isolation_strategy": {
+    "eui": "Clone fe.st + rebase sub->u.subp.code and e_routine[] per thread; pack/unpack non-private globals via eu_msg_t; zero changes to do_exec opcode loop; _Thread_local for tpc/expr_stack/fe/tcb.",
+    "euc": "Emit module/global vars & literals inside struct eu_globals accessed via _Thread_local struct eu_globals *eu_g; register base+count in eu_startup(); pack/unpack globals on thread_create(); _Thread_local for temp_d/temp_dbl/peek*_addr/poke*_addr/rhs_slice_target/assign_slice_seq/insert_pos."
+  }
+}

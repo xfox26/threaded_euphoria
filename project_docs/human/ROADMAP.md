@@ -13,7 +13,7 @@
 - [x] Validar compilação baseline Linux (`linux-x64`) + testes `t_tasks.e` e `t_regex.e` (interpretado e traduzido: 100%)
 - [x] Validar cross-compilação baseline Windows (`windows-x64` completo + `windows-x86` runtime) + execução real via WSL2 com `-batch`
 
-### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Concluída — Aguardando Aprovação da Arquitetura)*
+### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Concluída e Aprovada)*
 - [x] Mapear toda a implementação atual de `tasks` cooperativas (`be_task.c`, `be_task.h`, opcodes, `compile.e`, `parser.e`)
 - [x] Auditar estado global da VM interpretada (`be_execute.c`, `be_runtime.c`, `be_machine.c`, `be_symtab.c`, `be_rterror.c`)
 - [x] Auditar modelo de memória e reference counting (`object.h`, `be_alloc.c`, `Ref`/`DeRef`, cache de doubles `d_list`, copy-on-write em sequences e bug `RHS_Slice`)
@@ -21,15 +21,15 @@
 - [x] Validar empiricamente `_Thread_local` + `pthreads` (Linux) e Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE` (`-static`, Win64 + Win32)
 - [x] Comparar modelos arquiteturais (1:1 compartilhado vs Go M:N vs Híbrido Isolado+Canais) e produzir [FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md) + ADRs (`ADR-004`, `ADR-005`)
 
-### Fase 2 — Especificação da API e Design Técnico *(Próxima fase após aprovação)*
-- [ ] Fechar especificação da API pública (`thread_*`, `chan_*`, `mutex_*`, `cond_*`, `shared_*`, `atomic_*`) e decisão builtins vs `std/thread.e` + `machine_func`
-- [ ] Especificar camada OS multiplataforma (`be_os_thread.h/.c`), gerenciador de threads/canais (`be_thread.h/.c`) e clonador `eu_clone_object()`
-- [ ] Especificar refatoração TLS em `eui` (clone de `fe.st` + rebase de bytecode) e `euc` (`struct eu_globals` em TLS)
+### Fase 2 — Especificação da API e Design Técnico *(Concluída — Aguardando Revisão do Usuário)*
+- [x] Fechar decisões de design com o usuário (`std/thread.e` via `machine_func`, `thread_create(rid, args, auto_start=0)`, captura isolada de erros via `setjmp`, alerta + `ex.err` na saída da `main` com threads pendentes, escopo MVP v1: `thread_*` + `chan_*` + `mutex_*`)
+- [x] Especificar API pública completa, constantes e opcodes `M_*` (`200..226`) em [SPEC_PHASE2.md](./SPEC_PHASE2.md) e [SPEC_PHASE2.json](../ai/SPEC_PHASE2.json)
+- [x] Especificar `be_os_thread.h/.c`, `be_thread.h/.c`, protocolo neutro `eu_msg_t` (`ADR-008`), captura de erro por thread e isolamento TLS em `eui` e `euc`
 
-### Fase 3 — Implementação Incremental & Verificação
-- [ ] **3A — Hardening Thread-Safe do Runtime Base:** TLS em alocador (`d_list`, `freeblk_list`), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`; fix `RHS_Slice`, `localtime_r`, locks em `user_file[]`, `be_socket.c`, `be_machine.c`/`be_callc.c`
-- [ ] **3B — Core de Threads & Canais (`eui` + `euc`):** `be_os_thread.c`, `be_thread.c`, `struct eu_globals` no tradutor, clone de VM/SymTab no interpretador, `be_task.c` per-thread
-- [ ] **3C — Suíte de Testes & Sanitizers:** `t_threads.e`, `t_channels.e`, `t_shared.e`, `t_thread_tasks.e` validados em Linux (com TSan/ASan) e Windows (`-batch` via WSL2)
+### Fase 3 — Implementação Incremental & Verificação *(Aguardando aprovação da SPEC_PHASE2.md)*
+- [ ] **3A — Hardening Thread-Safe do Runtime Base:** `be_os_thread.h/.c`, TLS em alocador (`d_list`, `freeblk_list`), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`, `be_task.c`; fix `RHS_Slice`, `localtime_r`, locks em `user_file[]`, `be_socket.c`, `be_machine.c`/`be_callc.c`
+- [ ] **3B — Core Threads, Canais & Mutexes (`eui` + `euc`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*`, `chan_*`, `mutex_*`, `setjmp` erro, `Cleanup` alerta+`ex.err`), opcodes `200..226`, `include/std/thread.e`, `struct eu_globals` no tradutor, clone de `fe.st` + rebase de bytecode no interpretador
+- [ ] **3C — Suíte de Testes & Sanitizers:** `t_threads.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
 
-### Fase 4 — Otimizações Futuras *(Opcional)*
-- [ ] `chan_select()` avançado, `thread_pool` na stdlib e `shared_freeze(seq)` zero-copy somente-leitura para grandes payloads
+### Fase 4 — Expansão v2 & Otimizações *(Futuro)*
+- [ ] Primitivas v2: `cond_*`, `shared_*` (valor compartilhado qualquer), `atomic_*`, `chan_select()` com timeout, `thread_pool` na stdlib e `shared_freeze(seq)` zero-copy somente-leitura para grandes payloads

@@ -5,10 +5,10 @@
   "upstream": "https://github.com/OpenEuphoria/euphoria",
   "upstream_base_commit": "fdac8fd9",
   "baseline_verified_commit": "0b9e2ea2",
-  "last_updated": "2026-12-13T17:00:00-03:00",
-  "current_phase": "phase_1_feasibility_analysis_completed",
-  "next_phase": "phase_2_design_and_spec",
-  "awaiting_user_decision": "Approve proposed Hybrid 1:1 Isolated-Heap + Go-Style Channels + Per-Thread Cooperative Tasks architecture (ADR-004, ADR-005) to begin Phase 2 detailed design.",
+  "last_updated": "2026-12-13T17:25:00-03:00",
+  "current_phase": "phase_2_design_and_spec_awaiting_review",
+  "next_phase": "phase_3_implementation",
+  "awaiting_user_decision": "Review and approve project_docs/human/SPEC_PHASE2.md (MVP v1 API, M_* 200..226 opcodes, eu_msg_t wire transport, isolated error handling, and main-exit pending-thread ex.err policy) before starting Phase 3A.",
   "environment": {
     "os": "Debian GNU/Linux 13 (trixie)",
     "kernel": "WSL2 x86_64",
@@ -52,11 +52,11 @@
       "tests": "i686-w64-mingw32-gcc 14 compiled eu.a (465KB) cleanly"
     }
   },
-  "feasibility_summary": {
-    "native_threads_viable": true,
-    "pure_go_mn_goroutines_viable": false,
-    "recommended_model": "ADR-004: Hybrid 1:1 OS threads + per-thread isolated heaps/globals (_Thread_local) + parent snapshot clone + Go-style channels (fast C deep-copy) + safe shared primitives + per-thread cooperative task_*",
-    "report_path": "project_docs/human/FEASIBILITY_REPORT.md"
+  "approved_architecture": {
+    "model": "ADR-004: Hybrid 1:1 OS threads + per-thread isolated heaps/globals (_Thread_local) + parent snapshot clone + Go-style channels (eu_msg_t neutral wire transport) + mutexes + per-thread cooperative task_*",
+    "os_layer": "ADR-005: POSIX pthreads (Linux) + Win32 _beginthreadex/SRWLOCK/CONDITION_VARIABLE (Windows -D_WIN32_WINNT=0x0600 -static)",
+    "mvp_v1_scope": ["thread_*", "chan_*", "mutex_*"],
+    "spec_paths": ["project_docs/human/SPEC_PHASE2.md", "project_docs/ai/SPEC_PHASE2.json"]
   },
   "active_blockers": [],
   "docs_initialized": true,

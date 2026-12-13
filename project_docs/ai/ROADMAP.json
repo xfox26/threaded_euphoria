@@ -31,30 +31,30 @@
     },
     {
       "id": "phase_2_design_and_spec",
-      "name": "API Specification & Runtime Threading Design",
-      "status": "ready_awaiting_approval",
+      "name": "API Specification & Runtime Threading Design (MVP v1)",
+      "status": "awaiting_user_review",
       "tasks": [
-        {"id": "P2-1", "title": "Finalize language API (thread_*, chan_*, mutex_*, cond_*, shared_*, atomic_*) and std/thread.e vs builtins", "status": "pending"},
-        {"id": "P2-2", "title": "Specify be_os_thread.h/.c, be_thread.h/.c, and eu_clone_object() deep-copy protocol", "status": "pending"},
-        {"id": "P2-3", "title": "Specify TLS layout for eui (fe.st clone + bytecode rebase) and euc (struct eu_globals)", "status": "pending"}
+        {"id": "P2-1", "title": "Lock user design decisions (std/thread.e, auto_start=0/1, isolated error capture, pending-thread ex.err, MVP v1 scope)", "status": "done"},
+        {"id": "P2-2", "title": "Specify std/thread.e API, constants, and M_* opcodes 200..226", "status": "done"},
+        {"id": "P2-3", "title": "Specify be_os_thread, be_thread, neutral eu_msg_t wire transport, and TLS isolation for eui & euc", "status": "done"}
       ]
     },
     {
       "id": "phase_3_implementation",
-      "name": "Incremental Implementation & Verification",
-      "status": "pending",
+      "name": "Incremental Implementation & Verification (MVP v1)",
+      "status": "pending_spec_approval",
       "tasks": [
-        {"id": "P3-1", "title": "3A: Runtime base thread-safety hardening (TLS allocator/scratch/collect/print/PRNG, RHS_Slice fix, IO/Socket/FFI locks)", "status": "pending"},
-        {"id": "P3-2", "title": "3B: Implement be_os_thread + be_thread (threads, channels, sync, shared_var, atomic) in eui & euc + TLS be_task", "status": "pending"},
+        {"id": "P3-1", "title": "3A: Runtime base thread-safety hardening (be_os_thread, TLS allocator/scratch/collect/print/PRNG/be_task, RHS_Slice fix, IO/Socket/FFI locks)", "status": "pending"},
+        {"id": "P3-2", "title": "3B: Implement be_thread (eu_msg_t, thread_*, chan_*, mutex_*, setjmp errors, pending-thread ex.err), M_* 200..226, std/thread.e, eui fe.st clone, euc struct eu_globals", "status": "pending"},
         {"id": "P3-3", "title": "3C: Concurrency & stress test suite (Linux TSan/ASan + Windows -batch WSL2 interop)", "status": "pending"}
       ]
     },
     {
-      "id": "phase_4_optimizations",
-      "name": "Optional Advanced Features & Zero-Copy",
+      "id": "phase_4_v2_and_optimizations",
+      "name": "v2 Primitives & Advanced Optimizations",
       "status": "pending",
       "tasks": [
-        {"id": "P4-1", "title": "chan_select() multiplexing, std/thread.e thread_pool, and optional shared_freeze(seq) zero-copy", "status": "pending"}
+        {"id": "P4-1", "title": "Add cond_*, shared_*, atomic_*, chan_select() with timeout, std/thread.e thread_pool, and optional shared_freeze(seq) zero-copy", "status": "pending"}
       ]
     }
   ]

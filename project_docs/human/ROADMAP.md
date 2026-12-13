@@ -2,17 +2,18 @@
 
 ## Visão Geral das Fases
 
-### Fase 0 — Setup do Ambiente, Documentação e Baseline Build *(Em andamento)*
+### Fase 0 — Setup do Ambiente, Documentação e Baseline Build *(Concluída)*
 - [x] Clonar fork `https://github.com/xfox26/threaded_euphoria`
 - [x] Configurar identidade Git (`Douglas Pereira <xfox26@gmail.com>`)
 - [x] Instalar bootstrap OpenEuphoria 4.1.0 (Linux x64) em espaço de usuário
 - [x] Criar estrutura de documentação dual (`project_docs/human/` e `project_docs/ai/`)
 - [x] Configurar regras permanentes do projeto (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`)
-- [ ] Instalar compiladores Linux (`build-essential`, `ccache`) e Windows cross-compile (`mingw-w64`, `zip`)
-- [ ] Validar compilação baseline Linux (`linux-x64`) + smoke tests
-- [ ] Validar cross-compilação baseline Windows (`windows-x64` e `windows-x86`) + verificação dos binários
+- [x] Instalar compiladores Linux (`build-essential`, `ccache`) e Windows cross-compile (`mingw-w64`, `zip`, `wget`)
+- [x] Corrigir compatibilidade com GCC 14 (`be_pcre.c`, `be_rterror.c`, `compile.e` — commit `0b9e2ea2`)
+- [x] Validar compilação baseline Linux (`linux-x64`) + testes `t_tasks.e` e `t_regex.e` (interpretado e traduzido: 100%)
+- [x] Validar cross-compilação baseline Windows (`windows-x64` completo + `windows-x86` runtime) + execução real via WSL2 com `-batch`
 
-### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Próximo passo)*
+### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Pronta para iniciar)*
 - [ ] Mapear toda a implementação atual de `tasks` cooperativas (`be_task.c`, `be_task.h`, opcodes, `compile.e`, `parser.e`)
 - [ ] Auditar estado global da VM interpretada (`be_execute.c`, `be_runtime.c`, `be_machine.c`, `be_symtab.c`, `be_rterror.c`)
 - [ ] Auditar modelo de memória e reference counting (`object.h`, `be_alloc.c`, `Ref`/`DeRef`, cache de doubles, copy-on-write em sequences)

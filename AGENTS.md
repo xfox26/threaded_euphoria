@@ -69,7 +69,11 @@ Every meaningful change, architectural discovery, build experiment, or decision 
 - **Bootstrap Euphoria:** Installed at `~/.local/opt/euphoria-4.1.0-Linux-x64` with executables symlinked in `~/.local/bin` (`eui`, `euc`, etc.). Ensure `PATH="$HOME/.local/bin:$PATH"` in non-login shells.
 - **Linux Build:** Verify native `linux-x64` compilation (interpreter `eui`, translator `euc`, backend `eub`, runtime libraries `eu.a`/`euso.a`, and tests).
 - **Windows Cross-Compile:** Verify `windows-x64` (and `windows-x86` when relevant) via MinGW-w64 (`x86_64-w64-mingw32-gcc` / `i686-w64-mingw32-gcc`) using `source/build.mak` or `source/configure`.
-- **Baseline Safety:** Never modify upstream runtime/compiler source files before baseline builds pass and changes are planned in the roadmap.
+- **CRITICAL — Running Windows `.exe` Binaries (`-batch` Switch):**
+  - **ALWAYS pass `-batch`** when invoking Windows Euphoria executables (`eui.exe`, `euc.exe`, etc.) in automated shells/WSL2 interop, and redirect stdin from `</dev/null` as extra safety. Without `-batch`, Windows Euphoria pauses with a `"press any key and window will close ..."` prompt and hangs non-interactive commands.
+  - When invoking Windows `.exe` via WSL2 interop, **never** pass Linux absolute paths starting with `/` (e.g., `/tmp/foo.ex`) as file arguments — Windows Euphoria treats leading `/` as a CLI switch; use relative paths instead (e.g., `cd /tmp && .../eui.exe -batch foo.ex`).
+- **Avoiding `build.mak` Parallel Races:** Run `config-<platform>.gnu` sequentially first, and invoke top-level targets (`library`, `backend`, `interpreter`, `translator`, `tools`) sequentially while keeping `-j$(nproc)` inside each invocation to prevent races on shared `config.gnu` and appended `init-.c`.
+- **Baseline Safety:** Baseline builds for Linux (`linux-x64`) and Windows (`windows-x64`, `windows-x86` library) are verified passing on GCC 14 (`0b9e2ea2`). Keep both platforms green after every future change.
 
 ---
 

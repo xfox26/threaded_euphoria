@@ -4,9 +4,10 @@
   "repository": "https://github.com/xfox26/threaded_euphoria",
   "upstream": "https://github.com/OpenEuphoria/euphoria",
   "upstream_base_commit": "fdac8fd9",
-  "last_updated": "2026-12-13T16:00:00-03:00",
-  "current_phase": "phase_0_setup_and_baseline_build",
-  "next_phase": "phase_1_feasibility_analysis",
+  "baseline_verified_commit": "0b9e2ea2",
+  "last_updated": "2026-12-13T16:45:00-03:00",
+  "current_phase": "phase_1_feasibility_analysis",
+  "next_phase": "phase_2_design_and_spec",
   "environment": {
     "os": "Debian GNU/Linux 13 (trixie)",
     "kernel": "WSL2 x86_64",
@@ -21,26 +22,34 @@
       "verified": true
     },
     "toolchains": {
-      "linux_gcc": "missing_requires_sudo_apt",
-      "make": "missing_requires_sudo_apt",
-      "ccache": "missing_requires_sudo_apt",
-      "mingw_w64_x86_64": "missing_requires_sudo_apt",
-      "mingw_w64_i686": "missing_requires_sudo_apt",
-      "zip": "missing_requires_sudo_apt"
+      "linux_gcc": "14.2.0",
+      "make": "4.4.1",
+      "ccache": "4.11.2",
+      "mingw_w64_x86_64": "14-win32",
+      "mingw_w64_i686": "14-win32",
+      "windres": "2.44",
+      "zip": "installed",
+      "wget": "installed"
     }
   },
   "baseline_builds": {
-    "linux_x64": "pending_toolchains",
-    "windows_x64": "pending_toolchains",
-    "windows_x86": "pending_toolchains"
-  },
-  "active_blockers": [
-    {
-      "id": "BLK-001",
-      "summary": "sudo password required to install apt packages (build-essential, ccache, mingw-w64 x64/x86, zip, wget)",
-      "resolution": "User runs apt-get install command in WSL terminal, then agent verifies Linux and Windows baseline builds."
+    "linux_x64": {
+      "status": "passed",
+      "artifacts": ["eu.a", "eudbg.a", "euso.a", "eusodbg.a", "eub", "eui", "euc", "eubind", "eucoverage", "eudis", "eudist", "eushroud", "eutest"],
+      "tests": "eutest t_tasks.e t_regex.e (interpreted + translated): 4/4 passed (100%)"
+    },
+    "windows_x64": {
+      "status": "passed",
+      "artifacts": ["eu.a", "eub.exe", "eubw.exe", "eui.exe", "euiw.exe", "euc.exe", "eubind.exe", "eucoverage.exe", "eudis.exe", "eudist.exe", "eushroud.exe", "eutest.exe"],
+      "tests": "WSL2 interop (-batch): t_tasks.e 2/2 passed, t_regex.e 116/116 passed, cross-translated ver_win64.exe executed cleanly (platform=2)"
+    },
+    "windows_x86": {
+      "status": "passed_runtime_lib",
+      "artifacts": ["eu.a"],
+      "tests": "i686-w64-mingw32-gcc 14 compiled eu.a (465KB) cleanly"
     }
-  ],
+  },
+  "active_blockers": [],
   "docs_initialized": true,
   "global_rules_configured": true
 }

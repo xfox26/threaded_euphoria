@@ -23,9 +23,7 @@ O frontend do OpenEuphoria (interpretador `eui`, tradutor `euc`, binder e utilit
   eui -v
   ```
 
-### 1.2 Pacotes do Sistema (Debian 13 / apt)
-
-Para compilar nativamente em Linux (`x86_64`) e realizar cross-compile para Windows (`x64` e `x86`), instale os pacotes abaixo:
+### 1.2 Pacotes do Sistema (Debian 13 / apt) — **Instalados e Verificados**
 
 ```bash
 sudo apt-get update
@@ -40,59 +38,74 @@ sudo apt-get install -y \
   wget
 ```
 
-> **Nota:** `build-essential` fornece `gcc`, `g++`, `make`, `libc6-dev` e `binutils` para Linux x64. Os pacotes `*-mingw-w64-*` fornecem `x86_64-w64-mingw32-gcc`, `i686-w64-mingw32-gcc` e `windres` para cross-compile Windows.
+Versões verificadas neste ambiente:
+- `gcc (Debian 14.2.0-19) 14.2.0`
+- `GNU Make 4.4.1`
+- `ccache 4.11.2`
+- `x86_64-w64-mingw32-gcc (GCC) 14-win32` + `GNU windres 2.44`
+- `i686-w64-mingw32-gcc (GCC) 14-win32` + `GNU windres 2.44`
+
+> **Compatibilidade GCC 14 (commit `0b9e2ea2`):** O GCC 14 passou a tratar `-Wincompatible-pointer-types`, `-Wint-conversion`, `-Wimplicit-int` e `-Wimplicit-function-declaration` como erros por padrão. Foram aplicadas 3 correções mínimas upstream-safe em `source/be_pcre.c`, `source/be_rterror.c` e `source/compile.e` para compilação limpa tanto em Linux quanto em Windows.
 
 ---
 
 ## 2. Comandos de Compilação
 
-O OpenEuphoria fornece dois fluxos oficiais na pasta `source/`:
+### Fluxo Recomendado — `build.mak` (sem race conditions paralelas)
 
-### Fluxo A — `build.mak` (Recomendado, idêntico ao CI oficial)
-
-```bash
-cd /home/doug/threadEU/source
-export PATH="$HOME/.local/bin:$PATH"
-
-# Linux x64 (gera eubin nativo, bibliotecas, interpretador, tradutor e ferramentas)
-make -f build.mak -j$(nproc) PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 library backend interpreter translator tools
-
-# Windows x64 (cross-compile via x86_64-w64-mingw32-gcc)
-make -f build.mak -j$(nproc) PLATFORM=windows-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 library backend interpreter translator tools
-
-# Windows x86 (cross-compile via i686-w64-mingw32-gcc)
-make -f build.mak -j$(nproc) PLATFORM=windows-x86 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 library backend interpreter translator tools
-```
-
-### Fluxo B — `./configure` + `make` (Desenvolvimento rápido em diretório dedicado)
+> **Importante:** Ao usar `build.mak` com `-j$(nproc)`, execute primeiro a etapa de `eubin` (uma única vez) e depois cada alvo top-level (`config-*.gnu`, `library`, `backend`, `interpreter`, `translator`, `tools`) em sequência mantendo `-j$(nproc)` dentro de cada comando. Chamar vários alvos top-level simultaneamente em um único `make -j` pode causar race condition em `config.gnu` e na concatenação de `init-.c`.
 
 ```bash
 cd /home/doug/threadEU/source
 export PATH="$HOME/.local/bin:$PATH"
 
-# Linux x64
-./configure --arch x86_64 --plat LINUX --build ./build-linux-x64 --eubin "$HOME/.local/opt/euphoria-4.1.0-Linux-x64/bin"
-make -j$(nproc)
+# 0) Bootstrap nativo eubin (executar uma vez)
+make -f build.mak -j$(nproc) PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 eubin
 
-# Windows x64
-./configure --arch x86_64 --plat WINDOWS --cc-prefix x86_64-w64-mingw32- --build ./build-windows-x64 --eubin "$HOME/.local/opt/euphoria-4.1.0-Linux-x64/bin"
-make -j$(nproc)
+# 1) Linux x64
+make -f build.mak PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-linux-x64.gnu
+for t in library shared-library debug-library debug-shared-library backend interpreter translator tools; do
+  make -f build.mak -j$(nproc) PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
+done
+
+# 2) Windows x64 (cross-compile via x86_64-w64-mingw32-gcc)
+make -f build.mak PLATFORM=windows-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-windows-x64.gnu
+for t in library backend interpreter translator tools; do
+  make -f build.mak -j$(nproc) PLATFORM=windows-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
+done
+
+# 3) Windows x86 (cross-compile via i686-w64-mingw32-gcc)
+make -f build.mak PLATFORM=windows-x86 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-windows-x86.gnu
+make -f build.mak -j$(nproc) PLATFORM=windows-x86 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 library
 ```
 
 ---
 
 ## 3. Verificação e Testes
 
-- **Linux:** executar `./build-linux-x64/eui -v`, rodar scripts de smoke test e a suíte `eutest` em `tests/`.
-- **Windows:** validar artefatos gerados (`file build-windows-x64/eui.exe`, `euc.exe`, `eub.exe`, `eu.a`) e, sob WSL2, é possível inclusive executar `build-windows-x64/eui.exe -v` diretamente via interoperabilidade do WSL2 com Windows!
+### Linux x64
+```bash
+cd /home/doug/threadEU/tests
+../source/build-linux-x64/eutest \
+  -eui ../source/build-linux-x64/eui \
+  -euc ../source/build-linux-x64/euc \
+  -cc gcc \
+  -lib ../source/build-linux-x64/eu.a \
+  -i ../include t_tasks.e t_regex.e
+```
+
+### Windows x64 (via interoperabilidade do WSL2)
+> **REGRA CRÍTICA (`-batch`):** Sempre passe a flag **`-batch`** ao executar binários Windows do Euphoria (`eui.exe`, `euc.exe`, etc.) via terminal/automação (e redirecione `</dev/null`). Sem `-batch`, o executável Windows exibe o prompt interativo *"press any key and window will close ..."* e trava a execução automatizada.
+>
+> **Caminhos em WSL2:** Não passe caminhos absolutos Linux começando com `/` como argumentos de arquivo para `eui.exe` — no Windows, `/` é interpretado como opção de linha de comando. Use caminhos relativos (ex.: `cd /home/doug/threadEU/tests && ../source/build-windows-x64/eui.exe -batch -i ../include t_tasks.e -log </dev/null`).
 
 ---
 
 ## 4. Status Atual dos Builds Baseline
 
-| Alvo | Status | Observações |
+| Alvo | Status | Verificação Realizada |
 | :--- | :--- | :--- |
-| Bootstrap `eui` 4.1.0 | **OK** | Instalado em `~/.local/opt/euphoria-4.1.0-Linux-x64` e verificado |
-| Linux `x86_64` | **Pendente** | Aguardando instalação dos pacotes `apt` (`build-essential`, `ccache`) |
-| Windows `x86_64` | **Pendente** | Aguardando instalação dos pacotes `apt` (`mingw-w64`) |
-| Windows `x86` | **Pendente** | Aguardando instalação dos pacotes `apt` (`mingw-w64`) |
+| Bootstrap `eui` 4.1.0 | **OK** | `~/.local/opt/euphoria-4.1.0-Linux-x64` verificado |
+| Linux `linux-x64` | **OK** | `eu.a`, `eudbg.a`, `euso.a`, `eusodbg.a`, `eub`, `eui`, `euc`, `tools`; `eutest` em `t_tasks.e` e `t_regex.e` (interpretado + traduzido): **4/4 (100%)** |
+| Windows `windows-x64` | **OK** | `eu.a`, `eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `euc.exe`, `tools`; executado no Windows via WSL2 (`-batch`): `t_tasks.e` (**2/2**), `t_regex.e` (**116/116**) e cross-tradução `.ex` → `.exe` executada (`platform=2`) |
+| Windows `windows-x86` | **OK** | Runtime `eu.a` (32-bit) cross-compilado com sucesso via `i686-w64-mingw32-gcc` (GCC 14) |

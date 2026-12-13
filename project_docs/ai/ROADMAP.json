@@ -4,21 +4,22 @@
     {
       "id": "phase_0_setup_and_baseline_build",
       "name": "Environment Setup, Documentation & Baseline Builds",
-      "status": "in_progress",
+      "status": "done",
       "tasks": [
         {"id": "P0-1", "title": "Clone threaded_euphoria fork and configure git identity", "status": "done"},
         {"id": "P0-2", "title": "Install and verify Euphoria 4.1.0 Linux x64 bootstrap", "status": "done"},
         {"id": "P0-3", "title": "Create dual documentation (project_docs/human and project_docs/ai)", "status": "done"},
         {"id": "P0-4", "title": "Create permanent global agent config (AGENTS.md + GEMINI.md/CLAUDE.md symlinks)", "status": "done"},
-        {"id": "P0-5", "title": "Install Linux GCC/make/ccache and MinGW-w64 cross-compilers via apt", "status": "blocked_user_sudo"},
-        {"id": "P0-6", "title": "Build and verify baseline Linux x64 binaries (eui, euc, eub, eu.a, tools)", "status": "pending"},
-        {"id": "P0-7", "title": "Build and verify baseline Windows cross-compile binaries (windows-x64, windows-x86)", "status": "pending"}
+        {"id": "P0-5", "title": "Install Linux GCC/make/ccache and MinGW-w64 cross-compilers via apt", "status": "done"},
+        {"id": "P0-6", "title": "Fix GCC 14 strict type/implicit-int errors (be_pcre.c, be_rterror.c, compile.e)", "status": "done"},
+        {"id": "P0-7", "title": "Build and verify baseline Linux x64 binaries (eui, euc, eub, libs, tools, tests)", "status": "done"},
+        {"id": "P0-8", "title": "Build and verify baseline Windows cross-compile binaries (windows-x64 full + windows-x86 runtime)", "status": "done"}
       ]
     },
     {
       "id": "phase_1_feasibility_analysis",
       "name": "Deep Codebase Audit & Threading Feasibility Analysis",
-      "status": "pending",
+      "status": "ready",
       "tasks": [
         {"id": "P1-1", "title": "Audit cooperative task subsystem (be_task.c/h, VM opcodes, translator emission)", "status": "pending"},
         {"id": "P1-2", "title": "Audit VM and runtime global mutable state (be_execute.c, be_runtime.c, be_machine.c, be_symtab.c, be_rterror.c)", "status": "pending"},

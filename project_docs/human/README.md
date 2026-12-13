@@ -16,7 +16,7 @@ A documentação do fork é mantida em `project_docs/` (separada de `docs/`, que
 ### Leitura Humana (`project_docs/human/`)
 - **[BUILD_GUIDE.md](./BUILD_GUIDE.md)** — Setup do ambiente Linux (Debian/WSL2), bootstrap Euphoria 4.1.0, dependências e comandos de compilação para Linux e cross-compile para Windows.
 - **[FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md)** — Relatório completo da Fase 1: auditoria linha-a-linha do runtime/VM/tradutor, comparação de modelos (1:1 compartilhado vs Go M:N vs Híbrido Isolado+Canais) e proposta de API/arquitetura.
-- **[SPEC_PHASE2.md](./SPEC_PHASE2.md)** — Especificação Técnica & API da Fase 2 (MVP v1): `std/thread.e`, opcodes `M_*` (`200..226`), `be_os_thread`, `be_thread`, transporte neutro `eu_msg_t`, captura de erros, alerta+`ex.err` na saída e design TLS em `eui`/`euc`.
+- **[SPEC_PHASE2.md](./SPEC_PHASE2.md)** — Especificação Técnica & API da Fase 2 (MVP v1 — Opção C): `std/thread.e`, opcodes `M_*` (`200..234`), mailbox por thread, `shared_*` (+ `shared_add`), `chan_*`, `mutex_*`, transporte neutro `eu_msg_t`, contrato de C FFI/callbacks e design TLS em `eui`/`euc`.
 - **[ROADMAP.md](./ROADMAP.md)** — Fases do projeto, critérios de aceite e status atual.
 - **[ARCHITECTURE_NOTES.md](./ARCHITECTURE_NOTES.md)** — Resumo técnico da arquitetura interna do OpenEuphoria e decisões de design de threading.
 - **[CHANGELOG.md](./CHANGELOG.md)** — Histórico cronológico das alterações, validações e decisões.

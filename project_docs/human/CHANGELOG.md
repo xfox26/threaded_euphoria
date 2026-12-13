@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-13
 
+### Fase 2 — Atualização da Spec para Opção C + `shared_add` e Contrato de C FFI/Callbacks
+- **Opção C adotada na SPEC (`ADR-006` atualizado):** MVP v1 agora inclui mailbox direta por thread (`thread_send`, `thread_recv`, `thread_try_recv`) e variáveis compartilhadas seguras (`shared_create`, `shared_get`, `shared_set`, `shared_add`, `shared_destroy`) junto com `chan_*` e `mutex_*` (faixa `M_*` `200..234`).
+- **Contrato de C FFI & Callbacks adicionado (`ADR-009`, Seção 6 de `SPEC_PHASE2.md`):** `c_routine` em blocos fixos lock-free, `open_dll_list`/`CallBack()` sob mutex sem revogar `RX`, `call_back_arg1..9` na stack C, resolução determinística via `symtab_index` no `eui`, suporte completo a callbacks síncronos em qualquer thread Euphoria na v1 e guarda explícita `eu_thread_is_attached()` contra threads C estrangeiras (auto-attach na v2).
+
 ### Fase 2 — Especificação Técnica & API (MVP v1) Elaborada para Revisão
 - **Arquitetura aprovada pelo usuário:** Modelo Híbrido 3 (`ADR-004` e `ADR-005` aceitos).
 - **Decisões de API fechadas (`ADR-006`, `ADR-007`, `ADR-008`):**

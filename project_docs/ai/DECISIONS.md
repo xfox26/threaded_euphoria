@@ -42,12 +42,12 @@
 - **Decision:** Implement a thin internal OS abstraction (`source/be_os_thread.h`, `source/be_os_thread.c`) backed by POSIX `pthreads` on Linux/Unix and native Win32 APIs (`_beginthreadex`, `SRWLOCK`, `CONDITION_VARIABLE`, `-D_WIN32_WINNT=0x0600`) on Windows, plus C11 `_Thread_local` and `<stdatomic.h>`.
 - **Consequences:** Empirically verified on Linux x64, Windows x64, and Windows x86 with `-static` and zero extra DLL dependencies (minimum Windows target: Vista/Server 2008+).
 
-### [ADR-006] Standard Library Exposure (`include std/thread.e`) via `M_*` Opcodes `200..226`
+### [ADR-006] Standard Library Exposure (`include std/thread.e`) via `M_*` Opcodes `200..234` (Option C + `shared_add`)
 - **Date:** 2026-12-13
-- **Status:** Accepted (User decision A1 & A5)
-- **Context:** Adding new parser keywords risks breaking legacy Euphoria programs and increases frontend churn; upstream `source/execute.h` ends at `M_MACHINE_INFO = 106`.
-- **Decision:** Expose MVP v1 (`thread_*`, `chan_*`, `mutex_*`) through `include/std/thread.e` backed by `machine_func`/`machine_proc` opcodes `200..226` (reserving `107..199` for upstream compatibility).
-- **Consequences:** Zero breaking changes to parser/scanner/IL; follows the same pattern as `std/regex.e` and `std/socket.e`.
+- **Status:** Accepted (User decision: Option C + `shared_add`)
+- **Context:** Adding new parser keywords risks breaking legacy Euphoria programs and increases frontend churn; upstream `source/execute.h` ends at `M_MACHINE_INFO = 106`. For idiomatic Euphoria ergonomics, users benefit from direct thread mailboxes (`thread_send`/`thread_recv`) and safe shared variables (`shared_*` + `shared_add`) alongside Go-style channels (`chan_*`) and `mutex_*`.
+- **Decision:** Expose MVP v1 (Option C) through `include/std/thread.e` backed by `machine_func`/`machine_proc` opcodes `200..234` (reserving `107..199` for upstream compatibility): `thread_*` (lifecycle + per-thread mailbox), `chan_*`, `mutex_*`, and `shared_*` (including atomic `shared_add`).
+- **Consequences:** Zero breaking changes to parser/scanner/IL; idiomatic Euphoria ergonomics covering futures, mailboxes, shared state, worker-pool channels, and critical sections on a single `eu_msg_t` transport engine.
 
 ### [ADR-007] Thread Lifecycle, Isolated Error Capture & Main-Exit Pending-Thread Diagnostics
 - **Date:** 2026-12-13
@@ -56,12 +56,22 @@
 - **Decision:**
   1. `thread_create(rid, args={}, auto_start=0)` creates suspended by default; optional 3rd parameter `auto_start=1` starts immediately; `thread_start(tid)` starts suspended threads; supports both `procedure` and `function`.
   2. Worker fatal errors (`CleanUpError_va`, `SimpleRTFatal`) are captured per-thread via `_Thread_local jmp_buf` (`setjmp`/`longjmp`) under default `THREAD_CRASH_ISOLATE`, surfaced via `thread_join(tid)` (`{JOIN_ERROR, msg}`) and `thread_error(tid)`; configurable to `THREAD_CRASH_ABORT`.
-  3. When `main` (thread 0) exits normally while worker threads are still `THREAD_RUNNING`, emit a stderr alert AND write `ex.err` with active thread diagnostics, then terminate the process immediately.
+  3. When `main` (thread 0) exits normally while worker threads are still `THREAD_RUNNING`, emit a stderr alert AND write `ex.err` with active thread diagnostics, `fflush(NULL)`, then `_exit(1)`.
 - **Consequences:** Ergonomic flexibility; safe worker isolation; zero silent thread leaks at exit.
 
 ### [ADR-008] Neutral System-Heap Wire Transport (`eu_msg_t`) for Cross-Thread Object Transfer
 - **Date:** 2026-12-13
-- **Status:** Proposed (Phase 2 Spec — Awaiting Review)
+- **Status:** Accepted (Option C approved)
 - **Context:** Under isolated per-thread heaps (`_Thread_local d_list` and Windows `freeblk_list`), passing raw Euphoria heap pointers across threads causes use-after-free when the sender thread exits and frees its slabs.
-- **Decision:** Pack all cross-thread Euphoria `object` payloads (`args`, parent globals snapshot, `chan_send`/`chan_recv`, `thread_join` return value) into a flat, iteratively-built `eu_msg_t` allocated via raw system `malloc`/`free` (outside `d_list`/`freeblk_list`), unpacked into the receiver's own `_Thread_local` heap.
-- **Consequences:** Zero cross-thread Euphoria heap pointers; messages survive sender termination; 1 single allocation per message; immune to C stack overflow on deeply nested sequences.
+- **Decision:** Pack all cross-thread Euphoria `object` payloads (`args`, parent globals snapshot, `thread_send`/`thread_recv`, `chan_send`/`chan_recv`, `shared_get`/`shared_set`, `thread_join` return value) into a flat, iteratively-built `eu_msg_t` allocated via raw system `malloc`/`free` (with inline scalar fast-path for `shared_var`), unpacked into the receiver's own `_Thread_local` heap. Do not transfer `cleanup_ptr`/`delete_routine`.
+- **Consequences:** Zero cross-thread Euphoria heap pointers; messages survive sender termination; 1 single allocation per message; immune to C stack overflow on deeply nested sequences; prevents double-free of external C handles.
+
+### [ADR-009] External C FFI & Callback Threading Contract (v1)
+- **Date:** 2026-12-13
+- **Status:** Accepted (Phase 2 Spec)
+- **Context:** Real-world threaded Euphoria programs call external C libraries (e.g. `libcurl`, `sqlite3`) and register C callbacks (`call_back()`).
+- **Decision:**
+  1. Migrate `c_routine[]` to fixed 256-entry chunks so `call_c()` reads lock-free without UAF during concurrent `define_c_func/proc`; protect `open_dll_list` and `CallBack()` JIT page allocator with mutexes (never revoking `RX` on active callback pages).
+  2. Move `call_back_arg1..9` and `call_back_result` from global singletons to C stack locals; store immutable `symtab_index` in `eui` callbacks so callbacks created in `main` or any worker resolve cleanly on any Euphoria thread.
+  3. Support synchronous callbacks invoked on any Euphoria-managed thread (`main` or `thread_create`) in v1; explicitly guard/reject foreign C-library-created threads via `eu_thread_is_attached()` in v1 (deferring foreign-thread auto-attach to v2).
+- **Consequences:** Parallel blocking FFI (e.g. concurrent `curl_easy_perform()` with `CURLOPT_WRITEFUNCTION`) runs natively without GIL or data races; foreign C threads fail cleanly instead of segfaulting.

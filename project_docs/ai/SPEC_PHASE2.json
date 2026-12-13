@@ -1,16 +1,21 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "phase": "phase_2_design_and_spec",
-  "status": "draft_awaiting_user_review",
+  "status": "updated_option_c_awaiting_final_go",
   "api_module": "include/std/thread.e",
-  "backing_mechanism": "machine_func / machine_proc (M_* range 200..226)",
+  "backing_mechanism": "machine_func / machine_proc (M_* range 200..234)",
   "decisions": {
     "api_exposure": "stdlib include std/thread.e via machine_func/machine_proc (no new reserved keywords)",
     "thread_creation": "thread_create(rid, args={}, auto_start=0) creates suspended by default; optional 3rd arg auto_start=1 starts immediately; thread_start(tid) starts suspended threads; supports procedure and function",
     "worker_crash_policy": "Isolated capture via _Thread_local jmp_buf + setjmp/longjmp in CleanUpError_va and SimpleRTFatal (default THREAD_CRASH_ISOLATE); configurable global THREAD_CRASH_ABORT",
-    "main_exit_pending_threads": "If main exits normally with THREAD_RUNNING workers, emit stderr warning + write ex.err with active thread diagnostics, then terminate immediately with non-zero exit code",
-    "v1_mvp_scope": ["thread_*", "chan_*", "mutex_*"],
-    "deferred_to_v2": ["cond_*", "shared_*", "atomic_*", "chan_select", "thread_pool", "shared_freeze"]
+    "main_exit_pending_threads": "If main exits normally with THREAD_RUNNING workers, emit stderr warning + write ex.err with active thread diagnostics, fflush(NULL), then _exit(1)",
+    "v1_mvp_scope_option_c": [
+      "thread_* (lifecycle + embedded per-thread mailbox: thread_send, thread_recv, thread_try_recv)",
+      "shared_* (shared_create, shared_get, shared_set, shared_add, shared_destroy)",
+      "chan_* (buffered/unbuffered, send/try_send/recv/try_recv/close/is_closed/len/cap/destroy)",
+      "mutex_* (create/lock/trylock/unlock/destroy)"
+    ],
+    "deferred_to_v2": ["cond_*", "chan_select", "thread_pool", "shared_freeze", "foreign_c_thread_callback_auto_attach"]
   },
   "opcodes": [
     {"id": 200, "name": "M_THREAD_CREATE", "kind": "func", "arg": "{rid, args, auto_start}", "ret": "atom tid"},
@@ -25,22 +30,39 @@
     {"id": 209, "name": "M_THREAD_SLEEP", "kind": "proc", "arg": "seconds", "ret": "void"},
     {"id": 210, "name": "M_THREAD_CPU_COUNT", "kind": "func", "arg": "0", "ret": "integer cores"},
     {"id": 211, "name": "M_THREAD_CRASH_POLICY", "kind": "func", "arg": "policy|-1", "ret": "integer policy"},
-    {"id": 212, "name": "M_CHAN_CREATE", "kind": "func", "arg": "capacity", "ret": "atom ch"},
-    {"id": 213, "name": "M_CHAN_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_CLOSED"},
-    {"id": 214, "name": "M_CHAN_TRY_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_FULL|CHAN_CLOSED"},
-    {"id": 215, "name": "M_CHAN_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_CLOSED, val|0}"},
-    {"id": 216, "name": "M_CHAN_TRY_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_EMPTY|CHAN_CLOSED, val|0}"},
-    {"id": 217, "name": "M_CHAN_CLOSE", "kind": "proc", "arg": "ch", "ret": "void"},
-    {"id": 218, "name": "M_CHAN_IS_CLOSED", "kind": "func", "arg": "ch", "ret": "integer 1|0"},
-    {"id": 219, "name": "M_CHAN_LEN", "kind": "func", "arg": "ch", "ret": "integer"},
-    {"id": 220, "name": "M_CHAN_CAP", "kind": "func", "arg": "ch", "ret": "integer"},
-    {"id": 221, "name": "M_CHAN_DESTROY", "kind": "proc", "arg": "ch", "ret": "void"},
-    {"id": 222, "name": "M_MUTEX_CREATE", "kind": "func", "arg": "0", "ret": "atom mtx"},
-    {"id": 223, "name": "M_MUTEX_LOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
-    {"id": 224, "name": "M_MUTEX_TRYLOCK", "kind": "func", "arg": "mtx", "ret": "integer 1|0"},
-    {"id": 225, "name": "M_MUTEX_UNLOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
-    {"id": 226, "name": "M_MUTEX_DESTROY", "kind": "proc", "arg": "mtx", "ret": "void"}
+    {"id": 212, "name": "M_THREAD_SEND", "kind": "func", "arg": "{tid, msg}", "ret": "integer 1|0"},
+    {"id": 213, "name": "M_THREAD_RECV", "kind": "func", "arg": "0", "ret": "object msg"},
+    {"id": 214, "name": "M_THREAD_TRY_RECV", "kind": "func", "arg": "0", "ret": "{CHAN_OK|CHAN_EMPTY, msg|0}"},
+    {"id": 215, "name": "M_CHAN_CREATE", "kind": "func", "arg": "capacity", "ret": "atom ch"},
+    {"id": 216, "name": "M_CHAN_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_CLOSED"},
+    {"id": 217, "name": "M_CHAN_TRY_SEND", "kind": "func", "arg": "{ch, val}", "ret": "integer CHAN_OK|CHAN_FULL|CHAN_CLOSED"},
+    {"id": 218, "name": "M_CHAN_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_CLOSED, val|0}"},
+    {"id": 219, "name": "M_CHAN_TRY_RECV", "kind": "func", "arg": "ch", "ret": "{CHAN_OK|CHAN_EMPTY|CHAN_CLOSED, val|0}"},
+    {"id": 220, "name": "M_CHAN_CLOSE", "kind": "proc", "arg": "ch", "ret": "void"},
+    {"id": 221, "name": "M_CHAN_IS_CLOSED", "kind": "func", "arg": "ch", "ret": "integer 1|0"},
+    {"id": 222, "name": "M_CHAN_LEN", "kind": "func", "arg": "ch", "ret": "integer"},
+    {"id": 223, "name": "M_CHAN_CAP", "kind": "func", "arg": "ch", "ret": "integer"},
+    {"id": 224, "name": "M_CHAN_DESTROY", "kind": "proc", "arg": "ch", "ret": "void"},
+    {"id": 225, "name": "M_MUTEX_CREATE", "kind": "func", "arg": "0", "ret": "atom mtx"},
+    {"id": 226, "name": "M_MUTEX_LOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
+    {"id": 227, "name": "M_MUTEX_TRYLOCK", "kind": "func", "arg": "mtx", "ret": "integer 1|0"},
+    {"id": 228, "name": "M_MUTEX_UNLOCK", "kind": "proc", "arg": "mtx", "ret": "void"},
+    {"id": 229, "name": "M_MUTEX_DESTROY", "kind": "proc", "arg": "mtx", "ret": "void"},
+    {"id": 230, "name": "M_SHARED_CREATE", "kind": "func", "arg": "initial_val", "ret": "atom sv"},
+    {"id": 231, "name": "M_SHARED_GET", "kind": "func", "arg": "sv", "ret": "object val"},
+    {"id": 232, "name": "M_SHARED_SET", "kind": "proc", "arg": "{sv, val}", "ret": "void"},
+    {"id": 233, "name": "M_SHARED_ADD", "kind": "func", "arg": "{sv, delta}", "ret": "atom new_val"},
+    {"id": 234, "name": "M_SHARED_DESTROY", "kind": "proc", "arg": "sv", "ret": "void"}
   ],
+  "ffi_and_callbacks": {
+    "c_routine_table": "Migrate from realloc'd flat array to fixed 256-entry chunks so call_c() reads lock-free without UAF during concurrent define_c_func/proc",
+    "open_dll_list": "Mutex-protected",
+    "callback_jit_allocator": "Mutex-protected page allocation without revoking RX permissions of active trampolines",
+    "callback_args": "Move call_back_arg1..9 and call_back_result from global singletons to C stack locals",
+    "eui_callback_resolution": "Store immutable symtab_index alongside rid so callbacks created in main or any worker resolve cleanly on any Euphoria thread",
+    "same_thread_sync_callbacks": "100% supported in v1 (e.g., libcurl CURLOPT_WRITEFUNCTION during curl_easy_perform, qsort, Win32 EnumWindows)",
+    "foreign_c_thread_callbacks": "Explicitly rejected via eu_thread_is_attached() guard in v1 (no silent crash); auto-attach planned for v2"
+  },
   "new_source_files": [
     "source/be_os_thread.h",
     "source/be_os_thread.c",
@@ -49,11 +71,7 @@
     "include/std/thread.e"
   ],
   "wire_transport": {
-    "struct": "eu_msg_t (flat array of eu_wire_node_t allocated via raw system malloc/free)",
-    "reason": "Guarantees zero Euphoria heap pointers (d_list/freeblk_list) ever cross threads; survives sender exit; iterative pack/unpack prevents C stack overflow."
-  },
-  "isolation_strategy": {
-    "eui": "Clone fe.st + rebase sub->u.subp.code and e_routine[] per thread; pack/unpack non-private globals via eu_msg_t; zero changes to do_exec opcode loop; _Thread_local for tpc/expr_stack/fe/tcb.",
-    "euc": "Emit module/global vars & literals inside struct eu_globals accessed via _Thread_local struct eu_globals *eu_g; register base+count in eu_startup(); pack/unpack globals on thread_create(); _Thread_local for temp_d/temp_dbl/peek*_addr/poke*_addr/rhs_slice_target/assign_slice_seq/insert_pos."
+    "struct": "eu_msg_t (flat array of eu_wire_node_t allocated via raw system malloc/free; inline scalar fast-path for shared_var)",
+    "cleanup_semantics": "Does not copy cleanup_ptr/delete_routine across thread boundaries (prevents double-free on external C handles)."
   }
 }

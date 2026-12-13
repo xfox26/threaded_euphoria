@@ -5,10 +5,10 @@
   "upstream": "https://github.com/OpenEuphoria/euphoria",
   "upstream_base_commit": "fdac8fd9",
   "baseline_verified_commit": "0b9e2ea2",
-  "last_updated": "2026-12-13T17:25:00-03:00",
-  "current_phase": "phase_2_design_and_spec_awaiting_review",
+  "last_updated": "2026-12-13T20:18:00-03:00",
+  "current_phase": "phase_2_design_and_spec_completed",
   "next_phase": "phase_3_implementation",
-  "awaiting_user_decision": "Review and approve project_docs/human/SPEC_PHASE2.md (MVP v1 API, M_* 200..226 opcodes, eu_msg_t wire transport, isolated error handling, and main-exit pending-thread ex.err policy) before starting Phase 3A.",
+  "awaiting_user_decision": "User approved Option C + shared_add; ready to begin Phase 3A (Runtime Thread-Safe Base Hardening) upon user go-ahead.",
   "environment": {
     "os": "Debian GNU/Linux 13 (trixie)",
     "kernel": "WSL2 x86_64",
@@ -55,7 +55,8 @@
   "approved_architecture": {
     "model": "ADR-004: Hybrid 1:1 OS threads + per-thread isolated heaps/globals (_Thread_local) + parent snapshot clone + Go-style channels (eu_msg_t neutral wire transport) + mutexes + per-thread cooperative task_*",
     "os_layer": "ADR-005: POSIX pthreads (Linux) + Win32 _beginthreadex/SRWLOCK/CONDITION_VARIABLE (Windows -D_WIN32_WINNT=0x0600 -static)",
-    "mvp_v1_scope": ["thread_*", "chan_*", "mutex_*"],
+    "mvp_v1_scope": ["thread_* (lifecycle + mailbox)", "shared_* (+ shared_add)", "chan_*", "mutex_*"],
+    "ffi_contract": "ADR-009: lock-free chunked c_routine, stack-local callback args, symtab_index resolution in eui, v1 sync callbacks supported, foreign C thread guard",
     "spec_paths": ["project_docs/human/SPEC_PHASE2.md", "project_docs/ai/SPEC_PHASE2.json"]
   },
   "active_blockers": [],

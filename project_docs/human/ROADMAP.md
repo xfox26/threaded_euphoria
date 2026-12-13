@@ -21,15 +21,15 @@
 - [x] Validar empiricamente `_Thread_local` + `pthreads` (Linux) e Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE` (`-static`, Win64 + Win32)
 - [x] Comparar modelos arquiteturais (1:1 compartilhado vs Go M:N vs Híbrido Isolado+Canais) e produzir [FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md) + ADRs (`ADR-004`, `ADR-005`)
 
-### Fase 2 — Especificação da API e Design Técnico *(Concluída — Aguardando Revisão do Usuário)*
-- [x] Fechar decisões de design com o usuário (`std/thread.e` via `machine_func`, `thread_create(rid, args, auto_start=0)`, captura isolada de erros via `setjmp`, alerta + `ex.err` na saída da `main` com threads pendentes, escopo MVP v1: `thread_*` + `chan_*` + `mutex_*`)
-- [x] Especificar API pública completa, constantes e opcodes `M_*` (`200..226`) em [SPEC_PHASE2.md](./SPEC_PHASE2.md) e [SPEC_PHASE2.json](../ai/SPEC_PHASE2.json)
-- [x] Especificar `be_os_thread.h/.c`, `be_thread.h/.c`, protocolo neutro `eu_msg_t` (`ADR-008`), captura de erro por thread e isolamento TLS em `eui` e `euc`
+### Fase 2 — Especificação da API e Design Técnico *(Concluída — Opção C + `shared_add` & Contrato FFI)*
+- [x] Fechar decisões de design com o usuário (`std/thread.e` via `machine_func`, `thread_create(rid, args, auto_start=0)`, captura isolada de erros via `setjmp`, alerta + `ex.err` na saída da `main` com threads pendentes, escopo MVP v1 **Opção C + `shared_add`**: `thread_*` + mailbox + `shared_*` + `chan_*` + `mutex_*`)
+- [x] Especificar API pública completa, constantes, opcodes `M_*` (`200..234`) e contrato de C FFI/callbacks em [SPEC_PHASE2.md](./SPEC_PHASE2.md) e [SPEC_PHASE2.json](../ai/SPEC_PHASE2.json)
+- [x] Especificar `be_os_thread.h/.c`, `be_thread.h/.c`, protocolo neutro `eu_msg_t` (`ADR-008`), contrato FFI/callbacks (`ADR-009`) e isolamento TLS em `eui` e `euc`
 
-### Fase 3 — Implementação Incremental & Verificação *(Aguardando aprovação da SPEC_PHASE2.md)*
-- [ ] **3A — Hardening Thread-Safe do Runtime Base:** `be_os_thread.h/.c`, TLS em alocador (`d_list`, `freeblk_list`), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`, `be_task.c`; fix `RHS_Slice`, `localtime_r`, locks em `user_file[]`, `be_socket.c`, `be_machine.c`/`be_callc.c`
-- [ ] **3B — Core Threads, Canais & Mutexes (`eui` + `euc`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*`, `chan_*`, `mutex_*`, `setjmp` erro, `Cleanup` alerta+`ex.err`), opcodes `200..226`, `include/std/thread.e`, `struct eu_globals` no tradutor, clone de `fe.st` + rebase de bytecode no interpretador
-- [ ] **3C — Suíte de Testes & Sanitizers:** `t_threads.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
+### Fase 3 — Implementação Incremental & Verificação *(Pronta para iniciar)*
+- [ ] **3A — Hardening Thread-Safe do Runtime Base:** `be_os_thread.h/.c`, TLS em alocador (`d_list`, `freeblk_list` + cleanup de thread), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`, `be_task.c`; fix `RHS_Slice`, `localtime_r`/`localtime_s`, locks em `user_file[]`, `be_socket.c`, `open_dll_list`, `c_routine` em blocos fixos, `CallBack()` JIT + `call_back_arg1..9` na stack
+- [ ] **3B — Core Threads, Mailbox, Shared, Canais & Mutexes (`eui` + `euc`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*` + mailbox, `shared_*` + `shared_add`, `chan_*`, `mutex_*`, `setjmp` erro, `Cleanup` alerta+`ex.err`), opcodes `200..234`, `include/std/thread.e`, `struct eu_globals` no tradutor, clone de `fe.st` + rebase de bytecode no interpretador
+- [ ] **3C — Suíte de Testes, FFI Concorrente & Sanitizers:** `t_threads.e`, `t_mailbox.e`, `t_shared.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e`, `t_thread_ffi.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
 
 ### Fase 4 — Expansão v2 & Otimizações *(Futuro)*
-- [ ] Primitivas v2: `cond_*`, `shared_*` (valor compartilhado qualquer), `atomic_*`, `chan_select()` com timeout, `thread_pool` na stdlib e `shared_freeze(seq)` zero-copy somente-leitura para grandes payloads
+- [ ] Primitivas v2: `cond_*`, `chan_select()` com timeout, `thread_pool` na stdlib, `shared_freeze(seq)` zero-copy somente-leitura e *auto-attach* para callbacks vindos de threads C estrangeiras

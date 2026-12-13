@@ -1,0 +1,32 @@
+# Threaded Euphoria — Documentação do Projeto
+
+Bem-vindo à documentação de engenharia do **Threaded Euphoria**, um fork de [OpenEuphoria/euphoria](https://github.com/OpenEuphoria/euphoria) mantido em [xfox26/threaded_euphoria](https://github.com/xfox26/threaded_euphoria).
+
+## Objetivo
+
+Projetar e implementar **suporte a threads nativos** na linguagem Euphoria, buscando:
+1. Manter ergonomia e familiaridade próximas ao modelo atual de `tasks` cooperativas da linguagem;
+2. Introduzir execução paralela real em múltiplos núcleos do sistema operacional (Linux e Windows);
+3. Avaliar a viabilidade de modelos modernos de concorrência inspirados nas **goroutines do Go** (e canais/sincronização) frente à arquitetura real do runtime C do OpenEuphoria.
+
+## Estrutura da Documentação
+
+A documentação do fork é mantida em `project_docs/` (separada de `docs/`, que pertence ao manual upstream do OpenEuphoria) em **dois formatos sincronizados**:
+
+### Leitura Humana (`project_docs/human/`)
+- **[BUILD_GUIDE.md](./BUILD_GUIDE.md)** — Setup do ambiente Linux (Debian/WSL2), bootstrap Euphoria 4.1.0, dependências e comandos de compilação para Linux e cross-compile para Windows.
+- **[ROADMAP.md](./ROADMAP.md)** — Fases do projeto, critérios de aceite e status atual.
+- **[ARCHITECTURE_NOTES.md](./ARCHITECTURE_NOTES.md)** — Análise técnica da base de código do OpenEuphoria (VM, tasks, alocação de memória, refcounting, translator) e estudos de viabilidade.
+- **[CHANGELOG.md](./CHANGELOG.md)** — Histórico cronológico das alterações, validações e decisões.
+
+### Leitura para Agentes de IA (`project_docs/ai/`)
+- **[CONTEXT.md](../ai/CONTEXT.md)** — Resumo de alto sinal para onboarding imediato de agentes.
+- **[STATE.json](../ai/STATE.json)** — Estado atual legível por máquina (fase, ambiente, status de builds, bloqueios).
+- **[ROADMAP.json](../ai/ROADMAP.json)** — Marcos e tarefas estruturados em JSON.
+- **[INSIGHTS.md](../ai/INSIGHTS.md)** — Descobertas técnicas indexadas (`INS-NNN`) com evidências e arquivos.
+- **[STRUCTURES.md](../ai/STRUCTURES.md)** — Mapa de arquivos críticos, structs C, variáveis globais e subsistemas.
+- **[DECISIONS.md](../ai/DECISIONS.md)** — Registros de Decisão Arquitetural (`ADR-NNN`).
+- **[CHANGELOG.jsonl](../ai/CHANGELOG.jsonl)** — Registro append-only em JSON Lines sincronizado com os commits.
+
+### Configuração Global Permanente
+- **[AGENTS.md](../../AGENTS.md)** (com symlinks `GEMINI.md` e `CLAUDE.md`) — Regras permanentes do projeto carregadas automaticamente por agentes de IA.

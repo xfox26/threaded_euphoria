@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "phases": [
+    {
+      "id": "phase_0_setup_and_baseline_build",
+      "name": "Environment Setup, Documentation & Baseline Builds",
+      "status": "in_progress",
+      "tasks": [
+        {"id": "P0-1", "title": "Clone threaded_euphoria fork and configure git identity", "status": "done"},
+        {"id": "P0-2", "title": "Install and verify Euphoria 4.1.0 Linux x64 bootstrap", "status": "done"},
+        {"id": "P0-3", "title": "Create dual documentation (project_docs/human and project_docs/ai)", "status": "done"},
+        {"id": "P0-4", "title": "Create permanent global agent config (AGENTS.md + GEMINI.md/CLAUDE.md symlinks)", "status": "done"},
+        {"id": "P0-5", "title": "Install Linux GCC/make/ccache and MinGW-w64 cross-compilers via apt", "status": "blocked_user_sudo"},
+        {"id": "P0-6", "title": "Build and verify baseline Linux x64 binaries (eui, euc, eub, eu.a, tools)", "status": "pending"},
+        {"id": "P0-7", "title": "Build and verify baseline Windows cross-compile binaries (windows-x64, windows-x86)", "status": "pending"}
+      ]
+    },
+    {
+      "id": "phase_1_feasibility_analysis",
+      "name": "Deep Codebase Audit & Threading Feasibility Analysis",
+      "status": "pending",
+      "tasks": [
+        {"id": "P1-1", "title": "Audit cooperative task subsystem (be_task.c/h, VM opcodes, translator emission)", "status": "pending"},
+        {"id": "P1-2", "title": "Audit VM and runtime global mutable state (be_execute.c, be_runtime.c, be_machine.c, be_symtab.c, be_rterror.c)", "status": "pending"},
+        {"id": "P1-3", "title": "Audit memory model, allocator, double cache, refcounting and COW sequences (object.h, be_alloc.c)", "status": "pending"},
+        {"id": "P1-4", "title": "Audit C translator (compile.e) generated C code and runtime assumptions", "status": "pending"},
+        {"id": "P1-5", "title": "Compare threading models (1:1 shared-memory, Isolate/Actor + channels, M:N goroutines)", "status": "pending"},
+        {"id": "P1-6", "title": "Produce Feasibility Report & Architecture Decision Records (ADRs)", "status": "pending"}
+      ]
+    },
+    {
+      "id": "phase_2_design_and_spec",
+      "name": "API Specification & Runtime Threading Design",
+      "status": "pending",
+      "tasks": [
+        {"id": "P2-1", "title": "Specify language-level threading API (task-like ergonomics + sync/channel primitives)", "status": "pending"},
+        {"id": "P2-2", "title": "Design cross-platform OS threading layer (pthreads + Win32)", "status": "pending"},
+        {"id": "P2-3", "title": "Define incremental implementation plan and concurrency test matrix", "status": "pending"}
+      ]
+    },
+    {
+      "id": "phase_3_implementation",
+      "name": "Incremental Implementation & Verification",
+      "status": "pending",
+      "tasks": []
+    }
+  ]
+}

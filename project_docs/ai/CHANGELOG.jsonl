@@ -1,0 +1,1 @@
+{"ts":"2026-12-13T16:00:00-03:00","phase":"phase_0","type":"docs","summary":"Initialized permanent global AI rules (AGENTS.md + symlinks) and dual human/AI documentation structure under project_docs/.","files":["AGENTS.md","GEMINI.md","CLAUDE.md","project_docs/human/*","project_docs/ai/*"]}

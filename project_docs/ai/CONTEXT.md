@@ -45,7 +45,7 @@ done
 
 ## Mandatory Invariants
 1. Follow `AGENTS.md` at repo root.
-2. Auto-commit every meaningful change using `Douglas Pereira <xfox26@gmail.com>`.
+2. Auto-commit **and auto-push** (`git push`) every meaningful change using `Douglas Pereira <xfox26@gmail.com>`.
 3. Sync both `project_docs/human/*` and `project_docs/ai/*` on every milestone/change.
 4. Keep both Linux (`linux-x64`) and Windows (`windows-x64`) builds green.
 5. Check `project_docs/ai/STATE.json` before taking action.

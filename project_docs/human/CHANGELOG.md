@@ -16,6 +16,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 - **Cross-compile Windows `windows-x64` validado:** compilados `eu.a`, `eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `euc.exe`, `eubind.exe`, `eucoverage.exe`, `eudis.exe`, `eudist.exe`, `eushroud.exe`, `eutest.exe`. Executados diretamente via WSL2 interop usando `-batch`: `t_tasks.e` (**2/2**), `t_regex.e` (**116/116**), e cross-tradução `euc` Linux → executável Windows x64 (`ver_win64.exe`) executada com `platform=2`.
 - **Cross-compile Windows `windows-x86` validado:** runtime `eu.a` (32-bit) compilado sem erros via `i686-w64-mingw32-gcc`.
 - **Regra operacional permanente adicionada (`AGENTS.md`):** sempre utilizar a switch `-batch` (e `</dev/null`) ao executar binários Windows do Euphoria para evitar pausa interativa *"press any key"*.
+- **Política Git atualizada (`AGENTS.md`):** além de commits automáticos, realizar `git push` automaticamente após cada commit.
 
 ### Setup Inicial, Git, Bootstrap e Documentação Dual
 - **Repositório clonado:** `https://github.com/xfox26/threaded_euphoria` em `/home/doug/threadEU` (base upstream `fdac8fd9`).

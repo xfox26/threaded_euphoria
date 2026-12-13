@@ -31,12 +31,11 @@ Before planning or editing code in a new session, ALWAYS read:
 - **Git Identity:**
   - `user.name`: `Douglas Pereira`
   - `user.email`: `xfox26@gmail.com`
-- **Automatic Commits:**
-  - Make a clean, atomic git commit **automatically after every meaningful change** (configuration, documentation updates, build fixes, analysis updates, code increments, tests).
-  - This guarantees traceability and easy `git bisect` / rollback during low-level C runtime work.
+- **Automatic Commits & Push:**
+  - Make a clean, atomic git commit **and `git push` automatically after every meaningful change** (configuration, documentation updates, build fixes, analysis updates, code increments, tests).
+  - This guarantees traceability, remote backup, and easy `git bisect` / rollback during low-level C runtime work.
   - Use Conventional Commit prefixes: `docs:`, `build:`, `chore:`, `feat:`, `fix:`, `refactor:`, `test:`, `perf:`.
   - **Never** commit generated build outputs (`source/build-*`, `source/config-*.gnu`, `*.tar.gz`, `*.zip`, `*.o`, `ex.err`).
-  - Only `git push` when explicitly requested by the user.
 
 ---
 

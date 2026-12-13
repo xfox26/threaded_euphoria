@@ -7720,13 +7720,15 @@ procedure BackEnd(atom ignore)
 
 		if tp_count > INIT_CHUNK then
 			-- close current .c and start a new one
+			c_stmt0("extern void init_literal")
+			c_printf("%d();\n", init_name_num)
 			c_stmt0("init_literal")
 			c_printf("%d();\n", init_name_num)
 			c_stmt0("}\n")
 			init_name = sprintf("init-%d", init_name_num)
 			new_c_file(init_name)
 			add_file(init_name)
-			c_stmt0("init_literal")
+			c_stmt0("void init_literal")
 			c_printf("%d()\n", init_name_num)
 			c_stmt0("{\n")
 			c_stmt0("extern double sqrt();\n")
@@ -7755,13 +7757,15 @@ procedure BackEnd(atom ignore)
 		if SymTab[csym][S_MODE] != M_TEMP then
 			if tp_count > INIT_CHUNK then
 				-- close current .c and start a new one
+				c_stmt0("extern void init_literal")
+				c_printf("%d();\n", init_name_num)
 				c_stmt0("init_literal")
 				c_printf("%d();\n", init_name_num)
 				c_stmt0("}\n")
 				init_name = sprintf("init-%d", init_name_num)
 				new_c_file(init_name)
 				add_file(init_name)
-				c_stmt0("init_literal")
+				c_stmt0("void init_literal")
 				c_printf("%d()\n", init_name_num)
 				c_stmt0("{\n")
 				c_stmt0("extern double sqrt();\n")

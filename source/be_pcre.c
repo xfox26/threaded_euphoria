@@ -137,10 +137,10 @@ object compile_pcre(object x, object flags) {
 		
 		regex->cleanup = (cleanup_ptr) rcp;
 		if( IS_ATOM_INT( compiled_regex ) ){
-			rcp->re = (struct real_pcre *) compiled_regex;
+			rcp->re = (pcre *) (uintptr_t) compiled_regex;
 		}
 		else {
-			rcp->re = (struct real_pcre *) (uintptr_t) DBL_PTR( compiled_regex )->dbl;
+			rcp->re = (pcre *) (uintptr_t) DBL_PTR( compiled_regex )->dbl;
 		}
 		x = MAKE_SEQ( regex );
 	}

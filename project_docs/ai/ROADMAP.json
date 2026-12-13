@@ -19,31 +19,43 @@
     {
       "id": "phase_1_feasibility_analysis",
       "name": "Deep Codebase Audit & Threading Feasibility Analysis",
-      "status": "ready",
+      "status": "done",
       "tasks": [
-        {"id": "P1-1", "title": "Audit cooperative task subsystem (be_task.c/h, VM opcodes, translator emission)", "status": "pending"},
-        {"id": "P1-2", "title": "Audit VM and runtime global mutable state (be_execute.c, be_runtime.c, be_machine.c, be_symtab.c, be_rterror.c)", "status": "pending"},
-        {"id": "P1-3", "title": "Audit memory model, allocator, double cache, refcounting and COW sequences (object.h, be_alloc.c)", "status": "pending"},
-        {"id": "P1-4", "title": "Audit C translator (compile.e) generated C code and runtime assumptions", "status": "pending"},
-        {"id": "P1-5", "title": "Compare threading models (1:1 shared-memory, Isolate/Actor + channels, M:N goroutines)", "status": "pending"},
-        {"id": "P1-6", "title": "Produce Feasibility Report & Architecture Decision Records (ADRs)", "status": "pending"}
+        {"id": "P1-1", "title": "Audit cooperative task subsystem (be_task.c/h, VM opcodes, translator emission)", "status": "done"},
+        {"id": "P1-2", "title": "Audit VM and runtime global mutable state (be_execute.c, be_runtime.c, be_machine.c, be_symtab.c, be_rterror.c)", "status": "done"},
+        {"id": "P1-3", "title": "Audit memory model, allocator, double cache, refcounting and COW sequences (object.h, be_alloc.c)", "status": "done"},
+        {"id": "P1-4", "title": "Audit C translator (compile.e, c_decl.e) generated C code and FFI/I/O/Socket/PCRE subsystems", "status": "done"},
+        {"id": "P1-5", "title": "Empirically verify _Thread_local + pthreads (Linux) and Win32 SRWLOCK/CONDITION_VARIABLE (Win64/Win32 -static)", "status": "done"},
+        {"id": "P1-6", "title": "Compare threading models and produce Feasibility Report & ADRs (ADR-004, ADR-005)", "status": "done"}
       ]
     },
     {
       "id": "phase_2_design_and_spec",
       "name": "API Specification & Runtime Threading Design",
-      "status": "pending",
+      "status": "ready_awaiting_approval",
       "tasks": [
-        {"id": "P2-1", "title": "Specify language-level threading API (task-like ergonomics + sync/channel primitives)", "status": "pending"},
-        {"id": "P2-2", "title": "Design cross-platform OS threading layer (pthreads + Win32)", "status": "pending"},
-        {"id": "P2-3", "title": "Define incremental implementation plan and concurrency test matrix", "status": "pending"}
+        {"id": "P2-1", "title": "Finalize language API (thread_*, chan_*, mutex_*, cond_*, shared_*, atomic_*) and std/thread.e vs builtins", "status": "pending"},
+        {"id": "P2-2", "title": "Specify be_os_thread.h/.c, be_thread.h/.c, and eu_clone_object() deep-copy protocol", "status": "pending"},
+        {"id": "P2-3", "title": "Specify TLS layout for eui (fe.st clone + bytecode rebase) and euc (struct eu_globals)", "status": "pending"}
       ]
     },
     {
       "id": "phase_3_implementation",
       "name": "Incremental Implementation & Verification",
       "status": "pending",
-      "tasks": []
+      "tasks": [
+        {"id": "P3-1", "title": "3A: Runtime base thread-safety hardening (TLS allocator/scratch/collect/print/PRNG, RHS_Slice fix, IO/Socket/FFI locks)", "status": "pending"},
+        {"id": "P3-2", "title": "3B: Implement be_os_thread + be_thread (threads, channels, sync, shared_var, atomic) in eui & euc + TLS be_task", "status": "pending"},
+        {"id": "P3-3", "title": "3C: Concurrency & stress test suite (Linux TSan/ASan + Windows -batch WSL2 interop)", "status": "pending"}
+      ]
+    },
+    {
+      "id": "phase_4_optimizations",
+      "name": "Optional Advanced Features & Zero-Copy",
+      "status": "pending",
+      "tasks": [
+        {"id": "P4-1", "title": "chan_select() multiplexing, std/thread.e thread_pool, and optional shared_freeze(seq) zero-copy", "status": "pending"}
+      ]
     }
   ]
 }

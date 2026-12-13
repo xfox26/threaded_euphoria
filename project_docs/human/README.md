@@ -15,8 +15,9 @@ A documentação do fork é mantida em `project_docs/` (separada de `docs/`, que
 
 ### Leitura Humana (`project_docs/human/`)
 - **[BUILD_GUIDE.md](./BUILD_GUIDE.md)** — Setup do ambiente Linux (Debian/WSL2), bootstrap Euphoria 4.1.0, dependências e comandos de compilação para Linux e cross-compile para Windows.
+- **[FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md)** — Relatório completo da Fase 1: auditoria linha-a-linha do runtime/VM/tradutor, comparação de modelos (1:1 compartilhado vs Go M:N vs Híbrido Isolado+Canais) e proposta de API/arquitetura.
 - **[ROADMAP.md](./ROADMAP.md)** — Fases do projeto, critérios de aceite e status atual.
-- **[ARCHITECTURE_NOTES.md](./ARCHITECTURE_NOTES.md)** — Análise técnica da base de código do OpenEuphoria (VM, tasks, alocação de memória, refcounting, translator) e estudos de viabilidade.
+- **[ARCHITECTURE_NOTES.md](./ARCHITECTURE_NOTES.md)** — Resumo técnico da arquitetura interna do OpenEuphoria e decisões de design de threading.
 - **[CHANGELOG.md](./CHANGELOG.md)** — Histórico cronológico das alterações, validações e decisões.
 
 ### Leitura para Agentes de IA (`project_docs/ai/`)

@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-13
 
+### Fase 1 — Auditoria Profunda & Relatório de Viabilidade Concluídos
+- **Auditoria completa do código-fonte:** mapeados com linhas exatas `be_task.c/h`, `object.h`, `execute.h`, `symtab.h`, `be_alloc.c/h`, `be_execute.c`, `be_symtab.c`, `be_runtime.c`, `be_rterror.c`, `be_machine.c`, `compile.e`, `c_decl.e`, `include/euphoria.h`, `be_callc.c`, `be_w.c`, `be_socket.c` e `be_pcre.c`.
+- **Validação empírica multiplataforma:** confirmado suporte nativo a `_Thread_local`, `<stdatomic.h>`, `pthreads` (Linux) e Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE` (`-D_WIN32_WINNT=0x0600 -static`) em Linux x64, Windows x64 e Windows x86 com zero DLLs externas.
+- **Relatório de Viabilidade produzido:** [FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md) + ADRs (`ADR-004`, `ADR-005`) recomendando o **Modelo Híbrido (Threads 1:1 com Heaps/Globais Isolados + Snapshot no Spawn + Canais estilo Go + Tasks Cooperativas por Thread)**.
+- **Documentação AI sincronizada:** `STRUCTURES.md`, `INSIGHTS.md` (`INS-009`..`INS-018`), `DECISIONS.md`, `STATE.json`, `ROADMAP.json` e `CHANGELOG.jsonl`.
+
 ### Compilação Baseline Linux & Windows (Fase 0 Concluída)
 - **Toolchains instalados e verificados:** `gcc 14.2.0`, `GNU Make 4.4.1`, `ccache 4.11.2`, `x86_64-w64-mingw32-gcc 14-win32`, `i686-w64-mingw32-gcc 14-win32`, `windres 2.44`, `zip`, `wget`.
 - **Correções GCC 14 (`0b9e2ea2`):**

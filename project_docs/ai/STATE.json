@@ -5,15 +5,17 @@
   "upstream": "https://github.com/OpenEuphoria/euphoria",
   "upstream_base_commit": "fdac8fd9",
   "baseline_verified_commit": "0b9e2ea2",
-  "last_updated": "2026-12-13T16:45:00-03:00",
-  "current_phase": "phase_1_feasibility_analysis",
+  "last_updated": "2026-12-13T17:00:00-03:00",
+  "current_phase": "phase_1_feasibility_analysis_completed",
   "next_phase": "phase_2_design_and_spec",
+  "awaiting_user_decision": "Approve proposed Hybrid 1:1 Isolated-Heap + Go-Style Channels + Per-Thread Cooperative Tasks architecture (ADR-004, ADR-005) to begin Phase 2 detailed design.",
   "environment": {
     "os": "Debian GNU/Linux 13 (trixie)",
     "kernel": "WSL2 x86_64",
     "workspace": "/home/doug/threadEU",
     "git_configured": true,
     "git_user": "Douglas Pereira <xfox26@gmail.com>",
+    "git_auto_push": true,
     "bootstrap_euphoria": {
       "installed": true,
       "version": "4.1.0-Linux-x64",
@@ -29,7 +31,8 @@
       "mingw_w64_i686": "14-win32",
       "windres": "2.44",
       "zip": "installed",
-      "wget": "installed"
+      "wget": "installed",
+      "tls_and_native_threads_verified": ["linux-x64", "windows-x64", "windows-x86"]
     }
   },
   "baseline_builds": {
@@ -48,6 +51,12 @@
       "artifacts": ["eu.a"],
       "tests": "i686-w64-mingw32-gcc 14 compiled eu.a (465KB) cleanly"
     }
+  },
+  "feasibility_summary": {
+    "native_threads_viable": true,
+    "pure_go_mn_goroutines_viable": false,
+    "recommended_model": "ADR-004: Hybrid 1:1 OS threads + per-thread isolated heaps/globals (_Thread_local) + parent snapshot clone + Go-style channels (fast C deep-copy) + safe shared primitives + per-thread cooperative task_*",
+    "report_path": "project_docs/human/FEASIBILITY_REPORT.md"
   },
   "active_blockers": [],
   "docs_initialized": true,

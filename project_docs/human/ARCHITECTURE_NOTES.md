@@ -1,30 +1,25 @@
 # Notas Arquiteturais — OpenEuphoria & Threading
 
-> Este documento reúne o mapeamento técnico progressivo do código-fonte do OpenEuphoria. Será expandido em profundidade na **Fase 1 (Análise de Viabilidade)**.
+> Mapeamento técnico consolidado após a auditoria completa da **Fase 1** (`source/*.c`, `source/*.h`, `source/*.e`, `include/euphoria.h`). Para a comparação de modelos e recomendação arquitetural completa, veja **[FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md)**.
 
-## 1. Visão Macro do Repositório
+## 1. Visão Macro das Duas Camadas
 
-O OpenEuphoria é dividido em duas grandes camadas:
-
-1. **Frontend (escrito em Euphoria — `source/*.e`, `source/*.ex`):**
-   - `parser.e`, `scanner.e`, `symtab.e`, `emit.e`, `il.e`: análise léxica/sintática, tabela de símbolos e geração de IL (Intermediate Language).
-   - `compile.e`, `c_out.e`, `buildsys.e`, `traninit.e`: tradutor Euphoria-para-C (`euc`), que gera arquivos `.c` ligados contra `eu.a`.
-   - `reswords.e`, `keylist.e`, `opnames.e`: palavras reservadas, builtins e opcodes da VM.
+1. **Frontend & Tradutor (escrito em Euphoria — `source/*.e`, `source/*.ex`):**
+   - `parser.e`, `scanner.e`, `symtab.e`, `emit.e`, `il.e`: gera IL (Intermediate Language) com índices na tabela de símbolos.
+   - `compile.e`, `c_decl.e`, `c_out.e`, `buildsys.e`: tradutor `euc` gera `.c` ligados contra `eu.a` + `include/euphoria.h`.
+   - `DeclareFileVars()` (`c_decl.e:786-822`) emite variáveis de módulo/globais como variáveis C globais; `GenerateUserRoutines()` (`c_decl.e:1622-1710`) emite parâmetros, privadas e temporários como **variáveis locais na pilha C**.
 
 2. **Backend / Runtime (escrito em C — `source/be_*.c`, `source/be_*.h`):**
-   - `be_execute.c`: loop principal do interpretador de bytecode (VM).
-   - `be_runtime.c`: operações em tempo de execução sobre `object` (integers, doubles/atoms, sequences, slicing, append, operações matemáticas).
-   - `be_alloc.c`: alocador de memória, gerenciamento de blocos, cache de doubles e liberação.
-   - `be_task.c` / `be_task.h`: implementação atual de **multitasking cooperativo** (`task_create`, `task_schedule`, `task_yield`, `task_suspend`, `task_kill`, `task_status`, `task_self`, `task_list`).
-   - `be_machine.c`: primitivas `machine_func` / `machine_proc` (interface de baixo nível com SO, memória, etc.).
-   - `be_callc.c`: FFI para chamar funções C externas (DLLs / `.so`).
-   - `be_symtab.c`, `be_rterror.c`, `be_w.c`, `be_socket.c`, `be_pcre.c`: tabela de símbolos em runtime, tratamento de erros/crash (`ex.err`), I/O/console, sockets e regex.
-   - `object.h`, `global.h`, `execute.h`, `symtab.h`: definições fundamentais da representação de valores (`object`, `s1_ptr`, `d_ptr`, refcount `ref`, macros `Ref`/`DeRef`).
+   - `be_execute.c`: VM interpretada com computed-goto (`do_exec`), onde operandos apontam diretamente para `&fe.st[idx].obj` (**sem frame pointer**). Possui 5 instruções de bytecode automodificável (`L_ASSIGN_OP_SUBS`, `L_ASSIGN_OP_SLICE`, `L_GLOBAL_INIT_CHECK`, `L_FOR`/`L_FOR_I`, `L_SWITCH_RT`).
+   - `be_task.c`: no interpretador troca `expr_stack`/`tpc` e salva/restaura `private_block` em `fe.st`; no tradutor (`ERUNTIME`) usa `pthread_create` + mutex/condvar serializado no Linux e Win32 Fibers no Windows.
+   - `be_alloc.c`: Linux usa `ESIMPLE_MALLOC` (`malloc`/`free`) exceto `NewDouble`/`FreeD`, que usam a free-list global não-sincronizada `d_list` em **todas** as plataformas; Windows usa `MANAGED_MEM` (14 free-lists globais sobre `HeapAlloc`).
+   - `be_runtime.c`: COW baseado em `ref == 1` (`UNIQUE`), `de_reference` iterativo por pointer-reversal, bug de mutação temporária de sentinela em `RHS_Slice` (`be_runtime.c:3466-3481`), e globais quentes (`rhs_slice_target`, `assign_slice_seq`, `user_file[]`, `last_*_file_*`, `hsieh_tempstr`, `print_*`, `seed1`/`seed2`).
+   - `be_w.c`: buffer global `collect` para `sprintf` (`be_w.c:73,964-987`) e `expanded_string` para console.
+   - `be_machine.c` / `be_callc.c`: `TempBuff[1040]`, tabelas dinâmicas `open_dll_list` e `c_routine[]` sem lock, `CallBack()` com alocação JIT RWX/RX sem lock e slots globais `call_back_arg1..9`.
+   - `be_socket.c`: inicialização lazy não-sincronizada de 26 ponteiros Winsock no Windows e chamadas POSIX não-reentrantes (`gethostbyname`, `getservbyname`, `inet_ntoa`).
+   - `be_pcre.c`: livre de globais mutáveis próprios; depende apenas do alocador e refcounting seguros.
 
-## 2. Pontos Críticos a Investigar na Fase 1
+## 2. Decisão Arquitetural Proposta (Resumo)
 
-1. **Reference Counting (`ref`):** Sequences e doubles (atoms não-inteiros) usam contagem de referências não-atômica em todo o runtime e no código C gerado pelo `euc`. Em threads nativos com memória compartilhada, `Ref`/`DeRef` concorrentes sem atomicidade ou isolamento causam corrupção imediata de heap.
-2. **Estado Global da VM e do Runtime:** Variáveis globais em `be_execute.c`, `be_runtime.c`, `be_task.c`, `be_alloc.c` e `SymTab` (incluindo frames/valores de variáveis privadas em chamadas de rotina).
-3. **Copy-on-Write em Sequences:** Euphoria tem semântica de valor ("pass-by-value" lógico com cópia preguiçosa via `ref == 1`). Essa característica pode ser uma grande vantagem para segurança entre threads se bem explorada!
-4. **C Stack vs Euphoria Call Stack:** Como `be_task.c` alterna contextos atualmente (troca de pilhas virtuais na VM interpretada vs `setjmp`/`longjmp` ou restrições no código traduzido `euc`).
-5. **Compatibilidade Linux (`pthread`) e Windows (`Win32 Threads`):** Nota importante observada em `source/Makefile.gnu`: o build Linux já linka `-pthread` (`EPTHREAD=-pthread`), enquanto MinGW (`EMINGW=1`) atualmente define `EPTHREAD=` (vazio).
+- **Modelo Híbrido (ADR-004):** Threads OS 1:1 (`pthreads` + Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE`) com **heaps e globais isolados via `_Thread_local`**, snapshot/clone de globais na criação da thread (preservando `std/*.e`), **Canais estilo Go (`chan_*`)** com deep-copy rápido em C, primitivas seguras (`shared_var`, `mutex`, `cond`, `atomic`), e **`task_*` cooperativas independentes por thread**.
+- **Validação empírica já realizada (ADR-005):** `_Thread_local` + `SRWLOCK` + `CONDITION_VARIABLE` + `_beginthreadex` validados em `linux-x64`, `windows-x64` (`-static`) e `windows-x86` (`-static`) com zero dependências de DLL externas.

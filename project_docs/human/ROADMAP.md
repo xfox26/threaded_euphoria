@@ -13,24 +13,23 @@
 - [x] Validar compilação baseline Linux (`linux-x64`) + testes `t_tasks.e` e `t_regex.e` (interpretado e traduzido: 100%)
 - [x] Validar cross-compilação baseline Windows (`windows-x64` completo + `windows-x86` runtime) + execução real via WSL2 com `-batch`
 
-### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Pronta para iniciar)*
-- [ ] Mapear toda a implementação atual de `tasks` cooperativas (`be_task.c`, `be_task.h`, opcodes, `compile.e`, `parser.e`)
-- [ ] Auditar estado global da VM interpretada (`be_execute.c`, `be_runtime.c`, `be_machine.c`, `be_symtab.c`, `be_rterror.c`)
-- [ ] Auditar modelo de memória e reference counting (`object.h`, `be_alloc.c`, `Ref`/`DeRef`, cache de doubles, copy-on-write em sequences)
-- [ ] Auditar tradutor Euphoria-to-C (`compile.e`, código C gerado e biblioteca `eu.a`)
-- [ ] Comparar modelos arquiteturais:
-  - **Opção A:** Threads nativos 1:1 com estado compartilhado protegido (refcount atômico + locks / TLS)
-  - **Opção B:** Isolates / Actors (heaps isolados + passagem de mensagens / canais estilo Go)
-  - **Opção C:** Modelo híbrido M:N (scheduler de goroutines sobre pool de threads OS)
-- [ ] Produzir Relatório de Viabilidade e ADRs (Architecture Decision Records) com recomendação técnica detalhada
+### Fase 1 — Análise Profunda de Viabilidade & Arquitetura *(Concluída — Aguardando Aprovação da Arquitetura)*
+- [x] Mapear toda a implementação atual de `tasks` cooperativas (`be_task.c`, `be_task.h`, opcodes, `compile.e`, `parser.e`)
+- [x] Auditar estado global da VM interpretada (`be_execute.c`, `be_runtime.c`, `be_machine.c`, `be_symtab.c`, `be_rterror.c`)
+- [x] Auditar modelo de memória e reference counting (`object.h`, `be_alloc.c`, `Ref`/`DeRef`, cache de doubles `d_list`, copy-on-write em sequences e bug `RHS_Slice`)
+- [x] Auditar tradutor Euphoria-to-C (`compile.e`, `c_decl.e`, `include/euphoria.h`) e subsistemas FFI/I/O (`be_callc.c`, `be_w.c`, `be_socket.c`, `be_pcre.c`)
+- [x] Validar empiricamente `_Thread_local` + `pthreads` (Linux) e Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE` (`-static`, Win64 + Win32)
+- [x] Comparar modelos arquiteturais (1:1 compartilhado vs Go M:N vs Híbrido Isolado+Canais) e produzir [FEASIBILITY_REPORT.md](./FEASIBILITY_REPORT.md) + ADRs (`ADR-004`, `ADR-005`)
 
-### Fase 2 — Especificação da API e Design Técnico
-- [ ] Definir API da linguagem (compatível/alinhada com `task_*` + primitivas de thread, canais/mutexes/atomics)
-- [ ] Definir estratégia de thread-safety no runtime C (interpretador `eui` e código traduzido `euc`)
-- [ ] Definir plano incremental de implementação e suíte de testes de concorrência
+### Fase 2 — Especificação da API e Design Técnico *(Próxima fase após aprovação)*
+- [ ] Fechar especificação da API pública (`thread_*`, `chan_*`, `mutex_*`, `cond_*`, `shared_*`, `atomic_*`) e decisão builtins vs `std/thread.e` + `machine_func`
+- [ ] Especificar camada OS multiplataforma (`be_os_thread.h/.c`), gerenciador de threads/canais (`be_thread.h/.c`) e clonador `eu_clone_object()`
+- [ ] Especificar refatoração TLS em `eui` (clone de `fe.st` + rebase de bytecode) e `euc` (`struct eu_globals` em TLS)
 
-### Fase 3 — Protótipo e Implementação Incremental
-- [ ] Camada de abstração de threads/sincronização multiplataforma (POSIX `pthreads` no Linux + Win32 Threads no Windows)
-- [ ] Thread-safety dos subsistemas críticos identificados na Fase 1
-- [ ] Implementação das novas primitivas na VM, parser, tradutor e biblioteca padrão
-- [ ] Testes de estresse, corrida de dados (TSan/Helgrind no Linux) e validação cruzada no Windows
+### Fase 3 — Implementação Incremental & Verificação
+- [ ] **3A — Hardening Thread-Safe do Runtime Base:** TLS em alocador (`d_list`, `freeblk_list`), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`; fix `RHS_Slice`, `localtime_r`, locks em `user_file[]`, `be_socket.c`, `be_machine.c`/`be_callc.c`
+- [ ] **3B — Core de Threads & Canais (`eui` + `euc`):** `be_os_thread.c`, `be_thread.c`, `struct eu_globals` no tradutor, clone de VM/SymTab no interpretador, `be_task.c` per-thread
+- [ ] **3C — Suíte de Testes & Sanitizers:** `t_threads.e`, `t_channels.e`, `t_shared.e`, `t_thread_tasks.e` validados em Linux (com TSan/ASan) e Windows (`-batch` via WSL2)
+
+### Fase 4 — Otimizações Futuras *(Opcional)*
+- [ ] `chan_select()` avançado, `thread_pool` na stdlib e `shared_freeze(seq)` zero-copy somente-leitura para grandes payloads

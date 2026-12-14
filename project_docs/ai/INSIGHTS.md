@@ -92,3 +92,12 @@
 
 - **[INS-029]** | `2026-12-14` | `upstream-bug/asan` | `high` | `source/be_machine.c:123`, `source/be_runtime.c:125`
   - **Summary:** ASan caught a genuine upstream 64-bit `global-buffer-overflow` inside `eu_info()`: `be_runtime.c:125` defined `double eustart_time;` (8 bytes, matching `double current_time()`), while `be_machine.c:123` declared `extern eudouble eustart_time;` (16-byte `long double` on x86-64), causing a 16-byte read across the 8-byte global. Fixed in `595e5529` by changing `be_machine.c:123` to `extern double eustart_time;`.
+
+- **[INS-030]** | `2026-12-14` | `wsl2/memory-limit` | `critical` | `AGENTS.md`
+  - **Summary:** The WSL2 VM has ~3.8 GiB RAM + 1.0 GiB swap. Spawning unbounded background compiler jobs (`for f in *.c; do x86_64-w64-mingw32-gcc ... & done`, ~25 processes) exhausts RAM + swap and freezes the VM. Always bound cross-compilation parallelism to `xargs -P 2` / `-j2` (recorded permanently in `AGENTS.md`).
+
+- **[INS-031]** | `2026-12-14` | `eui/routine-id-sync` | `high` | `source/be_symtab.c`, `source/be_execute.c`, `source/be_machine.c`, `source/be_task.c`, `tests/t_foreign_callback.e`
+  - **Summary:** In `eui`, `e_routine[]` grows dynamically as `routine_id()` runs; if `pool_create()` spawns workers before the caller invokes `routine_id("my_job")`, workers would miss the new ID. Fixed in `844e3463` with a process-global mutex-protected `eu_g_routine_idx[]` table and lazy `eu_symtab_sync_routines()` so every thread resolves dynamic `routine_id()` identically to `euc`. Also, when testing `pthread_create` via FFI under TSan, resolve via `define_c_func(0, "pthread_create", ...)` (`RTLD_DEFAULT`) first so `libtsan`'s interceptor tracks the spawned foreign thread instead of bypassing it via `libc.so.6`.
+
+- **[INS-032]** | `2026-12-14` | `euc/try-release` | `medium` | `include/std/try.e`, `tests/t_try.e`
+  - **Summary:** `std/try.e` (`try_call`/`try_proc`/`try_or`) captures all `RTFatal` and `crash()` errors with natural global rollback. In `eui` (and `euc -debug`), dynamic divide-by-zero and bounds checks call `RTFatal`; in `euc` release builds, OpenEuphoria strips those checks into raw C `%`/`/` and pointer reads (hardware `SIGFPE` / OOB). Documented in `include/std/try.e`.

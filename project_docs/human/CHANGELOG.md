@@ -6,6 +6,25 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 4C — Suíte Didática Progressiva de Demos em Inglês (`2e843ee8`)
+- Reescrita e expansão de `demo/threads/` para uma trilha didática internacional completa com **8 demos progressivos em inglês** + [README.md](../../demo/threads/README.md):
+  - `01_hello_threads.ex`, `02_mailbox_and_shared.ex`, `03_channels_pipeline.ex`, `04_error_isolation_and_try.ex`, `05_select_and_cond.ex`, `06_thread_pool_and_frozen.ex`, `07_hybrid_tasks_and_ffi.ex`, `08_stress_massive_threads.ex`.
+- **Verificação:** **24/24 (100%)** aprovados em Linux `eui` (8/8), Linux `euc` (8/8) e Windows x64 `eui.exe -batch` (8/8).
+
+### Fases 4A & 4B — Primitivas v2, Auto-Attach de Threads C Estrangeiras & `std/try.e` (`844e3463`)
+- **Camada OS (`source/be_os_thread.h/.c`):** adicionados `eu_os_cond_timedwait()`, `eu_os_monotonic_now()`, `eu_os_rwlock_t` (`SRWLOCK` shared/exclusive no Windows e `pthread_rwlock_t` no Linux) e `eu_os_tls_key_t` (Win32 `FlsAlloc` / POSIX `pthread_key_create` com destrutor automático de saída de thread OS).
+- **Novos opcodes (`335..347`) & runtime (`source/execute.h`, `source/be_thread.h/.c`, `source/be_machine.c`, `source/be_execute.c`, `source/be_runtime.c`):**
+  - **Variáveis de condição (`cond_*`):** `cond_create`, `cond_wait`, `cond_timedwait`, `cond_signal`, `cond_broadcast`, `cond_destroy`.
+  - **Multiplexação estilo Go (`chan_select`):** fila de *select waiters* sem *busy-wait* (ordem estrita `ch->lock → waiter->lock`), rotação justa de índice inicial, suporte a canais buffered/unbuffered, `SELECT_RECV`, `SELECT_SEND`, `SELECT_CLOSED` e `SELECT_TIMEOUT`.
+  - **Sequences imutáveis zero-copy (`shared_freeze` / `frozen_*`):** arena plana `eu_msg_t` + registro protegido por `rwlock` para leituras paralelas sem contenção (`frozen_len`, `frozen_at` com suporte a caminhos aninhados `{i, j, ...}`, `frozen_slice`, `frozen_get`, `frozen_destroy`).
+  - **Auto-attach de threads C estrangeiras (`ADR-009` v2):** `general_call_back()` anexa automaticamente qualquer thread OS externa (ex.: `pthread_create` / `CreateThread`), carrega snapshot atualizado do `CallBack()`, protege erros com `setjmp` isolado e libera toda a TLS automaticamente na saída da thread OS (`eui` + `euc`).
+  - **Sincronização global de `routine_id()` no `eui` (`source/be_symtab.c`):** registro global protegido por mutex + `eu_symtab_sync_routines()` garantindo que workers/pools criados antes de `routine_id()` resolvam rotinas dinamicamente igual ao `euc` (`INS-031`).
+- **Stdlib (`include/std/thread.e`, `include/std/try.e`):**
+  - Adicionado `thread_pool` puro em Euphoria (`pool_create`, `pool_size`, `pool_submit`, `pool_submit_proc`, `pool_await`, `pool_map`, `pool_shutdown`).
+  - Criada biblioteca bônus **Fase 4B** [include/std/try.e](../../include/std/try.e) (`TRY_OK`, `TRY_ERROR`, `try_call`, `try_proc`, `try_or`) com rollback natural de globais e zero código C extra.
+- **6 novas suítes formais & verificação (100% verde):** `t_cond.e`, `t_chan_select.e`, `t_frozen.e`, `t_thread_pool.e`, `t_try.e`, `t_foreign_callback.e` — **Linux `eutest` 28/28 (100%, todas as 14 suítes)**, **TSan 6/6 (0 data races)**, **ASan 6/6 (0 erros de memória)**, **Windows x64 `eui.exe -batch` 6/6**, **Windows x64 `.exe` cross-traduzidos 6/6**, **Windows x86 `eu.a` OK**.
+- **Lição operacional WSL2 (`AGENTS.md`, `INS-030`):** documentado limite de RAM da VM (`3.8 GiB` + `1 GiB` swap) e proibição de loops `gcc ... &` sem limite (usar `xargs -P 2` / `-j2`).
+
 ### Fase 3C — Suíte Formal de Testes, FFI Concorrente & Sanitizers (`595e5529`) — **Fase 3 MVP v1 Concluída**
 - **8 suítes formais criadas em `tests/`:**
   - `tests/t_threads.e`: ciclo de vida (`suspended`/`auto_start`), retorno de `proc`/`func`, snapshot/isolamento de globais, threads aninhadas, `thread_join_all`, erros em `join` inválido/self/suspensa.

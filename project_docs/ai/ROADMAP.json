@@ -52,12 +52,12 @@
     {
       "id": "phase_4_v2_and_community_demos",
       "name": "v2 Primitives, Bonus Helpers & Community/GUI Demos",
-      "status": "pending",
+      "status": "in_progress",
       "tasks": [
-        {"id": "P4-1", "title": "Add cond_*, chan_select() with timeout, std/thread.e thread_pool, shared_freeze(seq) zero-copy, and foreign C-thread callback auto-attach", "status": "pending"},
-        {"id": "P4-2", "title": "Bonus: pure-Euphoria std/try.e (try_call) helper built atop isolated thread_create(...,1)+thread_join() with zero extra C backend code", "status": "pending"},
-        {"id": "P4-3", "title": "Community didactic demo suite (progressive complexity, English comments/docs): review existing demo/threads/01..05 and expand to cover basic-to-advanced patterns in English", "status": "pending"},
-        {"id": "P4-4", "title": "GUI threading demo using a GUI library (e.g. win32lib or other installed later) showing responsive UI + background worker threads with safe progress/result updates", "status": "pending"}
+        {"id": "P4-1", "title": "Add cond_*, chan_select() with timeout, std/thread.e thread_pool, shared_freeze(seq) zero-copy, and foreign C-thread callback auto-attach (844e3463)", "status": "done"},
+        {"id": "P4-2", "title": "Bonus: pure-Euphoria std/try.e (try_call, try_proc, try_or) helper built atop isolated thread_create(...,1)+thread_join() with zero extra C backend code (844e3463)", "status": "done"},
+        {"id": "P4-3", "title": "Community didactic demo suite (progressive complexity, English comments/docs): 8 demos (01..08) + README.md verified 24/24 on Linux eui/euc and Windows x64 eui.exe -batch (2e843ee8)", "status": "done"},
+        {"id": "P4-4", "title": "GUI threading demo using a GUI library (awaiting user choice: EuIUP, EuGTK, Win32 API, or raylib/SDL2) showing responsive UI + background worker threads with safe progress/result updates", "status": "pending"}
       ]
     },
     {

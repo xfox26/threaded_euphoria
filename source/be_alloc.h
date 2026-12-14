@@ -182,7 +182,7 @@ extern char *ERealloc(char *orig, uintptr_t newsize);
 # define __GLIBC_PREREQ(x,y) false
 #endif
 #if defined(__DJGPP__) ? __DJGPP__ <= 2 && __DJGPP_MINOR__ < 4 : \
- (!__GLIBC_PREREQ(2, 39) || defined(EARM))
+ (!__GLIBC_PREREQ(2, 38))
 size_t strlcpy(char *dest, char *src, size_t maxlen);
 size_t strlcat(char *dest, char *src, size_t maxlen);
 #endif

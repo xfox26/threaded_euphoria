@@ -102,8 +102,8 @@ procedure demo_concurrent_ffi()
 		libc = open_dll("libc.so.6")
 	end ifdef
 
-	integer c_qsort = define_c_proc(libc, "qsort", {C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER})
-	atom cmp_cb = call_back(routine_id("cmp_int32_asc"))
+	integer c_qsort = define_c_proc(libc, "+qsort", {C_POINTER, C_SIZE_T, C_SIZE_T, C_POINTER})
+	atom cmp_cb = call_back({'+', routine_id("cmp_int32_asc")})
 
 	sequence tids = repeat(0, 4)
 	integer wrid = routine_id("ffi_qsort_worker")

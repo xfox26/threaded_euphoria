@@ -2377,7 +2377,11 @@ object DefineC(object x)
 #endif
 #endif
 
+#ifdef EARM64
+#define EXECUTABLE_ALIGNMENT (8)
+#else
 #define EXECUTABLE_ALIGNMENT (4)
+#endif
 
 #ifdef _WIN32
 typedef void * (__stdcall *VirtualAlloc_t)(void *, unsigned int size, unsigned int flags, unsigned int protection);
@@ -2428,8 +2432,9 @@ void set_page_to_read_write_execute(page_ptr page_addr) {
 	mprotect(page_addr, pagesize, PROT_EXEC | PROT_READ | PROT_WRITE );
 #endif
 }
-/* addressable version of CALLBACK_POINTER constant for use with memcmp */
+/* addressable versions of magic constants for alignment-safe memcmp */
 const uintptr_t callback_pointer_magic = (uintptr_t) CALLBACK_POINTER;
+const uintptr_t general_ptr_magic_val  = (uintptr_t) general_ptr_magic;
 object CallBack(object x)
 /* return either a call-back address for routine id x
    x can be the routine id for stdcall, or {'+', routine_id} for cdecl
@@ -2589,13 +2594,51 @@ object CallBack(object x)
 	 * First we have to make the memory writable (keeping EXEC intact for concurrent callbacks).
 	 */
 	set_page_to_read_write_execute(page_addr);
+#ifdef EARM64
+	/* Native AArch64 trampoline (88 bytes): forwards (x0..x7, [sp]) to
+	 * general_call_back(cb_routine, x0..x7, [sp]) with 8-byte aligned literals.
+	 * Avoids fragile magic scanning across GCC movz/movk instruction splits. */
+	{
+		static const uint32_t arm64_trampoline[18] = {
+			0xd10083ffu, /*  0: sub  sp, sp, #32       */
+			0xf9000bfeu, /*  4: str  x30, [sp, #16]    */
+			0xf94013f0u, /*  8: ldr  x16, [sp, #32]    (arg9) */
+			0xa90043e7u, /* 12: stp  x7, x16, [sp]     (arg8, arg9) */
+			0xaa0603e7u, /* 16: mov  x7, x6            */
+			0xaa0503e6u, /* 20: mov  x6, x5            */
+			0xaa0403e5u, /* 24: mov  x5, x4            */
+			0xaa0303e4u, /* 28: mov  x4, x3            */
+			0xaa0203e3u, /* 32: mov  x3, x2            */
+			0xaa0103e2u, /* 36: mov  x2, x1            */
+			0xaa0003e1u, /* 40: mov  x1, x0            */
+			0x580000e0u, /* 44: ldr  x0,  [pc, #28]    -> byte 72 (cb_routine) */
+			0x58000110u, /* 48: ldr  x16, [pc, #32]    -> byte 80 (general_ptr) */
+			0xd63f0200u, /* 52: blr  x16               */
+			0xf9400bfeu, /* 56: ldr  x30, [sp, #16]    */
+			0x910083ffu, /* 60: add  sp, sp, #32       */
+			0xd65f03c0u, /* 64: ret                    */
+			0xd503201fu  /* 68: nop (align literals)   */
+		};
+		uintptr_t cb_val;
+		uintptr_t gp_val = (uintptr_t)general_ptr;
+#ifdef ERUNTIME
+		cb_val = (uintptr_t)routine_id;
+#else
+		cb_val = (uintptr_t)(e_routine[routine_id] - fe.st);
+#endif
+		memcpy(copy_addr, arm64_trampoline, sizeof(arm64_trampoline));
+		memcpy(copy_addr + 72, &cb_val, sizeof(uintptr_t));
+		memcpy(copy_addr + 80, &gp_val, sizeof(uintptr_t));
+		not_patched = 0;
+	}
+#else
     res = memcopy(copy_addr, CALLBACK_SIZE, (char *)addr, CALLBACK_SIZE);
 	if (res != 0) {
 		set_page_to_read_execute_only(page_addr);
 		eu_os_mutex_unlock(&eu_callback_mutex);
 		RTFatal("Internal error: CallBack memcopy failed (%d).", res);
 	}
-#if defined(__APPLE__) && defined(__MACH__) || (INTPTR_MAX == INT64_MAX)
+#if defined(EOSX) || (INTPTR_MAX == INT64_MAX) || (INTPTR_MAX == INT32_MAX && defined(__unix))
 	// For platforms that also have 'general_ptr' to patch, 'not_patched' should have another
 	// bit set to be cleared when they patch this value.
 	not_patched = 010 | not_patched;
@@ -2603,14 +2646,15 @@ object CallBack(object x)
 	// Plug in the symtab pointer
 	// Find the magic number, CALLBACK_POINTER (callback_pointer_magic)
 	// in memory.
-	for (i = 4; not_patched && (i < CALLBACK_SIZE-4); i++) { 
+	for (i = 0; not_patched && (i <= CALLBACK_SIZE - (int)sizeof(uintptr_t)); i++) { 
 		
 		/* ARM cannot do unaligned memory access.
 		 * We cannot compare copy_addr[i..i+sizeof(intptr_t)] as an intptr_t here because this would be
 		 * a misaligned memory access.  The following code however, compares the data byte by byte using
 		 * callback_pointer_magic, which has the same value as CALLBACK_POINTER. */
-		if ((copy_addr[i] == ((intptr_t)CALLBACK_POINTER & 0xff)) &&
-			(memcmp(&copy_addr[i],&callback_pointer_magic,sizeof(intptr_t))==0)) {
+		if ((not_patched & 1) &&
+		    (copy_addr[i] == ((uintptr_t)CALLBACK_POINTER & 0xff)) &&
+			(memcmp(&copy_addr[i], &callback_pointer_magic, sizeof(intptr_t)) == 0)) {
 			
 			{
 #ifdef ERUNTIME
@@ -2624,17 +2668,20 @@ object CallBack(object x)
 			not_patched &= ~1;
 						
 		}
-#if defined(EOSX) || (INTPTR_MAX == INT64_MAX)
-/* If OS/X ever gets ported to ARM ... */
-#ifdef EARM
-#error "misaligned comparison code" 
-#endif
-		else if( *((uintptr_t*)(copy_addr + i)) == general_ptr_magic ){
-			*((uintptr_t*)(copy_addr + i)) = (uintptr_t)general_ptr;
+#if defined(EOSX) || (INTPTR_MAX == INT64_MAX) || (INTPTR_MAX == INT32_MAX && defined(__unix))
+		else if ((not_patched & 010) &&
+		         (copy_addr[i] == ((uintptr_t)general_ptr_magic & 0xff)) &&
+		         (memcmp(&copy_addr[i], &general_ptr_magic_val, sizeof(uintptr_t)) == 0)) {
+			uintptr_t gp = (uintptr_t)general_ptr;
+			memcpy(&copy_addr[i], &gp, sizeof(uintptr_t));
 			not_patched &= ~010;
 		}
 #endif
 	}
+#endif /* EARM64 */
+#if defined(__GNUC__) || defined(__clang__)
+	__builtin___clear_cache((char *)copy_addr, (char *)(copy_addr + CALLBACK_SIZE));
+#endif
 	/* We're done writing, so protect the memory again...*/
 	set_page_to_read_execute_only(page_addr);
 	eu_os_mutex_unlock(&eu_callback_mutex);

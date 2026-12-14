@@ -5562,11 +5562,11 @@ uintptr_t __cdecl osx_cdecl_call_back(uintptr_t arg1, uintptr_t arg2, uintptr_t 
 }
 #endif
 
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX && !defined(__unix)
 #define CALL_GENERAL_CALLBACK (*general_ptr)
 #else
 
-// Need to force the compiler to use an absolute address
+// Need to force the compiler to use an absolute address (required on 64-bit and PIE/PIC Unix toolchains)
 typedef intptr_t (*cbfunc)();
 #define CALL_GENERAL_CALLBACK ((cbfunc)general_ptr_magic)
 #endif

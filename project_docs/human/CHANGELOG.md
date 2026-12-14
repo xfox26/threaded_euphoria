@@ -6,6 +6,18 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 5C — Empacotamento & Release Oficial `v4.2.0-threaded.1` Publicado no GitHub!
+- **6 pacotes portáveis gerados e validados out-of-the-box** (binários stripados com `-g`, `bin/eu.cfg` relativo, `eu.a`/`euso.a`, `include/`, `demo/threads/01..09`, `README.md`, `LICENSE` + `SHA256SUMS.txt`):
+  - `threaded-euphoria-v4.2.0-threaded.1-linux-x64.tar.gz` (`9.7 MB`)
+  - `threaded-euphoria-v4.2.0-threaded.1-linux-x86.tar.gz` (`11 MB`)
+  - `threaded-euphoria-v4.2.0-threaded.1-linux-arm64.tar.gz` (`9.8 MB`)
+  - `threaded-euphoria-v4.2.0-threaded.1-linux-arm.tar.gz` (`9.4 MB`)
+  - `threaded-euphoria-v4.2.0-threaded.1-windows-x64.zip` (`15 MB`)
+  - `threaded-euphoria-v4.2.0-threaded.1-windows-x86.zip` (`14 MB`)
+  - `SHA256SUMS.txt`
+- **Smoke-test pós-empacotamento:** todos os 6 arquivos foram descompactados em diretório limpo e executaram `demo/threads/01_hello_threads.ex` sem flag `-i` (100% portável).
+- **Release oficial publicado:** tag anotada `v4.2.0-threaded.1` enviada e publicada em https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.1 com os 7 assets e notas completas em inglês.
+
 ### Fase 5B — Matriz Multi-Arquitetura Completa Validada: 6/6 Plataformas Verdes (`45c0eb2d`)
 - **Cross-compilers e emuladores instalados:** `gcc-i686-linux-gnu`, `gcc-aarch64-linux-gnu`, `gcc-arm-linux-gnueabihf` e `qemu-user` (`qemu-i386`, `qemu-aarch64`, `qemu-arm`).
 - **Correções de portabilidade multi-arquitetura (`45c0eb2d`):**

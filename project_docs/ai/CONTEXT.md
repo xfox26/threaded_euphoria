@@ -6,7 +6,7 @@
 - **Local Root:** `/home/doug/threadEU`
 - **Upstream Base Commit:** `fdac8fd9`
 - **Baseline Verified Commit:** `0b9e2ea2` (GCC 14 compatibility fixes + Linux/Windows baseline verified)
-- **Current Status:** Phases 0–4D completed (`std/thread.e` v1+v2 opcodes `300..347`, `std/try.e`, foreign C-thread auto-attach, 14 concurrency test suites verified under `eutest`/TSan/ASan/Win64, 9 English demos including Win32 native GUI). Entering Phase 5 (multi-arch release).
+- **Current Status:** All roadmap phases (0–5) completed! Official release **`v4.2.0-threaded.1`** published at https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.1 with 6 verified multi-arch packages (`linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`, `windows-x64`, `windows-x86` + `SHA256SUMS.txt`).
 - **Goal:** Native OS multithreading in Euphoria (`eui`, `euc`, `eu.a`, `std/thread.e`, `std/try.e`) for Linux & Windows with Go-style channels/select, isolated per-thread heaps/globals, hybrid cooperative `task_*`, and multi-arch GitHub Releases.
 
 ## Environment (Verified)

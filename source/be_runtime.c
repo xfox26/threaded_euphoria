@@ -5367,13 +5367,32 @@ uintptr_t general_call_back(
 #endif
 	struct symtab_entry call_back_sym;
 	
+	jmp_buf foreign_jb;
+	jmp_buf *prev_foreign_jb = NULL;
+	int foreign_guarded = 0;
+	uintptr_t cb_result = 0;
+
 	if (gameover)
 		return (uintptr_t)0; // ignore messages after we decide to shutdown
 
 	if (!eu_thread_is_attached()) {
-		fprintf(stderr, "\n[threaded_euphoria ERROR] C callback invoked from unattached foreign OS thread (auto-attach planned for v2)\n");
-		fflush(stderr);
-		return (uintptr_t)0;
+		if (!eu_thread_attach_foreign()) {
+			fprintf(stderr, "\n[threaded_euphoria ERROR] Failed to auto-attach foreign OS thread for C callback\n");
+			fflush(stderr);
+			return (uintptr_t)0;
+		}
+	}
+
+	if (eu_thread_is_foreign_thread()) {
+		prev_foreign_jb = eu_thread_enter_foreign_cb(&foreign_jb);
+		foreign_guarded = 1;
+		if (setjmp(foreign_jb) != 0) {
+			fprintf(stderr, "\n[threaded_euphoria ERROR] Isolated error in foreign C-thread callback: %s\n",
+			        eu_thread_last_err_buf());
+			fflush(stderr);
+			eu_thread_leave_foreign_cb(prev_foreign_jb);
+			return (uintptr_t)0;
+		}
 	}
 
 	call_back_sym.obj = NOVALUE;
@@ -5476,11 +5495,15 @@ uintptr_t general_call_back(
 	// Don't do get_pos_int() for crash handler
 	if (crash_call_back) {
 		crash_call_back = FALSE;
-		return (object)(call_back_sym.obj);
+		cb_result = (uintptr_t)(call_back_sym.obj);
 	}
 	else {
-		return (object)get_pos_int("call-back", call_back_sym.obj);
+		cb_result = (uintptr_t)get_pos_int("call-back", call_back_sym.obj);
 	}
+	if (foreign_guarded) {
+		eu_thread_leave_foreign_cb(prev_foreign_jb);
+	}
+	return cb_result;
 }
 
 uintptr_t (*general_ptr)() = (void *)&general_call_back;

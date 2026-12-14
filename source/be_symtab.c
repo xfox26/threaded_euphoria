@@ -42,6 +42,51 @@ EU_TLS intptr_t e_routine_next = 0;       /* index of next available element */
 /*******************/
 static EU_TLS intptr_t e_routine_size = 0;   /* number of symbol table pointers allocated */
 
+/* Process-global routine_id -> symtab_index registry (keeps routine_id consistent across threads) */
+static eu_os_mutex_t eu_routine_id_mutex = EU_OS_MUTEX_INIT;
+static intptr_t *eu_g_routine_idx = NULL;
+static intptr_t eu_g_routine_next = 0;
+static intptr_t eu_g_routine_cap = 0;
+
+static void eu_symtab_ensure_local(intptr_t needed)
+{
+	intptr_t old_size, i;
+	if (needed <= e_routine_size) {
+		return;
+	}
+	old_size = e_routine_size;
+	e_routine_size = ((needed + 19) / 20) * 20;
+	if (e_routine == NULL) {
+		e_routine = (symtab_ptr *)EMalloc((size_t)e_routine_size * sizeof(symtab_ptr));
+		e_cleanup = (cleanup_ptr *)EMalloc((size_t)e_routine_size * sizeof(cleanup_ptr));
+	} else {
+		e_routine = (symtab_ptr *)ERealloc((char *)e_routine, (size_t)e_routine_size * sizeof(symtab_ptr));
+		e_cleanup = (cleanup_ptr *)ERealloc((char *)e_cleanup, (size_t)e_routine_size * sizeof(cleanup_ptr));
+	}
+	for (i = old_size; i < e_routine_size; ++i) {
+		e_cleanup[i] = 0;
+	}
+}
+
+void eu_symtab_sync_routines(void)
+{
+	intptr_t g_next;
+	if (fe.st == NULL) {
+		return;
+	}
+	eu_os_mutex_lock(&eu_routine_id_mutex);
+	g_next = eu_g_routine_next;
+	if (g_next > e_routine_next) {
+		intptr_t i;
+		eu_symtab_ensure_local(g_next);
+		for (i = e_routine_next; i < g_next; i++) {
+			e_routine[i] = fe.st + eu_g_routine_idx[i];
+		}
+		e_routine_next = g_next;
+	}
+	eu_os_mutex_unlock(&eu_routine_id_mutex);
+}
+
 /**********************/
 /* Declared functions */
 /**********************/
@@ -358,35 +403,46 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no)
 					  p->token != TYPE))
 		return ATOM_M1;
 
-	for (i = 0; i < e_routine_next; i++) {
-		if (e_routine[i] == p)
-			return i;  // routine was already assigned an id
-	}
-	
-	if (e_routine_next >= e_routine_size) {
-		if (e_routine == NULL) {
-			e_routine_size = 20;
-			e_routine = (symtab_ptr *)EMalloc(e_routine_size * sizeof(symtab_ptr));
-			e_cleanup = (cleanup_ptr*) EMalloc( e_routine_size * sizeof(cleanup_ptr) );
-			for( i = e_routine_size - 20; i < e_routine_size; ++i ){
-				e_cleanup[i] = 0;
+	{
+		intptr_t sym_idx = (intptr_t)(p - fe.st);
+		intptr_t assigned = -1;
+
+		eu_os_mutex_lock(&eu_routine_id_mutex);
+		for (i = 0; i < eu_g_routine_next; i++) {
+			if (eu_g_routine_idx[i] == sym_idx) {
+				assigned = i;
+				break;
 			}
 		}
-		else {
-			e_routine_size += 20;
-			e_routine = (symtab_ptr *)ERealloc((char *)e_routine, 
-								 e_routine_size * sizeof(symtab_ptr));
-			e_cleanup = (cleanup_ptr*) ERealloc( (char *)e_cleanup, e_routine_size * sizeof(cleanup_ptr) );
-			for( i = e_routine_size - 20; i < e_routine_size; ++i ){
-				e_cleanup[i] = 0;
+		if (assigned < 0) {
+			if (eu_g_routine_next >= eu_g_routine_cap) {
+				intptr_t new_cap = eu_g_routine_cap ? (eu_g_routine_cap * 2) : 32;
+				intptr_t *new_arr;
+				if (eu_g_routine_idx == NULL) {
+					new_arr = (intptr_t *)malloc((size_t)new_cap * sizeof(intptr_t));
+				} else {
+					new_arr = (intptr_t *)realloc(eu_g_routine_idx, (size_t)new_cap * sizeof(intptr_t));
+				}
+				if (new_arr == NULL) {
+					eu_os_mutex_unlock(&eu_routine_id_mutex);
+					SpaceMessage();
+				}
+				eu_g_routine_idx = new_arr;
+				eu_g_routine_cap = new_cap;
 			}
-			
+			assigned = eu_g_routine_next++;
+			eu_g_routine_idx[assigned] = sym_idx;
 		}
+		if (eu_g_routine_next > e_routine_next) {
+			eu_symtab_ensure_local(eu_g_routine_next);
+			for (i = e_routine_next; i < eu_g_routine_next; i++) {
+				e_routine[i] = fe.st + eu_g_routine_idx[i];
+			}
+			e_routine_next = eu_g_routine_next;
+		}
+		eu_os_mutex_unlock(&eu_routine_id_mutex);
+		return (int)assigned;
 	}
-	
-	e_routine[e_routine_next] = p; // save the symtab_ptr
-	 
-	return (int)(e_routine_next++);
 }
 
 void eu_symtab_init_worker(const intptr_t *indices, intptr_t count)

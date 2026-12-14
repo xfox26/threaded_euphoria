@@ -22,6 +22,11 @@
 #define EU_CHAN_FULL            0
 #define EU_CHAN_OK              1
 
+#define EU_SELECT_CLOSED        (-1)
+#define EU_SELECT_TIMEOUT       0
+#define EU_SELECT_RECV          1
+#define EU_SELECT_SEND          2
+
 #define EU_JOIN_ERROR           0
 #define EU_JOIN_OK              1
 
@@ -82,22 +87,30 @@ void eu_thread_register_tls_hooks(
 #ifndef ERUNTIME
 typedef struct eu_interp_snapshot eu_interp_snapshot_t;
 eu_interp_snapshot_t *eu_interp_capture_snapshot(int rid, int *out_is_func, int *out_num_args, const char **out_name);
+eu_interp_snapshot_t *eu_interp_capture_foreign_snapshot(void);
 void                  eu_interp_free_snapshot(eu_interp_snapshot_t *snap);
+void                  eu_interp_attach_foreign(const eu_interp_snapshot_t *snap);
 object                eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_func);
 void                  eu_interp_cleanup_worker(void);
 #endif
 
-/* Startup / attachment / error capture / exit guard */
+/* Startup / attachment / foreign auto-attach / error capture / exit guard */
 void eu_thread_runtime_init(void);
 int  eu_thread_is_attached(void);
 int  eu_thread_is_worker_thread(void);
+int  eu_thread_is_foreign_thread(void);
 intptr_t eu_thread_self_id(void);
+void eu_thread_snapshot_for_foreign(void);
+int  eu_thread_attach_foreign(void);
+jmp_buf *eu_thread_enter_foreign_cb(jmp_buf *jb);
+void eu_thread_leave_foreign_cb(jmp_buf *prev_jb);
+const char *eu_thread_last_err_buf(void);
 int  eu_thread_try_catch_error(const char *msg, const char *location);
 void eu_thread_check_pending_on_exit(int status);
 void eu_thread_crash_lock(void);
 void eu_thread_crash_unlock(void);
 
-/* Machine opcode handlers (M_* 200..234) */
+/* Machine opcode handlers (M_* 300..347) */
 object eu_m_thread_create(object x);
 object eu_m_thread_start(object x);
 object eu_m_thread_join(object x);
@@ -124,6 +137,7 @@ object eu_m_chan_is_closed(object x);
 object eu_m_chan_len(object x);
 object eu_m_chan_cap(object x);
 void   eu_m_chan_destroy(object x);
+object eu_m_chan_select(object x);
 
 object eu_m_mutex_create(void);
 void   eu_m_mutex_lock(object x);
@@ -131,10 +145,24 @@ object eu_m_mutex_trylock(object x);
 void   eu_m_mutex_unlock(object x);
 void   eu_m_mutex_destroy(object x);
 
+object eu_m_cond_create(void);
+void   eu_m_cond_wait(object x);
+object eu_m_cond_timedwait(object x);
+void   eu_m_cond_signal(object x);
+void   eu_m_cond_broadcast(object x);
+void   eu_m_cond_destroy(object x);
+
 object eu_m_shared_create(object x);
 object eu_m_shared_get(object x);
 void   eu_m_shared_set(object x);
 object eu_m_shared_add(object x);
 void   eu_m_shared_destroy(object x);
+
+object eu_m_shared_freeze(object x);
+object eu_m_frozen_len(object x);
+object eu_m_frozen_at(object x);
+object eu_m_frozen_slice(object x);
+object eu_m_frozen_get(object x);
+void   eu_m_frozen_destroy(object x);
 
 #endif /* BE_THREAD_H_ */

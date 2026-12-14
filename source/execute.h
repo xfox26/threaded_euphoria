@@ -490,6 +490,20 @@ struct char_cell {
 #define M_SHARED_SET          332
 #define M_SHARED_ADD          333
 #define M_SHARED_DESTROY      334
+/* Phase 4A v2 Threading Primitives (335..347) */
+#define M_COND_CREATE         335
+#define M_COND_WAIT           336
+#define M_COND_TIMEDWAIT      337
+#define M_COND_SIGNAL         338
+#define M_COND_BROADCAST      339
+#define M_COND_DESTROY        340
+#define M_CHAN_SELECT         341
+#define M_SHARED_FREEZE       342
+#define M_FROZEN_LEN          343
+#define M_FROZEN_AT           344
+#define M_FROZEN_SLICE        345
+#define M_FROZEN_GET          346
+#define M_FROZEN_DESTROY      347
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

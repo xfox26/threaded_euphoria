@@ -1825,38 +1825,22 @@ struct eu_interp_snapshot {
 	eu_msg_t *argv_msg;
 };
 
-eu_interp_snapshot_t *eu_interp_capture_snapshot(
-	int rid, int *out_is_func, int *out_num_args, const char **out_name)
+static eu_interp_snapshot_t *eu_interp_capture_snapshot_common(intptr_t target_idx)
 {
-	symtab_ptr target;
 	eu_interp_snapshot_t *snap;
 	intptr_t i;
 	size_t count = 0;
 
-	if (eu_il_raw_st == NULL || fe.st == NULL || rid < 0 || rid >= e_routine_next) {
+	if (eu_il_raw_st == NULL || fe.st == NULL) {
 		return NULL;
 	}
-	target = e_routine[rid];
-	if (target == NULL) {
-		return NULL;
-	}
-	if (target->token == TYPE) {
-		RTFatal("thread_create: routine must be a procedure or function, not a type");
-	}
-	if (target->token != PROC && target->token != FUNC) {
-		return NULL;
-	}
-
-	*out_is_func = (target->token == FUNC) ? 1 : 0;
-	*out_num_args = target->u.subp.num_args;
-	*out_name = target->name ? target->name : "<routine>";
 
 	snap = (eu_interp_snapshot_t *)malloc(sizeof(eu_interp_snapshot_t));
 	if (snap == NULL) {
 		SpaceMessage();
 	}
 	memset(snap, 0, sizeof(eu_interp_snapshot_t));
-	snap->target_symtab_idx = (intptr_t)(target - fe.st);
+	snap->target_symtab_idx = target_idx;
 
 	if (e_routine_next > 0 && e_routine != NULL) {
 		snap->routine_count = e_routine_next;
@@ -1919,6 +1903,38 @@ eu_interp_snapshot_t *eu_interp_capture_snapshot(
 	return snap;
 }
 
+eu_interp_snapshot_t *eu_interp_capture_snapshot(
+	int rid, int *out_is_func, int *out_num_args, const char **out_name)
+{
+	symtab_ptr target;
+
+	eu_symtab_sync_routines();
+	if (eu_il_raw_st == NULL || fe.st == NULL || rid < 0 || rid >= e_routine_next) {
+		return NULL;
+	}
+	target = e_routine[rid];
+	if (target == NULL) {
+		return NULL;
+	}
+	if (target->token == TYPE) {
+		RTFatal("thread_create: routine must be a procedure or function, not a type");
+	}
+	if (target->token != PROC && target->token != FUNC) {
+		return NULL;
+	}
+
+	*out_is_func = (target->token == FUNC) ? 1 : 0;
+	*out_num_args = target->u.subp.num_args;
+	*out_name = target->name ? target->name : "<routine>";
+
+	return eu_interp_capture_snapshot_common((intptr_t)(target - fe.st));
+}
+
+eu_interp_snapshot_t *eu_interp_capture_foreign_snapshot(void)
+{
+	return eu_interp_capture_snapshot_common(0);
+}
+
 void eu_interp_free_snapshot(eu_interp_snapshot_t *snap)
 {
 	size_t k;
@@ -1937,15 +1953,10 @@ void eu_interp_free_snapshot(eu_interp_snapshot_t *snap)
 	free(snap);
 }
 
-object eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_func)
+static void eu_interp_setup_tls_from_snapshot(const eu_interp_snapshot_t *snap)
 {
 	intptr_t i;
 	size_t k;
-	symtab_ptr target;
-	s1_ptr args_ptr;
-	int num_args;
-	int code_words;
-	struct symtab_entry result_sym;
 
 	/* Clone fe.st and raw bytecode from immutable IL template */
 	fe = eu_il_fe_base;
@@ -1976,29 +1987,49 @@ object eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_
 	symtab_set_pointers();
 
 	/* Restore snapshot of parent's live globals and runtime constants */
-	for (k = 0; k < snap->globals_count; k++) {
-		intptr_t idx = snap->globals[k].idx;
-		object old_val = fe.st[idx].obj;
-		if (old_val != NOVALUE) {
-			DeRef(old_val);
+	if (snap != NULL) {
+		for (k = 0; k < snap->globals_count; k++) {
+			intptr_t idx = snap->globals[k].idx;
+			object old_val = fe.st[idx].obj;
+			if (old_val != NOVALUE) {
+				DeRef(old_val);
+			}
+			fe.st[idx].obj = eu_msg_unpack(snap->globals[k].msg);
 		}
-		fe.st[idx].obj = eu_msg_unpack(snap->globals[k].msg);
-	}
 
-	if (snap->switches_msg != NULL) {
-		fe.switches = eu_msg_unpack(snap->switches_msg);
-	}
-	if (snap->argv_msg != NULL) {
-		fe.argv = eu_msg_unpack(snap->argv_msg);
-	}
+		if (snap->switches_msg != NULL) {
+			fe.switches = eu_msg_unpack(snap->switches_msg);
+		}
+		if (snap->argv_msg != NULL) {
+			fe.argv = eu_msg_unpack(snap->argv_msg);
+		}
 
-	eu_symtab_init_worker(snap->routine_indices, snap->routine_count);
+		eu_symtab_init_worker(snap->routine_indices, snap->routine_count);
+	}
 
 	/* Initialize per-thread interpreter stack, cooperative task scheduler, and PRNG */
 	InitStack(EXPR_SIZE, 1);
 	InitTask();
 	TopLevelSub->u.subp.resident_task = current_task;
 	setran();
+	tpc = NULL;
+}
+
+void eu_interp_attach_foreign(const eu_interp_snapshot_t *snap)
+{
+	eu_interp_setup_tls_from_snapshot(snap);
+}
+
+object eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_func)
+{
+	intptr_t i;
+	symtab_ptr target;
+	s1_ptr args_ptr;
+	int num_args;
+	int code_words;
+	struct symtab_entry result_sym;
+
+	eu_interp_setup_tls_from_snapshot(snap);
 
 	/* Build stack-safe mini-bytecode to call target routine (PROC or FUNC) */
 	target = fe.st + snap->target_symtab_idx;
@@ -4208,6 +4239,9 @@ void do_exec(intptr_t *start_pc)
 
 				// get the routine symtab_ptr:
 				a = get_pos_int("call_proc/call_func", *(object_ptr)pc[1]);
+				if (a >= e_routine_next) {
+					eu_symtab_sync_routines();
+				}
 				if (a < 0 || a >= e_routine_next) {
 					RTFatal("invalid routine id");
 				}
@@ -4532,6 +4566,9 @@ void do_exec(intptr_t *start_pc)
 				b = get_pos_int("call_proc/call_func", *(object_ptr)pc[2]);
 				
 				// do not count on returned value being positive.
+				if (b >= e_routine_next) {
+					eu_symtab_sync_routines();
+				}
 				if (b < 0 || b >= e_routine_next) {
 					RTFatal("invalid routine id");
 				}

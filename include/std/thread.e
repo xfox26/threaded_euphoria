@@ -9,7 +9,7 @@
 
 namespace thread
 
--- Internal machine_func / machine_proc opcodes (range 300..334)
+-- Internal machine_func / machine_proc opcodes (range 300..347)
 constant
 	M_THREAD_CREATE       = 300,
 	M_THREAD_START        = 301,
@@ -45,7 +45,20 @@ constant
 	M_SHARED_GET          = 331,
 	M_SHARED_SET          = 332,
 	M_SHARED_ADD          = 333,
-	M_SHARED_DESTROY      = 334
+	M_SHARED_DESTROY      = 334,
+	M_COND_CREATE         = 335,
+	M_COND_WAIT           = 336,
+	M_COND_TIMEDWAIT      = 337,
+	M_COND_SIGNAL         = 338,
+	M_COND_BROADCAST      = 339,
+	M_COND_DESTROY        = 340,
+	M_CHAN_SELECT         = 341,
+	M_SHARED_FREEZE       = 342,
+	M_FROZEN_LEN          = 343,
+	M_FROZEN_AT           = 344,
+	M_FROZEN_SLICE        = 345,
+	M_FROZEN_GET          = 346,
+	M_FROZEN_DESTROY      = 347
 
 --****
 -- === Public Constants
@@ -69,6 +82,13 @@ public constant
 	CHAN_EMPTY  =  0,
 	CHAN_FULL   =  0,
 	CHAN_OK     =  1
+
+-- `chan_select` operation & result tags
+public constant
+	SELECT_CLOSED  = -1,
+	SELECT_TIMEOUT =  0,
+	SELECT_RECV    =  1,
+	SELECT_SEND    =  2
 
 -- `thread_join` result tag (`{JOIN_OK, value}` or `{JOIN_ERROR, error_message}`)
 public constant
@@ -321,4 +341,244 @@ end procedure
 -- Destroy mutex handle `mtx`.
 public procedure mutex_destroy(atom mtx)
 	machine_proc(M_MUTEX_DESTROY, mtx)
+end procedure
+
+--****
+-- === Go-Style Channel Multiplexing (`chan_select`)
+
+--**
+-- Wait on multiple channel operations simultaneously with optional timeout.
+--
+-- Each element of `cases` can be:
+-- * `ch` (atom) — shorthand for receiving from channel `ch`
+-- * `{ch}` — receive from channel `ch`
+-- * `{SELECT_RECV, ch}` — receive from channel `ch`
+-- * `{SELECT_SEND, ch, value}` — send `value` to channel `ch`
+--
+-- `timeout_sec`:
+-- * `< 0` (default `-1`): block indefinitely until a case completes or a channel closes
+-- * `= 0`: non-blocking poll (immediately returns `{SELECT_TIMEOUT, 0, 0}` if none ready)
+-- * `> 0`: wait up to `timeout_sec` seconds
+--
+-- Returns a 3-element sequence:
+-- * `{SELECT_RECV, case_index, value}` — received `value` from `cases[case_index]`
+-- * `{SELECT_SEND, case_index, 0}` — sent value to `cases[case_index]`
+-- * `{SELECT_CLOSED, case_index, 0}` — channel at `cases[case_index]` is closed
+-- * `{SELECT_TIMEOUT, 0, 0}` — timed out (or no case ready when `timeout_sec = 0`)
+public function chan_select(sequence cases, atom timeout_sec = -1)
+	return machine_func(M_CHAN_SELECT, {cases, timeout_sec})
+end function
+
+--****
+-- === Condition Variables (`cond_*`)
+
+--**
+-- Create a new condition variable handle.
+public function cond_create()
+	return machine_func(M_COND_CREATE, 0)
+end function
+
+--**
+-- Atomically release `mtx`, wait until `cv` is signaled/broadcast, then reacquire `mtx`.
+-- Always call inside a `while` loop checking your predicate to handle spurious wakeups.
+public procedure cond_wait(atom cv, atom mtx)
+	machine_proc(M_COND_WAIT, {cv, mtx})
+end procedure
+
+--**
+-- Same as `cond_wait`, but waits at most `timeout_sec` seconds.
+-- Returns `1` if woken by signal/broadcast, or `0` if timed out.
+public function cond_timedwait(atom cv, atom mtx, atom timeout_sec)
+	return machine_func(M_COND_TIMEDWAIT, {cv, mtx, timeout_sec})
+end function
+
+--**
+-- Wake one thread waiting on condition variable `cv`.
+public procedure cond_signal(atom cv)
+	machine_proc(M_COND_SIGNAL, cv)
+end procedure
+
+--**
+-- Wake all threads waiting on condition variable `cv`.
+public procedure cond_broadcast(atom cv)
+	machine_proc(M_COND_BROADCAST, cv)
+end procedure
+
+--**
+-- Destroy condition variable handle `cv`.
+public procedure cond_destroy(atom cv)
+	machine_proc(M_COND_DESTROY, cv)
+end procedure
+
+--****
+-- === Zero-Copy Read-Only Shared Sequences (`shared_freeze` / `frozen_*`)
+
+--**
+-- Freeze any Euphoria sequence (or atom) into an immutable, read-only shared handle.
+-- Multiple threads can concurrently read elements (`frozen_at`), lengths (`frozen_len`),
+-- and slices (`frozen_slice`) with parallel lock-free reader scaling and zero full-sequence copies.
+public function shared_freeze(object val)
+	return machine_func(M_SHARED_FREEZE, val)
+end function
+
+--**
+-- Return the top-level length of frozen sequence `fz` in O(1) without copying.
+public function frozen_len(atom fz)
+	return machine_func(M_FROZEN_LEN, fz)
+end function
+
+--**
+-- Read element at 1-based `index` (integer) or nested path sequence `{i, j, ...}` from `fz`
+-- without copying the rest of the frozen sequence.
+public function frozen_at(atom fz, object index_or_path)
+	return machine_func(M_FROZEN_AT, {fz, index_or_path})
+end function
+
+--**
+-- Read slice `start..stop` from frozen sequence `fz` without unpacking the whole sequence.
+public function frozen_slice(atom fz, integer start_idx, integer end_idx)
+	return machine_func(M_FROZEN_SLICE, {fz, start_idx, end_idx})
+end function
+
+--**
+-- Unpack a thread-local mutable copy of the entire frozen value `fz`.
+public function frozen_get(atom fz)
+	return machine_func(M_FROZEN_GET, fz)
+end function
+
+--**
+-- Release and destroy frozen handle `fz`.
+public procedure frozen_destroy(atom fz)
+	machine_proc(M_FROZEN_DESTROY, fz)
+end procedure
+
+--****
+-- === Thread Pool (`pool_*`)
+
+procedure pool_worker_loop(atom job_ch)
+	while 1 do
+		sequence item = chan_recv(job_ch)
+		if item[1] = CHAN_CLOSED then
+			exit
+		end if
+		sequence job = item[2]
+		integer is_func = job[1]
+		integer rid = job[2]
+		sequence args = job[3]
+		atom reply_ch = job[4]
+		object res = 0
+		if is_func then
+			res = call_func(rid, args)
+		else
+			call_proc(rid, args)
+		end if
+		if reply_ch > 0 then
+			integer st = chan_send(reply_ch, {JOIN_OK, res})
+			if st then end if
+		end if
+	end while
+end procedure
+
+constant POOL_WORKER_RID = routine_id("pool_worker_loop")
+
+--**
+-- Create a reusable pool of `num_workers` OS worker threads (defaults to `thread_cpu_count()`).
+-- `queue_cap` sets the buffered job queue capacity (defaults to `num_workers * 4`).
+public function pool_create(integer num_workers = 0, integer queue_cap = 0)
+	if num_workers <= 0 then
+		num_workers = thread_cpu_count()
+		if num_workers < 1 then
+			num_workers = 1
+		end if
+	end if
+	if queue_cap <= 0 then
+		queue_cap = num_workers * 4
+	end if
+
+	atom job_ch = chan_create(queue_cap)
+	sequence workers = repeat(0, num_workers)
+	for i = 1 to num_workers do
+		workers[i] = thread_create(POOL_WORKER_RID, {job_ch}, 1)
+	end for
+	return {job_ch, workers}
+end function
+
+--**
+-- Return the number of worker threads in `pool`.
+public function pool_size(sequence pool)
+	return length(pool[2])
+end function
+
+--**
+-- Submit a function `rid` with `args` to `pool`.
+-- Returns a future handle to collect the result via `pool_await(future)`.
+public function pool_submit(sequence pool, integer rid, sequence args = {})
+	atom fut = chan_create(1)
+	integer st = chan_send(pool[1], {1, rid, args, fut})
+	if st = CHAN_CLOSED then
+		chan_close(fut)
+	end if
+	return fut
+end function
+
+--**
+-- Submit a procedure `rid` with `args` to `pool`.
+-- If `want_future = 1`, returns a future handle delivering `{JOIN_OK, 0}`;
+-- otherwise runs fire-and-forget (returns `0`) and completes before `pool_shutdown`.
+public function pool_submit_proc(sequence pool, integer rid, sequence args = {}, integer want_future = 0)
+	atom fut = 0
+	if want_future then
+		fut = chan_create(1)
+	end if
+	integer st = chan_send(pool[1], {0, rid, args, fut})
+	if st = CHAN_CLOSED and fut > 0 then
+		chan_close(fut)
+	end if
+	return fut
+end function
+
+--**
+-- Wait for a future returned by `pool_submit` / `pool_submit_proc`, destroy it,
+-- and return `{JOIN_OK, value}` (or `{JOIN_ERROR, msg}` if closed).
+public function pool_await(atom fut)
+	sequence r = chan_recv(fut)
+	chan_destroy(fut)
+	if r[1] = CHAN_OK then
+		return r[2]
+	end if
+	return {JOIN_ERROR, "pool future closed before delivering a result"}
+end function
+
+--**
+-- Parallel map: apply 1-argument function `rid` to every element of `items` across `pool`,
+-- returning the sequence of results in the exact original order.
+public function pool_map(sequence pool, integer rid, sequence items)
+	integer n = length(items)
+	if n = 0 then
+		return {}
+	end if
+	sequence futures = repeat(0, n)
+	for i = 1 to n do
+		futures[i] = pool_submit(pool, rid, {items[i]})
+	end for
+	sequence results = repeat(0, n)
+	for i = 1 to n do
+		sequence r = pool_await(futures[i])
+		results[i] = r[2]
+	end for
+	return results
+end function
+
+--**
+-- Gracefully shut down `pool`: stop accepting new jobs, drain all queued jobs,
+-- join every worker thread, and destroy the internal job channel.
+public procedure pool_shutdown(sequence pool)
+	atom job_ch = pool[1]
+	sequence workers = pool[2]
+	chan_close(job_ch)
+	for i = 1 to length(workers) do
+		sequence ignored = thread_join(workers[i])
+		if length(ignored) then end if
+	end for
+	chan_destroy(job_ch)
 end procedure

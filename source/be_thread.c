@@ -272,6 +272,15 @@ static object eu_make_pair(object first, object second)
 	return MAKE_SEQ(s);
 }
 
+static object eu_make_triple(object first, object second, object third)
+{
+	s1_ptr s = NewS1(3);
+	s->base[1] = first;
+	s->base[2] = second;
+	s->base[3] = third;
+	return MAKE_SEQ(s);
+}
+
 /* =========================================================================
  * 3. Per-Thread Mailbox (FIFO unbounded queue)
  * ========================================================================= */
@@ -403,6 +412,17 @@ static void eu_mailbox_destroy(eu_mailbox_t *mb)
  * 4. Channels (eu_chan_t — Buffered Ring Buffer & Unbuffered Rendezvous)
  * ========================================================================= */
 
+typedef struct eu_select_waiter {
+	eu_os_mutex_t lock;
+	eu_os_cond_t  cond;
+	int notified;
+} eu_select_waiter_t;
+
+typedef struct eu_chan_wait_link {
+	eu_select_waiter_t *waiter;
+	struct eu_chan_wait_link *next;
+} eu_chan_wait_link_t;
+
 typedef struct eu_chan {
 	intptr_t id;
 	eu_os_mutex_t lock;
@@ -424,10 +444,25 @@ typedef struct eu_chan {
 	int handoff_taken;
 	int waiting_receivers;
 
+	/* Registered chan_select() waiters (always locked: ch->lock -> waiter->lock) */
+	eu_chan_wait_link_t *select_waiters;
+
 	int closed;
 	_Atomic int refcount;
 	struct eu_chan *next;
 } eu_chan_t;
+
+static void eu_chan_notify_select_locked(eu_chan_t *ch)
+{
+	eu_chan_wait_link_t *w = ch->select_waiters;
+	while (w != NULL) {
+		eu_os_mutex_lock(&w->waiter->lock);
+		w->waiter->notified = 1;
+		eu_os_cond_signal(&w->waiter->cond);
+		eu_os_mutex_unlock(&w->waiter->lock);
+		w = w->next;
+	}
+}
 
 static eu_os_mutex_t eu_chan_reg_mutex = EU_OS_MUTEX_INIT;
 static eu_chan_t *eu_chan_list = NULL;
@@ -511,7 +546,7 @@ object eu_m_chan_create(object x)
 	return eu_intptr_to_obj(ch->id);
 }
 
-static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
+static int eu_chan_send_impl_ex(eu_chan_t *ch, eu_msg_t *msg, int nonblocking, int keep_on_fail)
 {
 	int status = EU_CHAN_OK;
 
@@ -521,12 +556,12 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 		if (nonblocking) {
 			if (ch->closed) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_CLOSED;
 			}
 			if (ch->count == ch->cap) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_FULL;
 			}
 		} else {
@@ -535,7 +570,7 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 			}
 			if (ch->closed) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_CLOSED;
 			}
 		}
@@ -543,6 +578,7 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 		ch->tail = (ch->tail + 1) % ch->cap;
 		ch->count++;
 		eu_os_cond_signal(&ch->can_recv);
+		eu_chan_notify_select_locked(ch);
 		eu_os_mutex_unlock(&ch->lock);
 		return EU_CHAN_OK;
 	} else {
@@ -550,12 +586,12 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 		if (nonblocking) {
 			if (ch->closed) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_CLOSED;
 			}
 			if (ch->has_sender || ch->waiting_receivers == 0) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_FULL;
 			}
 		} else {
@@ -564,7 +600,7 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 			}
 			if (ch->closed) {
 				eu_os_mutex_unlock(&ch->lock);
-				eu_msg_free(msg);
+				if (!keep_on_fail) eu_msg_free(msg);
 				return EU_CHAN_CLOSED;
 			}
 		}
@@ -572,6 +608,7 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 		ch->handoff_msg = msg;
 		ch->handoff_taken = 0;
 		eu_os_cond_signal(&ch->can_recv);
+		eu_chan_notify_select_locked(ch);
 
 		while (!ch->handoff_taken && !ch->closed) {
 			eu_os_cond_wait(&ch->handoff_done, &ch->lock);
@@ -581,16 +618,22 @@ static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
 		} else {
 			/* Closed while waiting for receiver */
 			if (ch->handoff_msg != NULL) {
-				eu_msg_free(ch->handoff_msg);
+				if (!keep_on_fail) eu_msg_free(ch->handoff_msg);
 				ch->handoff_msg = NULL;
 			}
 			status = EU_CHAN_CLOSED;
 		}
 		ch->has_sender = 0;
 		eu_os_cond_signal(&ch->sender_turn);
+		eu_chan_notify_select_locked(ch);
 		eu_os_mutex_unlock(&ch->lock);
 		return status;
 	}
+}
+
+static int eu_chan_send_impl(eu_chan_t *ch, eu_msg_t *msg, int nonblocking)
+{
+	return eu_chan_send_impl_ex(ch, msg, nonblocking, 0);
 }
 
 static int eu_chan_recv_impl(eu_chan_t *ch, eu_msg_t **out_msg, int nonblocking)
@@ -606,6 +649,7 @@ static int eu_chan_recv_impl(eu_chan_t *ch, eu_msg_t **out_msg, int nonblocking)
 				ch->head = (ch->head + 1) % ch->cap;
 				ch->count--;
 				eu_os_cond_signal(&ch->can_send);
+				eu_chan_notify_select_locked(ch);
 				eu_os_mutex_unlock(&ch->lock);
 				return EU_CHAN_OK;
 			}
@@ -627,6 +671,7 @@ static int eu_chan_recv_impl(eu_chan_t *ch, eu_msg_t **out_msg, int nonblocking)
 			ch->head = (ch->head + 1) % ch->cap;
 			ch->count--;
 			eu_os_cond_signal(&ch->can_send);
+			eu_chan_notify_select_locked(ch);
 			eu_os_mutex_unlock(&ch->lock);
 			return EU_CHAN_OK;
 		}
@@ -648,6 +693,7 @@ static int eu_chan_recv_impl(eu_chan_t *ch, eu_msg_t **out_msg, int nonblocking)
 			}
 		} else {
 			ch->waiting_receivers++;
+			eu_chan_notify_select_locked(ch);
 			while ((!ch->has_sender || ch->handoff_taken) && !ch->closed) {
 				eu_os_cond_wait(&ch->can_recv, &ch->lock);
 			}
@@ -674,6 +720,7 @@ static void eu_chan_close_internal(eu_chan_t *ch)
 	eu_os_cond_broadcast(&ch->can_recv);
 	eu_os_cond_broadcast(&ch->sender_turn);
 	eu_os_cond_broadcast(&ch->handoff_done);
+	eu_chan_notify_select_locked(ch);
 	eu_os_mutex_unlock(&ch->lock);
 }
 
@@ -879,6 +926,272 @@ void eu_m_chan_destroy(object x)
 	}
 }
 
+typedef struct eu_select_case {
+	int op;           /* EU_SELECT_RECV or EU_SELECT_SEND */
+	eu_chan_t *ch;    /* acquired channel ref (or NULL if invalid/closed) */
+	eu_msg_t *msg;    /* pre-packed message for EU_SELECT_SEND */
+	int registered;   /* whether link is attached to ch->select_waiters */
+	eu_chan_wait_link_t link;
+} eu_select_case_t;
+
+static _Atomic uint32_t eu_select_fair_ctr = 0;
+
+object eu_m_chan_select(object x)
+{
+	s1_ptr outer, cases_seq;
+	eudouble timeout_sec = -1.0;
+	size_t n, i;
+	eu_select_case_t *cases = NULL;
+	eu_select_waiter_t waiter;
+	int use_timeout = 0;
+	int nonblocking = 0;
+	double deadline = 0.0;
+	object ret_val = 0;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 2) {
+		RTFatal("chan_select: expected {cases, timeout_sec}");
+	}
+	outer = SEQ_PTR(x);
+	if (!IS_SEQUENCE(outer->base[1])) {
+		RTFatal("chan_select: cases must be a sequence");
+	}
+	if (!eu_obj_to_double(outer->base[2], &timeout_sec)) {
+		RTFatal("chan_select: timeout must be an atom");
+	}
+	cases_seq = SEQ_PTR(outer->base[1]);
+	n = (size_t)cases_seq->length;
+
+	if (timeout_sec == 0.0) {
+		nonblocking = 1;
+	} else if (timeout_sec > 0.0) {
+		use_timeout = 1;
+		deadline = eu_os_monotonic_now() + (double)timeout_sec;
+	}
+
+	if (n == 0) {
+		if (use_timeout) {
+			eu_os_sleep((double)timeout_sec);
+		}
+		return eu_make_triple(EU_SELECT_TIMEOUT, 0, 0);
+	}
+
+	cases = (eu_select_case_t *)calloc(n, sizeof(eu_select_case_t));
+	if (cases == NULL) {
+		SpaceMessage();
+	}
+
+	/* Parse and acquire all case channel handles */
+	for (i = 0; i < n; i++) {
+		object c = cases_seq->base[i + 1];
+		intptr_t ch_id = 0;
+		if (IS_ATOM(c)) {
+			/* Shorthand: atom ch => receive */
+			if (!eu_obj_to_intptr(c, &ch_id)) {
+				goto bad_case;
+			}
+			cases[i].op = EU_SELECT_RECV;
+			cases[i].ch = eu_chan_acquire(ch_id);
+		} else {
+			s1_ptr cs = SEQ_PTR(c);
+			if (cs->length == 1) {
+				if (!eu_obj_to_intptr(cs->base[1], &ch_id)) {
+					goto bad_case;
+				}
+				cases[i].op = EU_SELECT_RECV;
+				cases[i].ch = eu_chan_acquire(ch_id);
+			} else if (cs->length == 2) {
+				intptr_t op = 0;
+				if (!eu_obj_to_intptr(cs->base[1], &op) ||
+				    op != EU_SELECT_RECV ||
+				    !eu_obj_to_intptr(cs->base[2], &ch_id)) {
+					goto bad_case;
+				}
+				cases[i].op = EU_SELECT_RECV;
+				cases[i].ch = eu_chan_acquire(ch_id);
+			} else if (cs->length == 3) {
+				intptr_t op = 0;
+				if (!eu_obj_to_intptr(cs->base[1], &op) ||
+				    op != EU_SELECT_SEND ||
+				    !eu_obj_to_intptr(cs->base[2], &ch_id)) {
+					goto bad_case;
+				}
+				cases[i].op = EU_SELECT_SEND;
+				cases[i].ch = eu_chan_acquire(ch_id);
+				if (cases[i].ch != NULL) {
+					cases[i].msg = eu_msg_pack(cs->base[3]);
+					if (cases[i].msg == NULL) {
+						goto oom_cleanup;
+					}
+				}
+			} else {
+				goto bad_case;
+			}
+		}
+	}
+
+	eu_os_mutex_init(&waiter.lock);
+	eu_os_cond_init(&waiter.cond);
+	waiter.notified = 0;
+
+	/* Register waiter on each distinct valid channel before polling (prevents lost wakeups) */
+	if (!nonblocking) {
+		for (i = 0; i < n; i++) {
+			eu_chan_t *ch = cases[i].ch;
+			size_t j;
+			int dup = 0;
+			if (ch == NULL) continue;
+			for (j = 0; j < i; j++) {
+				if (cases[j].ch == ch) {
+					dup = 1;
+					break;
+				}
+			}
+			if (!dup) {
+				cases[i].link.waiter = &waiter;
+				eu_os_mutex_lock(&ch->lock);
+				cases[i].link.next = ch->select_waiters;
+				ch->select_waiters = &cases[i].link;
+				eu_os_mutex_unlock(&ch->lock);
+				cases[i].registered = 1;
+			}
+		}
+	}
+
+	{
+		uint32_t start = atomic_fetch_add(&eu_select_fair_ctr, 1);
+		int done_status = EU_SELECT_TIMEOUT;
+		intptr_t done_index = 0;
+		eu_msg_t *recv_msg = NULL;
+
+		while (1) {
+			/* Clear notified flag BEFORE scanning all cases */
+			if (!nonblocking) {
+				eu_os_mutex_lock(&waiter.lock);
+				waiter.notified = 0;
+				eu_os_mutex_unlock(&waiter.lock);
+			}
+
+			for (i = 0; i < n; i++) {
+				size_t idx = (start + i) % n;
+				eu_chan_t *ch = cases[idx].ch;
+				if (ch == NULL) {
+					done_status = EU_SELECT_CLOSED;
+					done_index = (intptr_t)(idx + 1);
+					goto select_done;
+				}
+				if (cases[idx].op == EU_SELECT_RECV) {
+					eu_msg_t *m = NULL;
+					int st = eu_chan_recv_impl(ch, &m, 1);
+					if (st == EU_CHAN_OK) {
+						done_status = EU_SELECT_RECV;
+						done_index = (intptr_t)(idx + 1);
+						recv_msg = m;
+						goto select_done;
+					} else if (st == EU_CHAN_CLOSED) {
+						done_status = EU_SELECT_CLOSED;
+						done_index = (intptr_t)(idx + 1);
+						goto select_done;
+					}
+				} else {
+					int st = eu_chan_send_impl_ex(ch, cases[idx].msg, 1, 1);
+					if (st == EU_CHAN_OK) {
+						cases[idx].msg = NULL; /* ownership transferred */
+						done_status = EU_SELECT_SEND;
+						done_index = (intptr_t)(idx + 1);
+						goto select_done;
+					} else if (st == EU_CHAN_CLOSED) {
+						done_status = EU_SELECT_CLOSED;
+						done_index = (intptr_t)(idx + 1);
+						goto select_done;
+					}
+				}
+			}
+
+			if (nonblocking) {
+				done_status = EU_SELECT_TIMEOUT;
+				done_index = 0;
+				break;
+			}
+
+			if (use_timeout) {
+				double rem = deadline - eu_os_monotonic_now();
+				if (rem <= 0.0) {
+					done_status = EU_SELECT_TIMEOUT;
+					done_index = 0;
+					break;
+				}
+				eu_os_mutex_lock(&waiter.lock);
+				if (!waiter.notified) {
+					eu_os_cond_timedwait(&waiter.cond, &waiter.lock, rem);
+				}
+				eu_os_mutex_unlock(&waiter.lock);
+			} else {
+				eu_os_mutex_lock(&waiter.lock);
+				while (!waiter.notified) {
+					eu_os_cond_wait(&waiter.cond, &waiter.lock);
+				}
+				eu_os_mutex_unlock(&waiter.lock);
+			}
+			start++;
+		}
+
+select_done:
+		/* Unregister all links BEFORE destroying waiter */
+		for (i = 0; i < n; i++) {
+			if (cases[i].registered && cases[i].ch != NULL) {
+				eu_chan_t *ch = cases[i].ch;
+				eu_chan_wait_link_t **pp;
+				eu_os_mutex_lock(&ch->lock);
+				pp = &ch->select_waiters;
+				while (*pp != NULL) {
+					if (*pp == &cases[i].link) {
+						*pp = cases[i].link.next;
+						break;
+					}
+					pp = &(*pp)->next;
+				}
+				eu_os_mutex_unlock(&ch->lock);
+			}
+		}
+		eu_os_cond_destroy(&waiter.cond);
+		eu_os_mutex_destroy(&waiter.lock);
+
+		for (i = 0; i < n; i++) {
+			if (cases[i].msg != NULL) {
+				eu_msg_free(cases[i].msg);
+			}
+			if (cases[i].ch != NULL) {
+				eu_chan_release(cases[i].ch);
+			}
+		}
+		free(cases);
+
+		if (done_status == EU_SELECT_RECV && recv_msg != NULL) {
+			ret_val = eu_msg_unpack(recv_msg);
+			eu_msg_free(recv_msg);
+		}
+		return eu_make_triple(done_status, eu_intptr_to_obj(done_index), ret_val);
+	}
+
+bad_case:
+	for (i = 0; i < n; i++) {
+		if (cases[i].msg != NULL) eu_msg_free(cases[i].msg);
+		if (cases[i].ch != NULL) eu_chan_release(cases[i].ch);
+	}
+	free(cases);
+	RTFatal("chan_select: invalid case descriptor (expected ch, {ch}, {SELECT_RECV, ch}, or {SELECT_SEND, ch, value})");
+	return 0;
+
+oom_cleanup:
+	for (i = 0; i < n; i++) {
+		if (cases[i].msg != NULL) eu_msg_free(cases[i].msg);
+		if (cases[i].ch != NULL) eu_chan_release(cases[i].ch);
+	}
+	free(cases);
+	SpaceMessage();
+	return 0;
+}
+
 /* =========================================================================
  * 5. Mutexes (eu_mutex_t)
  * ========================================================================= */
@@ -1009,6 +1322,184 @@ void eu_m_mutex_destroy(object x)
 
 	if (found != NULL) {
 		eu_user_mutex_release(found);
+	}
+}
+
+/* =========================================================================
+ * 5B. Condition Variables (eu_user_cond_t)
+ * ========================================================================= */
+
+typedef struct eu_user_cond {
+	intptr_t id;
+	eu_os_cond_t cond;
+	_Atomic int refcount;
+	struct eu_user_cond *next;
+} eu_user_cond_t;
+
+static eu_os_mutex_t eu_cond_reg_mutex = EU_OS_MUTEX_INIT;
+static eu_user_cond_t *eu_cond_list = NULL;
+static intptr_t eu_next_cond_id = 1;
+static _Atomic int eu_open_cond_count = 0;
+
+static void eu_user_cond_release(eu_user_cond_t *cv)
+{
+	if (atomic_fetch_sub(&cv->refcount, 1) == 1) {
+		eu_os_cond_destroy(&cv->cond);
+		free(cv);
+	}
+}
+
+static eu_user_cond_t *eu_user_cond_acquire(intptr_t id)
+{
+	eu_user_cond_t *cur;
+	eu_os_mutex_lock(&eu_cond_reg_mutex);
+	cur = eu_cond_list;
+	while (cur != NULL) {
+		if (cur->id == id) {
+			atomic_fetch_add(&cur->refcount, 1);
+			eu_os_mutex_unlock(&eu_cond_reg_mutex);
+			return cur;
+		}
+		cur = cur->next;
+	}
+	eu_os_mutex_unlock(&eu_cond_reg_mutex);
+	return NULL;
+}
+
+object eu_m_cond_create(void)
+{
+	eu_user_cond_t *cv = (eu_user_cond_t *)calloc(1, sizeof(eu_user_cond_t));
+	if (cv == NULL) {
+		SpaceMessage();
+	}
+	eu_os_cond_init(&cv->cond);
+	atomic_init(&cv->refcount, 1);
+
+	eu_os_mutex_lock(&eu_cond_reg_mutex);
+	cv->id = eu_next_cond_id++;
+	cv->next = eu_cond_list;
+	eu_cond_list = cv;
+	atomic_fetch_add(&eu_open_cond_count, 1);
+	eu_os_mutex_unlock(&eu_cond_reg_mutex);
+
+	return eu_intptr_to_obj(cv->id);
+}
+
+void eu_m_cond_wait(object x)
+{
+	s1_ptr s;
+	intptr_t cv_id, mtx_id;
+	eu_user_cond_t *cv;
+	eu_user_mutex_t *m;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 2) {
+		RTFatal("cond_wait: expected {cv, mtx}");
+	}
+	s = SEQ_PTR(x);
+	if (!eu_obj_to_intptr(s->base[1], &cv_id) || !eu_obj_to_intptr(s->base[2], &mtx_id)) {
+		RTFatal("cond_wait: invalid handle");
+	}
+	cv = eu_user_cond_acquire(cv_id);
+	if (cv == NULL) {
+		RTFatal("cond_wait: invalid or destroyed cond handle");
+	}
+	m = eu_user_mutex_acquire(mtx_id);
+	if (m == NULL) {
+		eu_user_cond_release(cv);
+		RTFatal("cond_wait: invalid or destroyed mutex handle");
+	}
+	eu_os_cond_wait(&cv->cond, &m->lock);
+	eu_user_mutex_release(m);
+	eu_user_cond_release(cv);
+}
+
+object eu_m_cond_timedwait(object x)
+{
+	s1_ptr s;
+	intptr_t cv_id, mtx_id;
+	eudouble timeout_sec = 0.0;
+	eu_user_cond_t *cv;
+	eu_user_mutex_t *m;
+	int woken;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 3) {
+		RTFatal("cond_timedwait: expected {cv, mtx, timeout_sec}");
+	}
+	s = SEQ_PTR(x);
+	if (!eu_obj_to_intptr(s->base[1], &cv_id) || !eu_obj_to_intptr(s->base[2], &mtx_id)) {
+		RTFatal("cond_timedwait: invalid handle");
+	}
+	if (!eu_obj_to_double(s->base[3], &timeout_sec) || timeout_sec < 0.0) {
+		RTFatal("cond_timedwait: timeout must be a non-negative atom");
+	}
+	cv = eu_user_cond_acquire(cv_id);
+	if (cv == NULL) {
+		RTFatal("cond_timedwait: invalid or destroyed cond handle");
+	}
+	m = eu_user_mutex_acquire(mtx_id);
+	if (m == NULL) {
+		eu_user_cond_release(cv);
+		RTFatal("cond_timedwait: invalid or destroyed mutex handle");
+	}
+	woken = eu_os_cond_timedwait(&cv->cond, &m->lock, (double)timeout_sec);
+	eu_user_mutex_release(m);
+	eu_user_cond_release(cv);
+	return woken ? 1 : 0;
+}
+
+void eu_m_cond_signal(object x)
+{
+	intptr_t id;
+	eu_user_cond_t *cv;
+	if (!eu_obj_to_intptr(x, &id)) {
+		RTFatal("cond_signal: invalid cond handle");
+	}
+	cv = eu_user_cond_acquire(id);
+	if (cv == NULL) {
+		RTFatal("cond_signal: invalid or destroyed cond handle");
+	}
+	eu_os_cond_signal(&cv->cond);
+	eu_user_cond_release(cv);
+}
+
+void eu_m_cond_broadcast(object x)
+{
+	intptr_t id;
+	eu_user_cond_t *cv;
+	if (!eu_obj_to_intptr(x, &id)) {
+		RTFatal("cond_broadcast: invalid cond handle");
+	}
+	cv = eu_user_cond_acquire(id);
+	if (cv == NULL) {
+		RTFatal("cond_broadcast: invalid or destroyed cond handle");
+	}
+	eu_os_cond_broadcast(&cv->cond);
+	eu_user_cond_release(cv);
+}
+
+void eu_m_cond_destroy(object x)
+{
+	intptr_t id;
+	eu_user_cond_t **pp, *found = NULL;
+
+	if (!eu_obj_to_intptr(x, &id)) {
+		return;
+	}
+	eu_os_mutex_lock(&eu_cond_reg_mutex);
+	pp = &eu_cond_list;
+	while (*pp != NULL) {
+		if ((*pp)->id == id) {
+			found = *pp;
+			*pp = found->next;
+			atomic_fetch_sub(&eu_open_cond_count, 1);
+			break;
+		}
+		pp = &(*pp)->next;
+	}
+	eu_os_mutex_unlock(&eu_cond_reg_mutex);
+
+	if (found != NULL) {
+		eu_user_cond_release(found);
 	}
 }
 
@@ -1284,6 +1775,234 @@ void eu_m_shared_destroy(object x)
 }
 
 /* =========================================================================
+ * 6B. Zero-Copy Read-Only Shared Sequences (shared_freeze / frozen_*)
+ *     Immutable flat eu_msg_t arena + rwlock parallel-reader registry.
+ * ========================================================================= */
+
+typedef struct eu_frozen {
+	intptr_t id;
+	eu_msg_t *data;
+	_Atomic int refcount;
+	struct eu_frozen *next;
+} eu_frozen_t;
+
+static eu_os_rwlock_t eu_frozen_reg_rwlock = EU_OS_RWLOCK_INIT;
+static eu_frozen_t *eu_frozen_list = NULL;
+static intptr_t eu_next_frozen_id = 1;
+static _Atomic int eu_open_frozen_count = 0;
+
+static void eu_frozen_release(eu_frozen_t *fz)
+{
+	if (atomic_fetch_sub(&fz->refcount, 1) == 1) {
+		if (fz->data != NULL) {
+			eu_msg_free(fz->data);
+		}
+		free(fz);
+	}
+}
+
+static eu_frozen_t *eu_frozen_acquire(intptr_t id)
+{
+	eu_frozen_t *cur;
+	eu_os_rwlock_rdlock(&eu_frozen_reg_rwlock);
+	cur = eu_frozen_list;
+	while (cur != NULL) {
+		if (cur->id == id) {
+			atomic_fetch_add(&cur->refcount, 1);
+			eu_os_rwlock_rdunlock(&eu_frozen_reg_rwlock);
+			return cur;
+		}
+		cur = cur->next;
+	}
+	eu_os_rwlock_rdunlock(&eu_frozen_reg_rwlock);
+	return NULL;
+}
+
+object eu_m_shared_freeze(object x)
+{
+	eu_msg_t *packed = eu_msg_pack(x);
+	eu_frozen_t *fz;
+
+	if (packed == NULL) {
+		SpaceMessage();
+	}
+	fz = (eu_frozen_t *)calloc(1, sizeof(eu_frozen_t));
+	if (fz == NULL) {
+		eu_msg_free(packed);
+		SpaceMessage();
+	}
+	fz->data = packed;
+	atomic_init(&fz->refcount, 1);
+
+	eu_os_rwlock_wrlock(&eu_frozen_reg_rwlock);
+	fz->id = eu_next_frozen_id++;
+	fz->next = eu_frozen_list;
+	eu_frozen_list = fz;
+	atomic_fetch_add(&eu_open_frozen_count, 1);
+	eu_os_rwlock_wrunlock(&eu_frozen_reg_rwlock);
+
+	return eu_intptr_to_obj(fz->id);
+}
+
+object eu_m_frozen_len(object x)
+{
+	intptr_t id;
+	eu_frozen_t *fz;
+	size_t len = 0;
+
+	if (!eu_obj_to_intptr(x, &id)) {
+		RTFatal("frozen_len: invalid frozen handle");
+	}
+	fz = eu_frozen_acquire(id);
+	if (fz == NULL) {
+		RTFatal("frozen_len: invalid or destroyed frozen handle");
+	}
+	if (fz->data == NULL || fz->data->count == 0 || fz->data->nodes[0].tag != EU_WIRE_SEQ) {
+		eu_frozen_release(fz);
+		RTFatal("frozen_len: frozen value is not a sequence");
+	}
+	len = fz->data->nodes[0].v.seq.len;
+	eu_frozen_release(fz);
+	return eu_intptr_to_obj((intptr_t)len);
+}
+
+object eu_m_frozen_at(object x)
+{
+	s1_ptr s;
+	intptr_t id;
+	object idx_obj;
+	eu_frozen_t *fz;
+	size_t slot = 0;
+	object result;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 2) {
+		RTFatal("frozen_at: expected {fz, index_or_path}");
+	}
+	s = SEQ_PTR(x);
+	if (!eu_obj_to_intptr(s->base[1], &id)) {
+		RTFatal("frozen_at: invalid frozen handle");
+	}
+	idx_obj = s->base[2];
+	fz = eu_frozen_acquire(id);
+	if (fz == NULL) {
+		RTFatal("frozen_at: invalid or destroyed frozen handle");
+	}
+
+	if (IS_ATOM(idx_obj)) {
+		intptr_t idx = 0;
+		const eu_wire_node_t *node = &fz->data->nodes[0];
+		if (!eu_obj_to_intptr(idx_obj, &idx) || node->tag != EU_WIRE_SEQ ||
+		    idx < 1 || (size_t)idx > node->v.seq.len) {
+			eu_frozen_release(fz);
+			RTFatal("frozen_at: subscript out of bounds");
+		}
+		slot = node->v.seq.first_child + (size_t)(idx - 1);
+	} else {
+		s1_ptr path = SEQ_PTR(idx_obj);
+		intptr_t p;
+		for (p = 1; p <= path->length; p++) {
+			intptr_t idx = 0;
+			const eu_wire_node_t *node = &fz->data->nodes[slot];
+			if (!eu_obj_to_intptr(path->base[p], &idx) || node->tag != EU_WIRE_SEQ ||
+			    idx < 1 || (size_t)idx > node->v.seq.len) {
+				eu_frozen_release(fz);
+				RTFatal("frozen_at: path subscript out of bounds");
+			}
+			slot = node->v.seq.first_child + (size_t)(idx - 1);
+		}
+	}
+
+	result = eu_msg_unpack_node(fz->data, slot);
+	eu_frozen_release(fz);
+	return result;
+}
+
+object eu_m_frozen_slice(object x)
+{
+	s1_ptr s;
+	intptr_t id, start_idx = 0, end_idx = 0;
+	eu_frozen_t *fz;
+	const eu_wire_node_t *root;
+	size_t slice_len, k, first;
+	s1_ptr out;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 3) {
+		RTFatal("frozen_slice: expected {fz, start, stop}");
+	}
+	s = SEQ_PTR(x);
+	if (!eu_obj_to_intptr(s->base[1], &id) ||
+	    !eu_obj_to_intptr(s->base[2], &start_idx) ||
+	    !eu_obj_to_intptr(s->base[3], &end_idx)) {
+		RTFatal("frozen_slice: invalid arguments");
+	}
+	fz = eu_frozen_acquire(id);
+	if (fz == NULL) {
+		RTFatal("frozen_slice: invalid or destroyed frozen handle");
+	}
+	root = &fz->data->nodes[0];
+	if (root->tag != EU_WIRE_SEQ) {
+		eu_frozen_release(fz);
+		RTFatal("frozen_slice: frozen value is not a sequence");
+	}
+	if (start_idx < 1 || end_idx > (intptr_t)root->v.seq.len || end_idx < start_idx - 1) {
+		eu_frozen_release(fz);
+		RTFatal("frozen_slice: slice bounds out of range");
+	}
+	slice_len = (size_t)(end_idx - start_idx + 1);
+	first = root->v.seq.first_child + (size_t)(start_idx - 1);
+	out = NewS1((intptr_t)slice_len);
+	for (k = 0; k < slice_len; k++) {
+		out->base[k + 1] = eu_msg_unpack_node(fz->data, first + k);
+	}
+	eu_frozen_release(fz);
+	return MAKE_SEQ(out);
+}
+
+object eu_m_frozen_get(object x)
+{
+	intptr_t id;
+	eu_frozen_t *fz;
+	object result;
+
+	if (!eu_obj_to_intptr(x, &id)) {
+		RTFatal("frozen_get: invalid frozen handle");
+	}
+	fz = eu_frozen_acquire(id);
+	if (fz == NULL) {
+		RTFatal("frozen_get: invalid or destroyed frozen handle");
+	}
+	result = eu_msg_unpack(fz->data);
+	eu_frozen_release(fz);
+	return result;
+}
+
+void eu_m_frozen_destroy(object x)
+{
+	intptr_t id;
+	eu_frozen_t **pp, *found = NULL;
+
+	if (!eu_obj_to_intptr(x, &id)) {
+		return;
+	}
+	eu_os_rwlock_wrlock(&eu_frozen_reg_rwlock);
+	pp = &eu_frozen_list;
+	while (*pp != NULL) {
+		if ((*pp)->id == id) {
+			found = *pp;
+			*pp = found->next;
+			atomic_fetch_sub(&eu_open_frozen_count, 1);
+			break;
+		}
+		pp = &(*pp)->next;
+	}
+	eu_os_rwlock_wrunlock(&eu_frozen_reg_rwlock);
+
+	if (found != NULL) {
+		eu_frozen_release(found);
+	}
+}
+
+/* =========================================================================
  * 7. Thread Registry, Error Capture, Exit Guard, and Worker Lifecycle
  * ========================================================================= */
 
@@ -1321,11 +2040,28 @@ static _Atomic int eu_crash_policy = EU_THREAD_CRASH_ISOLATE;
 
 /* Main thread (tid = 0) static mailbox & entry */
 static eu_thread_entry_t eu_main_entry;
-static int eu_main_inited = 0;
+static _Atomic int eu_main_inited = 0;
+
+/* Foreign C-thread auto-attach baseline snapshot & OS TLS destructor key */
+typedef struct eu_foreign_snap_box {
+	_Atomic int refcount;
+#ifdef ERUNTIME
+	eu_msg_t **tls_globals;
+	size_t tls_globals_count;
+#else
+	eu_interp_snapshot_t *interp_snap;
+#endif
+} eu_foreign_snap_box_t;
+
+static eu_os_mutex_t eu_foreign_snap_mutex = EU_OS_MUTEX_INIT;
+static eu_foreign_snap_box_t *eu_foreign_snap_box = NULL;
+static eu_os_tls_key_t eu_foreign_tls_key;
+static int eu_foreign_tls_key_ready = 0;
 
 /* Per-thread TLS identity & error-capture context */
 static EU_TLS int eu_tls_attached = 0;
 static EU_TLS int eu_tls_is_worker = 0;
+static EU_TLS int eu_tls_is_foreign = 0;
 static EU_TLS intptr_t eu_tls_tid = 0;
 static EU_TLS eu_thread_entry_t *eu_tls_entry = NULL;
 static EU_TLS jmp_buf *eu_tls_err_jmp = NULL;
@@ -1336,6 +2072,55 @@ static eu_tls_init_lit_fn eu_g_tls_init_lit = NULL;
 static eu_tls_pack_fn     eu_g_tls_pack = NULL;
 static eu_tls_unpack_fn   eu_g_tls_unpack = NULL;
 static eu_tls_cleanup_fn  eu_g_tls_cleanup = NULL;
+
+static void eu_foreign_snap_box_release(eu_foreign_snap_box_t *box)
+{
+	if (box == NULL) {
+		return;
+	}
+	if (atomic_fetch_sub(&box->refcount, 1) == 1) {
+#ifdef ERUNTIME
+		if (box->tls_globals != NULL) {
+			size_t i;
+			for (i = 0; i < box->tls_globals_count; i++) {
+				eu_msg_free(box->tls_globals[i]);
+			}
+			free(box->tls_globals);
+		}
+#else
+		if (box->interp_snap != NULL) {
+			eu_interp_free_snapshot(box->interp_snap);
+		}
+#endif
+		free(box);
+	}
+}
+
+static void eu_foreign_tls_destructor(void *raw)
+{
+	eu_thread_entry_t *entry = (eu_thread_entry_t *)raw;
+	if (entry == NULL) {
+		return;
+	}
+	eu_tls_err_jmp = NULL;
+#ifdef ERUNTIME
+	if (eu_g_tls_cleanup != NULL) {
+		eu_g_tls_cleanup();
+	}
+#else
+	eu_interp_cleanup_worker();
+#endif
+	eu_task_thread_cleanup();
+	eu_alloc_thread_cleanup();
+	eu_mailbox_destroy(&entry->mailbox);
+	free(entry);
+
+	eu_tls_attached = 0;
+	eu_tls_is_worker = 0;
+	eu_tls_is_foreign = 0;
+	eu_tls_tid = 0;
+	eu_tls_entry = NULL;
+}
 
 void eu_thread_register_tls_hooks(
 	eu_tls_init_lit_fn init_lit,
@@ -1353,14 +2138,19 @@ void eu_thread_register_tls_hooks(
 void eu_thread_runtime_init(void)
 {
 	eu_os_mutex_lock(&eu_threads_mutex);
-	if (!eu_main_inited) {
+	if (!atomic_load(&eu_main_inited)) {
 		memset(&eu_main_entry, 0, sizeof(eu_main_entry));
 		eu_main_entry.tid = 0;
 		strncpy(eu_main_entry.routine_name, "<main>", sizeof(eu_main_entry.routine_name) - 1);
 		atomic_init(&eu_main_entry.status, EU_THREAD_RUNNING);
 		eu_main_entry.start_wall = time(NULL);
 		eu_mailbox_init(&eu_main_entry.mailbox);
-		eu_main_inited = 1;
+		if (!eu_foreign_tls_key_ready) {
+			if (eu_os_tls_key_create(&eu_foreign_tls_key, eu_foreign_tls_destructor) == 0) {
+				eu_foreign_tls_key_ready = 1;
+			}
+		}
+		atomic_store(&eu_main_inited, 1);
 	}
 	eu_os_mutex_unlock(&eu_threads_mutex);
 
@@ -1385,7 +2175,7 @@ int eu_thread_is_attached(void)
 		return 1;
 	}
 	/* Main thread may enter callbacks before calling any std/thread.e function */
-	if (!eu_tls_is_worker && eu_main_inited == 0) {
+	if (!eu_tls_is_worker && atomic_load(&eu_main_inited) == 0) {
 		return 1;
 	}
 	return eu_tls_attached;
@@ -1396,9 +2186,122 @@ int eu_thread_is_worker_thread(void)
 	return eu_tls_is_worker;
 }
 
+int eu_thread_is_foreign_thread(void)
+{
+	return eu_tls_is_foreign;
+}
+
 intptr_t eu_thread_self_id(void)
 {
 	return eu_tls_tid;
+}
+
+void eu_thread_snapshot_for_foreign(void)
+{
+	eu_foreign_snap_box_t *box;
+	eu_foreign_snap_box_t *old_box;
+
+	eu_thread_runtime_init();
+
+	box = (eu_foreign_snap_box_t *)calloc(1, sizeof(eu_foreign_snap_box_t));
+	if (box == NULL) {
+		return;
+	}
+	atomic_init(&box->refcount, 1);
+
+#ifdef ERUNTIME
+	if (eu_g_tls_pack != NULL) {
+		eu_g_tls_pack(&box->tls_globals, &box->tls_globals_count);
+	}
+#else
+	box->interp_snap = eu_interp_capture_foreign_snapshot();
+#endif
+
+	eu_os_mutex_lock(&eu_foreign_snap_mutex);
+	old_box = eu_foreign_snap_box;
+	eu_foreign_snap_box = box;
+	eu_os_mutex_unlock(&eu_foreign_snap_mutex);
+
+	if (old_box != NULL) {
+		eu_foreign_snap_box_release(old_box);
+	}
+}
+
+int eu_thread_attach_foreign(void)
+{
+	eu_foreign_snap_box_t *box = NULL;
+	eu_thread_entry_t *entry;
+
+	if (eu_tls_attached) {
+		return 1;
+	}
+
+	entry = (eu_thread_entry_t *)calloc(1, sizeof(eu_thread_entry_t));
+	if (entry == NULL) {
+		return 0;
+	}
+	eu_os_mutex_lock(&eu_threads_mutex);
+	entry->tid = eu_next_tid++;
+	eu_os_mutex_unlock(&eu_threads_mutex);
+	strncpy(entry->routine_name, "<foreign-c-thread>", sizeof(entry->routine_name) - 1);
+	atomic_init(&entry->status, EU_THREAD_RUNNING);
+	entry->start_wall = time(NULL);
+	eu_mailbox_init(&entry->mailbox);
+
+	eu_tls_attached = 1;
+	eu_tls_is_worker = 1;
+	eu_tls_is_foreign = 1;
+	eu_tls_tid = entry->tid;
+	eu_tls_entry = entry;
+	eu_tls_err_buf[0] = '\0';
+
+	eu_alloc_thread_init();
+
+	eu_os_mutex_lock(&eu_foreign_snap_mutex);
+	box = eu_foreign_snap_box;
+	if (box != NULL) {
+		atomic_fetch_add(&box->refcount, 1);
+	}
+	eu_os_mutex_unlock(&eu_foreign_snap_mutex);
+
+#ifdef ERUNTIME
+	if (eu_g_tls_init_lit != NULL) {
+		eu_g_tls_init_lit();
+	}
+	if (box != NULL && eu_g_tls_unpack != NULL && box->tls_globals != NULL) {
+		eu_g_tls_unpack(box->tls_globals, box->tls_globals_count);
+	}
+	InitTask();
+#else
+	eu_interp_attach_foreign(box != NULL ? box->interp_snap : NULL);
+#endif
+
+	if (box != NULL) {
+		eu_foreign_snap_box_release(box);
+	}
+
+	if (eu_foreign_tls_key_ready) {
+		eu_os_tls_set(eu_foreign_tls_key, entry);
+	}
+	return 1;
+}
+
+jmp_buf *eu_thread_enter_foreign_cb(jmp_buf *jb)
+{
+	jmp_buf *prev = eu_tls_err_jmp;
+	eu_tls_err_buf[0] = '\0';
+	eu_tls_err_jmp = jb;
+	return prev;
+}
+
+void eu_thread_leave_foreign_cb(jmp_buf *prev_jb)
+{
+	eu_tls_err_jmp = prev_jb;
+}
+
+const char *eu_thread_last_err_buf(void)
+{
+	return eu_tls_err_buf;
 }
 
 void eu_thread_crash_lock(void)
@@ -1490,7 +2393,9 @@ void eu_thread_check_pending_on_exit(int status)
 				fprintf(fp, "\nOpen synchronization resources:\n");
 				fprintf(fp, "  channels: %d\n", atomic_load(&eu_open_chan_count));
 				fprintf(fp, "  mutexes:  %d\n", atomic_load(&eu_open_mtx_count));
+				fprintf(fp, "  conds:    %d\n", atomic_load(&eu_open_cond_count));
 				fprintf(fp, "  shared:   %d\n", atomic_load(&eu_open_shared_count));
+				fprintf(fp, "  frozen:   %d\n", atomic_load(&eu_open_frozen_count));
 				fprintf(fp, "\nHint: Call thread_join(tid) or thread_join_all() before main ends.\n");
 				fclose(fp);
 			}

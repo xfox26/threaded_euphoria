@@ -755,6 +755,9 @@ object task_create(object r_id, object args)
 	r_id = (object)get_pos_int("task_create", r_id);
 
   
+	if (r_id >= e_routine_next) {
+		eu_symtab_sync_routines();
+	}
 	if ( r_id >= e_routine_next)
 		RTFatal("invalid routine id");
 	sub = e_routine[r_id];

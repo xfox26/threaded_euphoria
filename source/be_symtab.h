@@ -18,6 +18,7 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no);
 int PrivateName(char *name, symtab_ptr proc);
 int ValidPrivate(symtab_ptr sym, symtab_ptr proc);
 void eu_symtab_init_worker(const intptr_t *indices, intptr_t count);
+void eu_symtab_sync_routines(void);
 void eu_symtab_cleanup_worker(void);
 
 #endif

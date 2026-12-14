@@ -2493,6 +2493,9 @@ object CallBack(object x)
 #ifdef ERUNTIME
 	num_args = rt00[routine_id].num_args;
 #else
+	if (routine_id >= e_routine_next) {
+		eu_symtab_sync_routines();
+	}
 	if (routine_id >= e_routine_next)
 		RTFatal("call_back: bad routine id\n");
 	routine = e_routine[routine_id];
@@ -2641,6 +2644,9 @@ object CallBack(object x)
 	}
 	
 	addr = (uintptr_t)copy_addr;
+
+	/* Refresh foreign-thread auto-attach baseline snapshot whenever a C callback is registered */
+	eu_thread_snapshot_for_foreign();
 
 	/* Return new address. */
 	return MAKE_UINT(addr);
@@ -3473,6 +3479,38 @@ object machine(object opcode, object x)
 				return eu_m_shared_add(x);
 			case M_SHARED_DESTROY:
 				eu_m_shared_destroy(x);
+				return 0;
+			/* Phase 4A v2 Threading Primitives (335..347) */
+			case M_COND_CREATE:
+				return eu_m_cond_create();
+			case M_COND_WAIT:
+				eu_m_cond_wait(x);
+				return 0;
+			case M_COND_TIMEDWAIT:
+				return eu_m_cond_timedwait(x);
+			case M_COND_SIGNAL:
+				eu_m_cond_signal(x);
+				return 0;
+			case M_COND_BROADCAST:
+				eu_m_cond_broadcast(x);
+				return 0;
+			case M_COND_DESTROY:
+				eu_m_cond_destroy(x);
+				return 0;
+			case M_CHAN_SELECT:
+				return eu_m_chan_select(x);
+			case M_SHARED_FREEZE:
+				return eu_m_shared_freeze(x);
+			case M_FROZEN_LEN:
+				return eu_m_frozen_len(x);
+			case M_FROZEN_AT:
+				return eu_m_frozen_at(x);
+			case M_FROZEN_SLICE:
+				return eu_m_frozen_slice(x);
+			case M_FROZEN_GET:
+				return eu_m_frozen_get(x);
+			case M_FROZEN_DESTROY:
+				eu_m_frozen_destroy(x);
 				return 0;
 			/* remember to check for MAIN_SCREEN wherever appropriate ! */
 			default:

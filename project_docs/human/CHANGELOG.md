@@ -4,6 +4,28 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-14
+
+### Fase 3A — Hardening Thread-Safe do Runtime Base & Camada `be_os_thread` (`1878b8a1`)
+- **Camada OS multiplataforma (`source/be_os_thread.h/.c`, `source/global.h`, `source/Makefile.gnu`):** implementados `EU_TLS` (`_Thread_local`), `eu_os_mutex_t` (`pthread_mutex_t` no Linux / `SRWLOCK` no Windows com `-D_WIN32_WINNT=0x0600`), `eu_os_cond_t` (`pthread_cond_t` / `CONDITION_VARIABLE`), `eu_os_thread_t` (`pthread_t` / `_beginthreadex`), `eu_os_yield`, `eu_os_sleep`, `eu_os_cpu_count` e `eu_os_localtime`.
+- **Alocador & Memória (`source/be_alloc.h/.c`):** `d_list`, `double_blocks`, `freeblk_list[14]`, `pool_map`, `cache_size` e `low_on_space` convertidos para `EU_TLS` + adicionados `eu_alloc_thread_init()` e `eu_alloc_thread_cleanup()`.
+- **Runtime, Slices, I/O & Console (`include/euphoria.h`, `source/be_runtime.h/.c`, `source/be_w.h/.c`):**
+  - Corrigido bug em `RHS_Slice()` que escrevia sentinela `NOVALUE` em sequences compartilhadas (`ref > 1`).
+  - Convertidos para `EU_TLS`: `rhs_slice_target`, `assign_slice_seq`, `insert_pos`, caches `last_r/w_file_no/ptr`, PRNG (`seed1`/`seed2`/`rand_was_set`), `hsieh_tempstr`, estado `print_*` e buffer `collect` do `sprintf`.
+  - Protegidos com mutex: tabela `user_file[]` (com invalidação atômica `eu_file_epoch`), `DeleteRoutine()`, `expand_tabs()` e `show_console()` no Windows (corrigido auto-deadlock reentrante `show_console()` → `NewConfig(2)`).
+  - Adicionados protótipos `cleanup_double` e `cleanup_sequence` em `include/euphoria.h` (GCC 14).
+- **Tasks Cooperativas por Thread (`source/be_task.h/.c`):** estado do agendador isolado em `struct eu_task_sched` via `EU_TLS` (cada OS thread executa suas próprias `task_*`) + corrigido UB upstream no `InitTask()` Linux (`pthread_mutex_lock(&task_mutex)`).
+- **FFI, Callbacks & Sockets (`source/be_machine.h/.c`, `source/be_callc.c`, `source/be_socket.c`):**
+  - `TempBuff` convertido para `EU_TLS`.
+  - `c_routine` migrado para blocos fixos de 256 entradas (`c_routine_chunks[4096]`) com leitura lock-free em `call_c()`.
+  - `open_dll_list`, `crash_list` e alocação JIT em `CallBack()` protegidos com mutex; `call_back_arg1..9` migrados para a stack C.
+  - `be_socket.c`: inicialização Winsock sincronizada via `eu_sock_init_mutex` + flag atômica `eusock_wsa_ready`; resolvedores POSIX protegidos com `eu_sock_resolver_mutex` e `inet_ntoa()` substituído por conversão lock-free.
+- **Build (`source/Makefile.gnu`):** corrigida race condition paralela no alvo `backend` em MinGW (`eub.exe`/`eubw.exe` disparando `backendsource` em duplicidade).
+- **Verificação multiplataforma:**
+  - **Linux `linux-x64`:** build completo (`eu.a`, `eui`, `eub`, `euc`); `eutest` em `t_tasks.e`, `t_regex.e`, `t_io.e`, `t_sequence.e`, `t_rand.e`, `t_hash.e`, `t_datetime.e`, `t_socket.e` (interpretado + traduzido): **16/16 (100%)**.
+  - **Windows `windows-x64`:** build completo (`eu.a`, `eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `euc.exe`); 7 suítes via `eui.exe -batch` aprovadas (1.211 asserções, 0 falhas) + executável cross-traduzido `p3a_win64.exe` validado via WSL2 sem deadlock.
+  - **Windows `windows-x86`:** `eu.a` compilado sem erros.
+
 ## 2026-12-13
 
 ### Fase 2 — Atualização da Spec para Opção C + `shared_add` e Contrato de C FFI/Callbacks

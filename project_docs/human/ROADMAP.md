@@ -26,8 +26,8 @@
 - [x] Especificar API pública completa, constantes, opcodes `M_*` (`200..234`) e contrato de C FFI/callbacks em [SPEC_PHASE2.md](./SPEC_PHASE2.md) e [SPEC_PHASE2.json](../ai/SPEC_PHASE2.json)
 - [x] Especificar `be_os_thread.h/.c`, `be_thread.h/.c`, protocolo neutro `eu_msg_t` (`ADR-008`), contrato FFI/callbacks (`ADR-009`) e isolamento TLS em `eui` e `euc`
 
-### Fase 3 — Implementação Incremental & Verificação *(Pronta para iniciar)*
-- [ ] **3A — Hardening Thread-Safe do Runtime Base:** `be_os_thread.h/.c`, TLS em alocador (`d_list`, `freeblk_list` + cleanup de thread), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`, `be_task.c`; fix `RHS_Slice`, `localtime_r`/`localtime_s`, locks em `user_file[]`, `be_socket.c`, `open_dll_list`, `c_routine` em blocos fixos, `CallBack()` JIT + `call_back_arg1..9` na stack
+### Fase 3 — Implementação Incremental & Verificação *(Em andamento — 3A concluída)*
+- [x] **3A — Hardening Thread-Safe do Runtime Base (`1878b8a1`):** `be_os_thread.h/.c`, TLS em alocador (`d_list`, `freeblk_list` + cleanup de thread), `be_w.c` (`collect`), `TempBuff`, `hsieh_tempstr`, `print_*`, `seed1/2`, `rhs_slice_target`, `assign_slice_seq`, `be_task.c`; fix `RHS_Slice`, `localtime_r`/`localtime_s`, locks em `user_file[]`, `be_socket.c`, `open_dll_list`, `c_routine` em blocos fixos, `CallBack()` JIT + `call_back_arg1..9` na stack; validado em Linux x64, Windows x64 (`-batch` + `.exe` traduzido) e Windows x86
 - [ ] **3B — Core Threads, Mailbox, Shared, Canais & Mutexes (`eui` + `euc`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*` + mailbox, `shared_*` + `shared_add`, `chan_*`, `mutex_*`, `setjmp` erro, `Cleanup` alerta+`ex.err`), opcodes `200..234`, `include/std/thread.e`, `struct eu_globals` no tradutor, clone de `fe.st` + rebase de bytecode no interpretador
 - [ ] **3C — Suíte de Testes, FFI Concorrente & Sanitizers:** `t_threads.e`, `t_mailbox.e`, `t_shared.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e`, `t_thread_ffi.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
 

@@ -59,3 +59,12 @@
 
 - **[INS-018]** | `2026-12-13` | `stdlib/globals` | `high` | `include/std/*.e`
   - **Summary:** Euphoria's standard library (`std/filesys.e`, `std/text.e`, `std/math.e`, `std/regex.e`, etc.) relies heavily on top-level initialization of file-local constants and lookup tables. Therefore, isolated worker threads MUST clone initialized global/module slots (via fast C deep-copy `eu_clone_object`) from the spawning thread at `thread_create()` time rather than starting with uninitialized `NOVALUE` globals.
+
+- **[INS-019]** | `2026-12-14` | `windows/console` | `high` | `source/be_w.c:556`, `source/be_machine.c:375`
+  - **Summary:** On Windows, `show_console()` calls `NewConfig()` while holding non-recursive `SRWLOCK eu_console_init_mutex`, and `NewConfig(TRUE)` calls `show_console()` back — causing an immediate self-deadlock on the first console output of a translated `.exe`. Fixed in `1878b8a1` by passing `NewConfig(2)` from `show_console()` and guarding `if (raise_console == 1) show_console();` in `NewConfig()`.
+
+- **[INS-020]** | `2026-12-14` | `build/makefile` | `high` | `source/Makefile.gnu:711-740`
+  - **Summary:** Upstream `Makefile.gnu` had `backend : $(BUILDDIR)/$(EBACKENDC) $(BUILDDIR)/$(EBACKENDW)` with both targets sharing the same recipe that runs `backendsource`. Under `make -j$(nproc)` on MinGW, Make launched two concurrent `euc ... backend.ex` processes into `backobj/`, corrupting `backobj/init-.c`. Fixed in `1878b8a1` by making `backend` depend only on `$(BUILDDIR)/$(EBACKENDC)` (which already links `$(BUILDDIR)/$(EBACKENDW)` when `EMINGW=1`) and adding `$(BUILDDIR)/$(EBACKENDW) : $(BUILDDIR)/$(EBACKENDC)`. For fast incremental C rebuilds, invoke `make -f Makefile.gnu CONFIG_FILE=config-<platform>.gnu -j$(nproc) <target>`.
+
+- **[INS-021]** | `2026-12-14` | `build/gcc14` | `medium` | `include/euphoria.h`
+  - **Summary:** Translated Euphoria programs using `std/io.e` / `delete_routine` emit calls to `cleanup_sequence` and `cleanup_double`, which lacked prototypes in `include/euphoria.h` and failed GCC 14 `-Wimplicit-function-declaration` during `eutest` on `t_io.e`. Declared both prototypes in `include/euphoria.h` (`1878b8a1`).

@@ -79,6 +79,28 @@ make -f build.mak PLATFORM=windows-x86 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WI
 make -f build.mak -j$(nproc) PLATFORM=windows-x86 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 library
 ```
 
+### Recompilação Incremental Rápida (após editar `.c`/`.h`)
+
+Depois que `config-<platform>.gnu` já existe, `build.mak` pode responder *"Nothing to be done"* devido a pré-requisitos order-only. Para recompilar apenas os arquivos C alterados em segundos, use `Makefile.gnu` diretamente com `CONFIG_FILE`:
+
+```bash
+cd /home/doug/threadEU/source
+export PATH="$HOME/.local/bin:$PATH"
+
+# Linux x64 incremental
+for t in library interpreter backend translator; do
+  make -f Makefile.gnu CONFIG_FILE=config-linux-x64.gnu -j$(nproc) "$t"
+done
+
+# Windows x64 incremental (usando euc Linux já compilado)
+for t in library backend interpreter translator; do
+  make -f Makefile.gnu CONFIG_FILE=config-windows-x64.gnu TRANSLATE="$PWD/build-linux-x64/euc" -j$(nproc) "$t"
+done
+
+# Windows x86 runtime incremental
+make -f Makefile.gnu CONFIG_FILE=config-windows-x86.gnu TRANSLATE="$PWD/build-linux-x64/euc" -j$(nproc) library
+```
+
 ---
 
 ## 3. Verificação e Testes

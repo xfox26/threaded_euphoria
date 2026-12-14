@@ -42,9 +42,9 @@
     {
       "id": "phase_3_implementation",
       "name": "Incremental Implementation & Verification (MVP v1 — Option C)",
-      "status": "ready",
+      "status": "in_progress",
       "tasks": [
-        {"id": "P3-1", "title": "3A: Runtime base thread-safety hardening (be_os_thread, TLS allocator/scratch/collect/print/PRNG/be_task, RHS_Slice fix, IO/Socket/FFI locks, chunked c_routine, stack-local callback args)", "status": "pending"},
+        {"id": "P3-1", "title": "3A: Runtime base thread-safety hardening (be_os_thread, TLS allocator/scratch/collect/print/PRNG/be_task, RHS_Slice fix, IO/Socket/FFI locks, chunked c_routine, stack-local callback args)", "status": "done"},
         {"id": "P3-2", "title": "3B: Implement be_thread (eu_msg_t, thread_* + mailbox, shared_* + shared_add, chan_*, mutex_*, setjmp errors, pending-thread ex.err), M_* 200..234, std/thread.e, eui fe.st clone, euc struct eu_globals", "status": "pending"},
         {"id": "P3-3", "title": "3C: Concurrency, FFI & stress test suite (Linux TSan/ASan + Windows -batch WSL2 interop)", "status": "pending"}
       ]

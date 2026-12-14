@@ -62,3 +62,13 @@
 4. `L_FOR` / `L_FOR_I` (`L3817-3831`): patches `ENDFOR` opcode
 5. `L_SWITCH_RT` / `analyze_switch()` (`L1557-1798`): rewrites `*tpc` and switch jump table
 *(Note: With per-thread cloned `fe.st` + cloned/rebased `code`, all 5 remain safely thread-private without touching `do_exec`'s dispatch loop!)*
+
+## 3. Phase 3A Completed Threading Infrastructure (`1878b8a1`)
+- **`source/be_os_thread.h` & `source/be_os_thread.c`**: Cross-platform OS threading layer (`EU_TLS`, `eu_os_mutex_t` [`pthread_mutex_t` / Win32 `SRWLOCK`], `eu_os_cond_t` [`pthread_cond_t` / Win32 `CONDITION_VARIABLE`], `eu_os_thread_t` [`pthread_t` / `_beginthreadex`], `eu_os_yield`, `eu_os_sleep`, `eu_os_cpu_count`, `eu_os_localtime`).
+- **Hardened subsystems (all verified green on Linux x64, Windows x64, Windows x86):**
+  - `be_alloc.h/.c`: TLS `d_list`, `double_blocks`, `freeblk_list[14]`, `pool_map`, `cache_size`, `low_on_space` + `eu_alloc_thread_init()` / `eu_alloc_thread_cleanup()`.
+  - `be_runtime.h/.c` & `include/euphoria.h`: `RHS_Slice` read-only copy fix (no `NOVALUE` mutation); TLS `rhs_slice_target`, `assign_slice_seq`, `insert_pos`, `last_r/w_file_no/ptr`, `seed1/2`, `hsieh_tempstr`, `print_*`; `eu_file_mutex` + atomic `eu_file_epoch` cache invalidation; `eu_delete_routine_mutex`; `eu_os_localtime()`; `cleanup_double`/`cleanup_sequence` prototypes.
+  - `be_w.h/.c`: TLS `collect`/`collect_next`/`collect_free`; `eu_console_mutex` + Win32 `eu_console_init_mutex` with `NewConfig(2)` reentrancy fix.
+  - `be_task.h/.c`: `struct eu_task_sched` TLS scheduler per OS thread + Linux `ERUNTIME` `pthread_mutex_lock(&task_mutex)` fix in `InitTask()`.
+  - `be_machine.h/.c` & `be_callc.c`: TLS `TempBuff`; lock-free fixed 256-entry chunked `c_routine_chunks[4096]` + atomic count; `eu_ffi_mutex`/`eu_callback_mutex` for `open_dll_list`/`crash_list`/`CallBack()` JIT; stack-local callback args in `general_call_back`/`internal_general_call_back`.
+  - `be_socket.c`: Win32 `eu_sock_init_mutex` + atomic `eusock_wsa_ready`; POSIX `eu_sock_resolver_mutex` + lock-free `eusock_ipv4_to_str()`.

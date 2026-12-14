@@ -31,6 +31,16 @@
 - [x] **3B — Core Threads, Mailbox, Shared, Canais, Mutexes & Demos (`b798b4c0`):** `be_thread.h/.c` (`eu_msg_t`, `thread_*` + mailbox, `shared_*` + `shared_add`, `chan_*`, `mutex_*`, `setjmp` erro isolado, `Cleanup` alerta+`ex.err`), opcodes `300..334`, `include/std/thread.e`, globais `EU_TLS` + hooks no `euc`, clone de `fe.st` + `analyze_switch` puro em C no `eui`, fibers POSIX `<ucontext.h>` para `task_*` traduzidas no Linux e 4 demos manuais em `demo/threads/` validados em Linux e Windows (`eui` + `euc`)
 - [ ] **3C — Suíte de Testes, FFI Concorrente & Sanitizers:** `t_threads.e`, `t_mailbox.e`, `t_shared.e`, `t_channels.e`, `t_mutex.e`, `t_thread_errors.e`, `t_thread_tasks.e`, `t_thread_ffi.e` validados em Linux (com TSan/ASan) e Windows (`eui.exe -batch` + cross-translated `.exe` via WSL2)
 
-### Fase 4 — Expansão v2, Bônus & Otimizações *(Futuro)*
-- [ ] Primitivas v2: `cond_*`, `chan_select()` com timeout, `thread_pool` na stdlib, `shared_freeze(seq)` zero-copy somente-leitura e *auto-attach* para callbacks vindos de threads C estrangeiras
-- [ ] **Bônus (`std/try.e` / `try_call`):** biblioteca-atalho pura em Euphoria sobre `thread_create(..., 1)` + `thread_join()` oferecendo isolamento de erros estilo `try/catch` com rollback natural de globais (zero código C extra!)
+### Fase 4 — Expansão v2, Bônus & Demos para a Comunidade *(Planejada)*
+- [ ] **4A — Primitivas v2:** `cond_*`, `chan_select()` com timeout, `thread_pool` na stdlib, `shared_freeze(seq)` zero-copy somente-leitura e *auto-attach* para callbacks vindos de threads C estrangeiras
+- [ ] **4B — Bônus (`std/try.e` / `try_call`):** biblioteca-atalho pura em Euphoria sobre `thread_create(..., 1)` + `thread_join()` oferecendo isolamento de erros estilo `try/catch` com rollback natural de globais (zero código C extra!)
+- [ ] **4C — Suíte Didática de Demos para a Comunidade (em inglês):** revisar os demos atuais (`demo/threads/01..05`) e expandir para uma trilha progressiva de complexidade (básico → intermediário → avançado: workers, mailbox, `shared_*`, canais, pipelines, fan-out/fan-in, cancelamento, FFI concorrente, `task_*` híbrido em workers, stress test), todos padronizados com **comentários e documentação em inglês** (padrão internacional)
+- [ ] **4D — Demo de Threads em Ambiente GUI:** criar demo prático usando biblioteca GUI (ex.: `win32lib` no Windows ou alternativa GUI a ser instalada/escolhida futuramente), demonstrando interface responsiva enquanto threads executam trabalho pesado em segundo plano e comunicam progresso/resultados com segurança (`shared_*`, `chan_try_recv`/mailbox/timer)
+
+### Fase 5 — Limpeza, Matriz Multi-Arquitetura & Release Oficial no GitHub *(Planejada)*
+- [ ] **5A — Limpeza e Reorganização do Repositório:** auditar toda a árvore do projeto, remover arquivos temporários ou desnecessários, revisar `.gitignore`, documentação pública (`README.md`, guia dos demos) e garantir repositório pronto para release
+- [ ] **5B — Viabilidade e Validação de Builds Multi-Arquitetura (6 alvos):** validar cross-compilação e smoke-tests para todas as 6 plataformas suportadas por `source/build.mak` e `.github/workflows/euphoria.yml`:
+  - **Linux:** `linux-arm` (**ARMv7** / `arm-linux-gnueabihf`), `linux-arm64` (**ARMv8** / `aarch64-linux-gnu`), `linux-x86` (`i686-linux-gnu`) e `linux-x64` (`x86_64-linux-gnu`)
+  - **Windows:** `windows-x86` (`i686-w64-mingw32`) e `windows-x64` (`x86_64-w64-mingw32`)
+  - *(Verificar especificamente `<ucontext.h>` em `be_task.c`, `<stdatomic.h>`/`-latomic` em ARMv7 32-bit, e `CallBack()` JIT em ARMv7/ARMv8/x86; usar `qemu-user` para smoke-test Linux multi-arch quando aplicável)*
+- [ ] **5C — Empacotamento & Release Oficial no GitHub:** gerar pacotes oficiais (`.tar.gz` / `.zip` + checksums SHA256) para todas as arquiteturas viabilizadas e publicar o release oficial em `https://github.com/xfox26/threaded_euphoria/releases` com notas de versão em inglês

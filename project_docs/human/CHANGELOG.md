@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Roadmap Atualizado — Demos Didáticos (EN), Demo GUI e Fase 5 (Limpeza + Release Multi-Arch)
+- **Fase 4 expandida (`P4-3` e `P4-4`):** adicionada trilha didática de demos progressivos para a comunidade com comentários/documentação em inglês (revisando os demos atuais `01..05`) e demo prático de threads em ambiente GUI (ex.: `win32lib` ou alternativa a instalar).
+- **Fase 5 adicionada (`P5-1`, `P5-2`, `P5-3`):** limpeza e reorganização final do repositório, verificação de viabilidade e compilação da matriz completa de 6 alvos (`linux-arm` ARMv7, `linux-arm64` ARMv8, `linux-x86`, `linux-x64`, `windows-x86`, `windows-x64` — todos já suportados por `source/build.mak` e CI) e publicação do release oficial no GitHub (`INS-027`).
+
 ### Demo 05 — Stress Test Massivo de Threads (`demo/threads/05_stress_massive_threads.ex`)
 - Criado o demo configurável `05_stress_massive_threads.ex` com 3 estágios de carga: rajada massiva de threads em ondas (padrão 5×32 = 160 threads, sobrescrevível via CLI `[ondas] [threads_por_onda]`), tempestade de canal/mailbox com 32 threads simultâneas e 16.000 mensagens verificadas por checksum exato, e 16 threads mistas testando isolamento concorrente de falhas.
 - **Verificação:** aprovado em Linux `eui` (208 threads em `0.310s`), Linux `euc` (208 threads em `0.110s` e 548 threads em `0.170s` / ~4.545 threads/s / 320k msgs/s), Windows x64 `eui.exe -batch` e Windows x64 `demo05.exe` cross-traduzido (208 threads em `0.100s` / ~4.324 threads/s / ~551k msgs/s), **0 falhas**.

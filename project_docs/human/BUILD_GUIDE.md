@@ -131,3 +131,18 @@ cd /home/doug/threadEU/tests
 | Linux `linux-x64` | **OK** | `eu.a`, `eudbg.a`, `euso.a`, `eusodbg.a`, `eub`, `eui`, `euc`, `tools`; `eutest` em `t_tasks.e` e `t_regex.e` (interpretado + traduzido): **4/4 (100%)** |
 | Windows `windows-x64` | **OK** | `eu.a`, `eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `euc.exe`, `tools`; executado no Windows via WSL2 (`-batch`): `t_tasks.e` (**2/2**), `t_regex.e` (**116/116**) e cross-tradução `.ex` → `.exe` executada (`platform=2`) |
 | Windows `windows-x86` | **OK** | Runtime `eu.a` (32-bit) cross-compilado com sucesso via `i686-w64-mingw32-gcc` (GCC 14) |
+
+---
+
+## 5. Matriz Multi-Arquitetura Planejada para Release Oficial (Fase 5)
+
+O `source/build.mak` (linha 58) e o `.github/workflows/euphoria.yml` já declaram exatamente os 6 alvos de release planejados:
+
+| Alvo (`PLATFORM`) | Arquitetura | Cross-Compiler Debian (`apt`) | Status Atual |
+| :--- | :--- | :--- | :--- |
+| `linux-x64` | Linux x86_64 | `gcc` (nativo) | **Verificado (Fase 3B)** |
+| `linux-x86` | Linux i686 (32-bit) | `{binutils,gcc}-i686-linux-gnu` | Planejado (Fase 5B) |
+| `linux-arm` | Linux ARMv7 (`armhf`) | `{binutils,gcc}-arm-linux-gnueabihf` | Planejado (Fase 5B) |
+| `linux-arm64` | Linux ARMv8 (`aarch64`) | `{binutils,gcc}-aarch64-linux-gnu` | Planejado (Fase 5B) |
+| `windows-x64` | Windows x86_64 | `{binutils,gcc}-mingw-w64-x86-64` | **Verificado (Fase 3B)** |
+| `windows-x86` | Windows i686 (32-bit) | `{binutils,gcc}-mingw-w64-i686` | Runtime `eu.a` verificado; pacote completo na Fase 5B |

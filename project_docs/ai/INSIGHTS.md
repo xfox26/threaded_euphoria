@@ -83,3 +83,6 @@
 
 - **[INS-026]** | `2026-12-14` | `io/console` | `high` | `source/be_w.c`, `source/be_runtime.c`
   - **Summary:** `EPrintf()` called `buffer_screen()`/`flush_screen()` even for `DOING_SPRINTF`, and `flush_screen()` called `expand_tabs("")` without holding `eu_console_mutex`, causing worker `sprintf()` calls to flush another thread's `printf()` line mid-output. Fixed via `EU_TLS must_flush`, locking `flush_screen()`, and skipping `buffer_screen`/`flush_screen` for `DOING_SPRINTF`.
+
+- **[INS-027]** | `2026-12-14` | `build/release-matrix` | `medium` | `source/build.mak:58-96`, `.github/workflows/euphoria.yml:28`
+  - **Summary:** Upstream `build.mak` and CI already define the exact 6 target release platforms requested by the user: `linux-arm` (ARMv7 / `arm-linux-gnueabihf-`), `linux-arm64` (ARMv8 / `aarch64-linux-gnu-`), `linux-x86` (`i686-linux-gnu-`), `linux-x64` (`x86_64-linux-gnu-`), `windows-x86` (`i686-w64-mingw32-`), and `windows-x64` (`x86_64-w64-mingw32-`). For Phase 5 release validation, specifically verify `<ucontext.h>` fibers (`be_task.c`), `<stdatomic.h>` / `-latomic` linkage on 32-bit `linux-arm`, and `CallBack()` JIT templates on ARM/x86.

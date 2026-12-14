@@ -50,12 +50,24 @@
       ]
     },
     {
-      "id": "phase_4_v2_and_optimizations",
-      "name": "v2 Primitives, Bonus Helpers & Advanced Optimizations",
+      "id": "phase_4_v2_and_community_demos",
+      "name": "v2 Primitives, Bonus Helpers & Community/GUI Demos",
       "status": "pending",
       "tasks": [
         {"id": "P4-1", "title": "Add cond_*, chan_select() with timeout, std/thread.e thread_pool, shared_freeze(seq) zero-copy, and foreign C-thread callback auto-attach", "status": "pending"},
-        {"id": "P4-2", "title": "Bonus: pure-Euphoria std/try.e (try_call) helper built atop isolated thread_create(...,1)+thread_join() with zero extra C backend code", "status": "pending"}
+        {"id": "P4-2", "title": "Bonus: pure-Euphoria std/try.e (try_call) helper built atop isolated thread_create(...,1)+thread_join() with zero extra C backend code", "status": "pending"},
+        {"id": "P4-3", "title": "Community didactic demo suite (progressive complexity, English comments/docs): review existing demo/threads/01..05 and expand to cover basic-to-advanced patterns in English", "status": "pending"},
+        {"id": "P4-4", "title": "GUI threading demo using a GUI library (e.g. win32lib or other installed later) showing responsive UI + background worker threads with safe progress/result updates", "status": "pending"}
+      ]
+    },
+    {
+      "id": "phase_5_cleanup_multiarch_and_release",
+      "name": "Repository Cleanup, Multi-Arch Builds & Official GitHub Release",
+      "status": "pending",
+      "tasks": [
+        {"id": "P5-1", "title": "Audit, clean up, and reorganize repository (remove temporary/unnecessary files, review .gitignore and public README/docs for release)", "status": "pending"},
+        {"id": "P5-2", "title": "Verify build feasibility and smoke-test all 6 target platforms from build.mak: linux-arm (ARMv7), linux-arm64 (ARMv8), linux-x86, linux-x64, windows-x86, windows-x64 (including ucontext/stdatomic/JIT checks)", "status": "pending"},
+        {"id": "P5-3", "title": "Package release archives (.tar.gz/.zip + SHA256 checksums) and publish official GitHub Release on xfox26/threaded_euphoria", "status": "pending"}
       ]
     }
   ]

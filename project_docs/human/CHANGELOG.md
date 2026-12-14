@@ -6,6 +6,27 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 3C — Suíte Formal de Testes, FFI Concorrente & Sanitizers (`595e5529`) — **Fase 3 MVP v1 Concluída**
+- **8 suítes formais criadas em `tests/`:**
+  - `tests/t_threads.e`: ciclo de vida (`suspended`/`auto_start`), retorno de `proc`/`func`, snapshot/isolamento de globais, threads aninhadas, `thread_join_all`, erros em `join` inválido/self/suspensa.
+  - `tests/t_mailbox.e`: envio para thread suspensa (FIFO), resposta à `main` (`tid=0`), forwarding worker→worker, `thread_try_recv`, envio para tid encerrada/inválida.
+  - `tests/t_shared.e`: `shared_create`/`get`/`set`/`add`/`destroy`, contenção 8 threads em inteiros (`16.000`), 4 threads em floats (`500.0`), promoção automática de overflow, sequences concorrentes, erro de `shared_add` em sequence.
+  - `tests/t_channels.e`: canais buffered (`len`/`cap`/`try_send`/`try_recv`/drenagem pós-close), MPMC 4×4 (`2.000` itens com soma exata), unbuffered rendezvous (`cap=0`), `close` acordando sender bloqueado com `CHAN_CLOSED`.
+  - `tests/t_mutex.e`: contenção `mutex_trylock` entre threads e operação não-atômica `get+set` protegida por mutex em 6 workers (`3.000` exatos).
+  - `tests/t_thread_errors.e`: políticas `THREAD_CRASH_ISOLATE`/`ABORT`, divisão por zero e `crash()`, `THREAD_ERROR` e `thread_error(tid)` antes/depois do `join`, workers saudáveis + falhos em paralelo.
+  - `tests/t_thread_tasks.e`: híbrido M:N com 4 OS threads rodando 2 `task_*` cooperativas cada em seu próprio agendador independente.
+  - `tests/t_thread_ffi.e`: 6 workers concorrentes chamando `abs()` em `libc`/`msvcrt`, registrando `define_c_func` concorrentemente (`c_routine` em blocos fixos) e invocando callbacks síncronos via `qsort()` tanto criados na `main` quanto criados dentro de workers.
+- **Correções descobertas pelos sanitizers (`595e5529`):**
+  - `source/be_runtime.c`: adicionada macro `EU_NO_SANITIZE` (`no_sanitize("thread")` / `no_sanitize("address")` condicional) nos templates JIT `osx_cdecl_call_back`, `cdecl_call_back` e `call_back0..9`, impedindo que chamadas PC-relativas dos sanitizers quebrem após o `memcpy` na página executável (`INS-028`).
+  - `source/be_machine.c:123`: corrigido bug real upstream 64-bit capturado pelo ASan (`global-buffer-overflow` em `eu_info()`): `extern eudouble eustart_time;` (16 bytes) alterado para `extern double eustart_time;` (8 bytes, idêntico a `be_runtime.c:125` e `current_time()`, `INS-029`).
+- **Matriz de Verificação Completa (100% verde):**
+  - **Linux `linux-x64` `eutest`:** **24/24 (100%)** (8 suítes de threads + 4 de regressão `t_tasks`, `t_io`, `t_regex`, `t_sequence`, interpretado e traduzido).
+  - **Linux `linux-x64` ThreadSanitizer (`TSan`, `setarch x86_64 -R`):** **9/9 (0 data races, 0 deadlocks)** (8 suítes + `demo05` 2×16).
+  - **Linux `linux-x64` AddressSanitizer (`ASan`):** **9/9 (0 buffer overflows, 0 UAF)** (8 suítes + `demo05` 2×16).
+  - **Windows `windows-x64` `eui.exe -batch`:** **8/8 (100%)** (incluindo `t_thread_tasks.e` e `t_thread_ffi.e` com `msvcrt.dll` + callbacks `qsort`).
+  - **Windows `windows-x64` `.exe` cross-traduzidos:** **8/8 (100%)** executados nativamente via WSL2.
+  - **Windows `windows-x86`:** `eu.a` recompilado sem erros.
+
 ### Roadmap Atualizado — Demos Didáticos (EN), Demo GUI e Fase 5 (Limpeza + Release Multi-Arch)
 - **Fase 4 expandida (`P4-3` e `P4-4`):** adicionada trilha didática de demos progressivos para a comunidade com comentários/documentação em inglês (revisando os demos atuais `01..05`) e demo prático de threads em ambiente GUI (ex.: `win32lib` ou alternativa a instalar).
 - **Fase 5 adicionada (`P5-1`, `P5-2`, `P5-3`):** limpeza e reorganização final do repositório, verificação de viabilidade e compilação da matriz completa de 6 alvos (`linux-arm` ARMv7, `linux-arm64` ARMv8, `linux-x86`, `linux-x64`, `windows-x86`, `windows-x64` — todos já suportados por `source/build.mak` e CI) e publicação do release oficial no GitHub (`INS-027`).

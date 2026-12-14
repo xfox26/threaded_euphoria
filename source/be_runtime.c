@@ -5489,7 +5489,38 @@ uintptr_t (*general_ptr)() = (void *)&general_call_back;
 #pragma off (check_stack);
 #endif
 
+/* Callback template functions are copied as raw machine-code bytes onto a JIT
+ * page by CallBack(). Sanitizer instrumentation (TSan/ASan) emits PC-relative
+ * runtime calls inside them that break after relocation, so disable sanitizers
+ * on the templates themselves when building with -fsanitize=thread/address. */
+#if defined(__SANITIZE_THREAD__)
+#  define EU_NO_SANITIZE_TSAN __attribute__((no_sanitize("thread")))
+#elif defined(__has_feature)
+#  if __has_feature(thread_sanitizer)
+#    define EU_NO_SANITIZE_TSAN __attribute__((no_sanitize("thread")))
+#  else
+#    define EU_NO_SANITIZE_TSAN
+#  endif
+#else
+#  define EU_NO_SANITIZE_TSAN
+#endif
+
+#if defined(__SANITIZE_ADDRESS__)
+#  define EU_NO_SANITIZE_ASAN __attribute__((no_sanitize("address")))
+#elif defined(__has_feature)
+#  if __has_feature(address_sanitizer)
+#    define EU_NO_SANITIZE_ASAN __attribute__((no_sanitize("address")))
+#  else
+#    define EU_NO_SANITIZE_ASAN
+#  endif
+#else
+#  define EU_NO_SANITIZE_ASAN
+#endif
+
+#define EU_NO_SANITIZE EU_NO_SANITIZE_TSAN EU_NO_SANITIZE_ASAN
+
 #ifdef EOSX
+EU_NO_SANITIZE
 uintptr_t __cdecl osx_cdecl_call_back(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 						uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
@@ -5521,6 +5552,7 @@ typedef intptr_t (*cbfunc)();
    It can handle a variable number of args.
    Not all args below will actually be provided on a given call. */
 
+EU_NO_SANITIZE
 intptr_t __cdecl cdecl_call_back(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 						uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
@@ -5535,6 +5567,7 @@ intptr_t __cdecl cdecl_call_back(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
  * Euphoria routine.
  */
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back0()
 {
 	return (intptr_t) CALL_GENERAL_CALLBACK((symtab_ptr)CALLBACK_POINTER, // will be replaced
@@ -5542,6 +5575,7 @@ intptr_t CALLBACK call_back0()
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back1(uintptr_t arg1)
 {
 	return (intptr_t) CALL_GENERAL_CALLBACK((symtab_ptr)CALLBACK_POINTER,
@@ -5549,6 +5583,7 @@ intptr_t CALLBACK call_back1(uintptr_t arg1)
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back2(uintptr_t arg1, uintptr_t arg2)
 {
 	return (intptr_t) CALL_GENERAL_CALLBACK((symtab_ptr)CALLBACK_POINTER,
@@ -5556,6 +5591,7 @@ intptr_t CALLBACK call_back2(uintptr_t arg1, uintptr_t arg2)
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back3(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3)
 {
 	return (intptr_t) CALL_GENERAL_CALLBACK((symtab_ptr)CALLBACK_POINTER,
@@ -5563,6 +5599,7 @@ intptr_t CALLBACK call_back3(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3)
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back4(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4)
 {
@@ -5571,6 +5608,7 @@ intptr_t CALLBACK call_back4(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back5(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4, uintptr_t arg5)
 {
@@ -5579,6 +5617,7 @@ intptr_t CALLBACK call_back5(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 									 0, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back6(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4, uintptr_t arg5, uintptr_t arg6)
 {
@@ -5587,6 +5626,7 @@ intptr_t CALLBACK call_back6(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 									 arg6, 0, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back7(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 							uintptr_t arg7)
@@ -5596,6 +5636,7 @@ intptr_t CALLBACK call_back7(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 									 arg6, arg7, 0, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back8(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 							uintptr_t arg7, uintptr_t arg8)
@@ -5605,6 +5646,7 @@ intptr_t CALLBACK call_back8(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 									 arg6, arg7, arg8, 0);
 }
 
+EU_NO_SANITIZE
 intptr_t CALLBACK call_back9(uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 							uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 							uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)

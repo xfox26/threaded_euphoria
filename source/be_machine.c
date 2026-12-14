@@ -120,7 +120,7 @@
 
 #include <signal.h>
 
-extern eudouble eustart_time; /* from be_runtime.c */
+extern double eustart_time; /* from be_runtime.c */
 
 /*****************/
 /* Local defines */

@@ -1,65 +1,104 @@
--- Demo 02: Mailbox por Thread + Variaveis Compartilhadas (shared_*) + Mutex
--- Demonstra a ergonomia da Opcao C + shared_add:
---   - thread_send() / thread_recv() / thread_try_recv()
---   - shared_create() / shared_get() / shared_set() / shared_add() / shared_destroy()
---   - mutex_create() / mutex_lock() / mutex_unlock() / mutex_destroy()
+--****
+-- Demo 02: Per-Thread Mailboxes & Synchronized Shared Variables
+-- Level: 2 (Beginner)
+--
+-- Concepts covered:
+--   * Sending messages directly to any thread's built-in mailbox (`thread_send`)
+--   * Receiving from your own mailbox (`thread_recv`, `thread_try_recv`), including main (`tid = 0`)
+--   * Pre-loading messages into a SUSPENDED thread's mailbox before calling `thread_start`
+--   * Sharing synchronized state across threads (`shared_create`, `shared_get`, `shared_set`)
+--   * Atomic numeric increments without a manual mutex (`shared_add`)
+--
+-- Run:
+--   eui demo/threads/02_mailbox_and_shared.ex
+--
 
-include std/io.e
 include std/thread.e
 
-atom contador = shared_create(0)
-atom status_texto = shared_create("iniciando")
-atom print_mtx = mutex_create()
+procedure accumulator_worker(integer id, atom total_sv, atom status_sv)
+	atom my_tid = thread_self()
+	integer local_sum = 0
+	integer count = 0
 
-procedure worker_ator(integer id, integer iteracoes)
-	for i = 1 to iteracoes do
-		-- Soma atomica sem precisar de mutex manual!
-		atom novo = shared_add(contador, 1)
-		if remainder(i, 500) = 0 then
-			mutex_lock(print_mtx)
-			printf(1, "  [worker %d | tid=%d] progresso parcial: contador=%d\n",
-				{id, thread_self(), novo})
-			mutex_unlock(print_mtx)
+	-- Drain messages from this worker's own mailbox until the "STOP" sentinel arrives.
+	while 1 do
+		object msg = thread_recv()
+		if sequence(msg) and equal(msg, "STOP") then
+			exit
 		end if
-	end for
+		local_sum += msg
+		count += 1
+		-- Atomically add to the shared counter (no manual mutex required).
+		object running = shared_add(total_sv, msg)
+		if running then end if
+	end while
 
-	-- Envia relatorio diretamente para a mailbox da thread principal (tid = 0)
-	integer sent = thread_send(0, {id, "concluido", iteracoes})
-	if not sent then
-		puts(2, "Falha ao enviar para main!\n")
-	end if
+	shared_set(status_sv, sprintf("worker #%d processed %d items", {id, count}))
+
+	-- Reply directly to the main thread's mailbox (tid = 0).
+	integer ok = thread_send(0, {id, my_tid, count, local_sum})
+	if ok then end if
 end procedure
 
-printf(1, "=== Demo 02: Mailbox & Shared Variables ===\n")
-shared_set(status_texto, "executando 4 workers")
-printf(1, "Status inicial: %s\n", {shared_get(status_texto)})
+procedure main()
+	printf(1, "=== Demo 02: Per-Thread Mailboxes & Shared Variables ===\n\n")
 
--- Inicia 4 workers fazendo 1000 incrementos atomicos cada (total esperado = 4000)
-sequence tids = {}
-for w = 1 to 4 do
-	tids = append(tids, thread_create(routine_id("worker_ator"), {w, 1000}, 1))
-end for
+	-- Create shared variables (handles are plain integers passed as arguments).
+	atom total_sv  = shared_create(0)
+	atom status_sv = shared_create("idle")
 
--- Main recebe os 4 relatorios pela sua propria mailbox (tid = 0)
-for k = 1 to 4 do
-	sequence msg = thread_recv()
-	mutex_lock(print_mtx)
-	printf(1, "[main] recebeu mailbox: worker=%d status=%s itens=%d\n", msg)
-	mutex_unlock(print_mtx)
-end for
+	-- Spawn 3 suspended workers so we can pre-queue work into their mailboxes first.
+	integer rid = routine_id("accumulator_worker")
+	sequence workers = repeat(0, 3)
+	for i = 1 to 3 do
+		workers[i] = thread_create(rid, {i, total_sv, status_sv})
+	end for
 
--- Verifica que mailbox agora esta vazia via chamada nao-bloqueante
-sequence check = thread_try_recv()
-printf(1, "[main] thread_try_recv() apos drenar: status=%d (CHAN_EMPTY=%d)\n",
-	{check[1], CHAN_EMPTY})
+	-- Send 5 numbers + "STOP" to each worker's mailbox even before starting them.
+	integer expected_total = 0
+	for i = 1 to 3 do
+		for k = 1 to 5 do
+			integer val = i * 10 + k
+			integer ok = thread_send(workers[i], val)
+			if ok != CHAN_OK then
+				printf(1, "ERROR: failed to enqueue message to worker %d\n", {i})
+			end if
+			expected_total += val
+		end for
+		integer stop_ok = thread_send(workers[i], "STOP")
+		if stop_ok then end if
+	end for
 
-thread_join_all()
-shared_set(status_texto, "finalizado")
+	-- Start all workers concurrently.
+	for i = 1 to 3 do
+		integer ok = thread_start(workers[i])
+		if ok then end if
+	end for
 
-printf(1, "Status final: %s | contador final = %d (esperado 4000)\n",
-	{shared_get(status_texto), shared_get(contador)})
+	-- Collect all 3 replies from main's mailbox (tid = 0).
+	integer replies_sum = 0
+	for i = 1 to 3 do
+		sequence reply = thread_recv()
+		printf(1, "  [main] reply from worker #%d (tid=%d): %d items, local_sum=%d\n",
+			{reply[1], reply[2], reply[3], reply[4]})
+		replies_sum += reply[4]
+	end for
 
-shared_destroy(contador)
-shared_destroy(status_texto)
-mutex_destroy(print_mtx)
-printf(1, "=== Fim Demo 02 ===\n")
+	-- Non-blocking check confirms main's mailbox is now empty.
+	sequence poll = thread_try_recv()
+	printf(1, "\nNon-blocking thread_try_recv() -> status=%d (CHAN_EMPTY=%d)\n",
+		{poll[1], CHAN_EMPTY})
+
+	-- Always join workers before destroying shared resources or exiting.
+	thread_join_all()
+
+	printf(1, "Shared atomic total = %d (expected %d)\n", {shared_get(total_sv), expected_total})
+	printf(1, "Replies sum         = %d\n", {replies_sum})
+	printf(1, "Last shared status  = %s\n", {shared_get(status_sv)})
+
+	shared_destroy(total_sv)
+	shared_destroy(status_sv)
+	printf(1, "Demo 02 completed successfully.\n")
+end procedure
+
+main()

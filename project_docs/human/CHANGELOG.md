@@ -6,6 +6,30 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 3B — Implementação do Motor Nativo de Multithreading (`eui` + `euc`), `std/thread.e` & Demos (`b798b4c0`)
+- **Núcleo de Threading (`source/be_thread.h/.c`):**
+  - Transporte neutro `eu_msg_t` em heap CRT puro (`#undef malloc/free/realloc` no Windows para evitar conflito com `HeapAlloc`/`HeapReAlloc` de `global.h`).
+  - Ciclo de vida `thread_*` (`create`, `start`, `join`, `join_all`, `self`, `status`, `error`, `list`, `yield`, `sleep`, `cpu_count`, `crash_policy`) + **mailbox embutida** por thread (`thread_send`, `thread_recv`, `thread_try_recv`, inclusive na `main` `tid = 0`).
+  - **Variáveis compartilhadas** `shared_*` (`create`, `get`, `set`, `add` atômico com promoção automática de overflow para double, `destroy`) com fast-path escalar sem alocação.
+  - **Canais estilo Go** `chan_*` (buffered FIFO ring buffer e unbuffered rendezvous síncrono, `send`, `try_send`, `recv`, `try_recv`, `close`, `is_closed`, `len`, `cap`, `destroy`) e **mutexes** `mutex_*` protegidos por refcount atômico.
+  - **Isolamento de erros** via `_Thread_local jmp_buf` em `CleanUpError_va` (`be_rterror.c`) e `SimpleRTFatal` (`be_runtime.c`), mais guarda de saída da `main` com threads `THREAD_RUNNING` (`stderr` + `ex.err` diagnóstico + `_exit(1)`).
+  - Guarda explícita `eu_thread_is_attached()` contra callbacks vindos de threads C estrangeiras (`ADR-009`).
+- **Opcodes & Stdlib (`source/execute.h`, `source/be_machine.c`, `include/std/thread.e`):**
+  - Faixa realocada para **`300..334`** (evitando conflito com `case 200:`/`201:` pré-existentes no upstream `be_machine.c`).
+  - Biblioteca padrão completa [include/std/thread.e](../../include/std/thread.e) implementada.
+- **Interpretador `eui` (`source/be_execute.h/.c`, `source/be_symtab.h/.c`):**
+  - Estado da VM e `e_routine[]` migrados para `EU_TLS`; template imutável de IL capturado em `symtab_set_pointers()` (mantendo `fe.lit` vivo); `analyze_switch()` reescrito em C puro sem callback ao frontend `std/map`; `CallBack()`/`general_call_back()` resolvendo rotinas via `symtab_index` imutável.
+- **Tradutor `euc` (`source/compile.e`, `source/c_decl.e`, `source/symtab.e`, `include/euphoria.h`, `source/be_decompress.c`):**
+  - Variáveis de arquivo/módulo, literais, `_0switches`, scratch vars e `string_ptr` emitidos como `EU_TLS`; hooks `_0tls_pack`/`_0tls_unpack`/`_0tls_cleanup` gerados via `eu_tls_*_slots()`; campo `kind` em `struct routine_list` para distinguir `PROC`/`FUNC`/`TYPE`.
+- **Tasks Cooperativas no Linux (`source/be_task.h/.c`) & Console (`source/be_w.c`, `source/be_runtime.c`):**
+  - Tasks cooperativas traduzidas no Linux migradas de `pthread_create` para **fibers POSIX `<ucontext.h>`** na mesma thread OS (compartilhando `EU_TLS`, eliminando `pthread_cancel` upstream e espelhando Win32 Fibers).
+  - Corrigida corrida em `EPrintf()`/`flush_screen()` com `EU_TLS must_flush` e mutex de console.
+- **Demos manuais criados (`demo/threads/`):** `01_hello_threads.ex`, `02_mailbox_and_shared.ex`, `03_channels_workers.ex`, `04_error_isolation.ex` e `README.md`.
+- **Verificação multiplataforma:**
+  - **Linux `linux-x64`:** 4/4 demos aprovados em **`eui`** e **`euc`** + stress 5x + teste de saída com thread pendente (`ex.err`, exit 1) + regressão `eutest` (`t_tasks`, `t_io`, `t_regex`, `t_sequence`): **8/8 (100%)**.
+  - **Windows `windows-x64`:** build completo (`eu.a`, `eub`, `eui`, `euc`); 4/4 demos aprovados via **`eui.exe -batch`** E **4/4 executáveis `.exe` cross-traduzidos** rodando no Windows via WSL2!
+  - **Windows `windows-x86`:** `eu.a` compilado sem erros.
+
 ### Fase 3A — Hardening Thread-Safe do Runtime Base & Camada `be_os_thread` (`1878b8a1`)
 - **Camada OS multiplataforma (`source/be_os_thread.h/.c`, `source/global.h`, `source/Makefile.gnu`):** implementados `EU_TLS` (`_Thread_local`), `eu_os_mutex_t` (`pthread_mutex_t` no Linux / `SRWLOCK` no Windows com `-D_WIN32_WINNT=0x0600`), `eu_os_cond_t` (`pthread_cond_t` / `CONDITION_VARIABLE`), `eu_os_thread_t` (`pthread_t` / `_beginthreadex`), `eu_os_yield`, `eu_os_sleep`, `eu_os_cpu_count` e `eu_os_localtime`.
 - **Alocador & Memória (`source/be_alloc.h/.c`):** `d_list`, `double_blocks`, `freeblk_list[14]`, `pool_map`, `cache_size` e `low_on_space` convertidos para `EU_TLS` + adicionados `eu_alloc_thread_init()` e `eu_alloc_thread_cleanup()`.

@@ -72,3 +72,14 @@
   - `be_task.h/.c`: `struct eu_task_sched` TLS scheduler per OS thread + Linux `ERUNTIME` `pthread_mutex_lock(&task_mutex)` fix in `InitTask()`.
   - `be_machine.h/.c` & `be_callc.c`: TLS `TempBuff`; lock-free fixed 256-entry chunked `c_routine_chunks[4096]` + atomic count; `eu_ffi_mutex`/`eu_callback_mutex` for `open_dll_list`/`crash_list`/`CallBack()` JIT; stack-local callback args in `general_call_back`/`internal_general_call_back`.
   - `be_socket.c`: Win32 `eu_sock_init_mutex` + atomic `eusock_wsa_ready`; POSIX `eu_sock_resolver_mutex` + lock-free `eusock_ipv4_to_str()`.
+
+## 4. Phase 3B Completed Native Threading Engine (`b798b4c0`)
+- **`source/be_thread.h` & `source/be_thread.c`**: Full native threading runtime using raw CRT heap (`#undef malloc/free/realloc` on Win32):
+  - Neutral wire transport `eu_msg_t` (`eu_msg_pack`, `eu_msg_unpack`, `eu_msg_free`, `eu_tls_*_slots`).
+  - Thread registry (`tid = 0` main + workers `>= 1`), per-thread unbounded FIFO mailbox (`thread_send`/`recv`/`try_recv`), refcounted buffered/unbuffered Go-style channels (`chan_*`), mutexes (`mutex_*`), synchronized shared variables (`shared_*` with scalar fast-path & overflow-safe atomic `shared_add`).
+  - Worker error capture (`_Thread_local jmp_buf` via `eu_thread_try_catch_error` in `CleanUpError_va` & `SimpleRTFatal`), `main` pending-thread exit guard (`eu_thread_check_pending_on_exit` -> stderr warning + `ex.err` + `_exit(1)`), and `eu_thread_is_attached()` foreign C-thread callback guard.
+- **Opcodes (`source/execute.h`, `source/be_machine.c`, `include/std/thread.e`)**: `M_THREAD_*`, `M_CHAN_*`, `M_MUTEX_*`, `M_SHARED_*` mapped to **`300..334`** (avoiding upstream `200`/`201`).
+- **Interpreter (`source/be_execute.h/.c`, `source/be_symtab.h/.c`)**: `EU_TLS` VM/symtab state; immutable raw IL template captured in `symtab_set_pointers()` (with `fe.lit` kept alive); pure-C `analyze_switch()`; `eu_interp_capture_snapshot`/`run_worker`/`cleanup_worker`; `symtab_index`-based callback resolution in `CallBack()`/`general_call_back()`.
+- **Translator (`source/compile.e`, `source/c_decl.e`, `source/symtab.e`, `include/euphoria.h`)**: All module globals, literals, `_0switches`, scratch vars, and `string_ptr` emitted as `EU_TLS`; `DeclareTlsHooks()` registers `init_literal`/`_0tls_pack`/`_0tls_unpack`/`_0tls_cleanup` via `eu_tls_*_slots`; `struct routine_list.kind` distinguishes `PROC`/`FUNC`/`TYPE`.
+- **Cooperative Tasks on Linux (`source/be_task.h/.c`)**: Migrated `ERUNTIME` Linux cooperative tasks from `pthread_create` to POSIX `<ucontext.h>` fibers sharing the owning OS thread's `EU_TLS`.
+- **Manual Demos (`demo/threads/`)**: `01_hello_threads.ex`, `02_mailbox_and_shared.ex`, `03_channels_workers.ex`, `04_error_isolation.ex`, and `README.md`.

@@ -68,3 +68,18 @@
 
 - **[INS-021]** | `2026-12-14` | `build/gcc14` | `medium` | `include/euphoria.h`
   - **Summary:** Translated Euphoria programs using `std/io.e` / `delete_routine` emit calls to `cleanup_sequence` and `cleanup_double`, which lacked prototypes in `include/euphoria.h` and failed GCC 14 `-Wimplicit-function-declaration` during `eutest` on `t_io.e`. Declared both prototypes in `include/euphoria.h` (`1878b8a1`).
+
+- **[INS-022]** | `2026-12-14` | `machine/opcodes` | `high` | `source/be_machine.c:3176-3185`, `source/execute.h`, `include/std/thread.e`
+  - **Summary:** Upstream `be_machine.c` already had undocumented numeric `case 200:` and `case 201:` inside `machine()`. Native threading opcodes (`M_THREAD_*`, `M_CHAN_*`, `M_MUTEX_*`, `M_SHARED_*`) were therefore placed in the clean range **`300..334`** (`b798b4c0`).
+
+- **[INS-023]** | `2026-12-14` | `windows/heap` | `critical` | `source/global.h:240-242`, `source/be_thread.c`, `source/be_task.c`, `source/be_execute.c`, `source/be_machine.c`
+  - **Summary:** On `_WIN32`, `global.h` redefines `malloc`/`free`/`realloc` to `HeapAlloc`/`HeapFree`/`HeapReAlloc` on `default_heap`, WITHOUT redefining `calloc` — and `HeapReAlloc(h, 0, NULL, n)` returns `NULL` (unlike C `realloc(NULL, n)`). Mixing `calloc` with `free` causes `STATUS_HEAP_CORRUPTION` (`0xC0000374` / exit 116), and `realloc(NULL, n)` fails immediately. Fixed in `b798b4c0` by `#undef malloc/free/realloc` in `be_thread.c` (pure CRT heap for `eu_msg_t` & registries) and replacing `calloc` with `malloc+memset` in `be_task.c`/`be_execute.c`/`be_machine.c`.
+
+- **[INS-024]** | `2026-12-14` | `eui/cloning` | `critical` | `source/be_execute.c:1557-2060`
+  - **Summary:** Interpreter worker cloning relies on keeping `fe.lit` alive (removing `EFree(fe.lit)` in `fe_set_pointers()`) so workers can decompress compile-time `M_CONSTANT` entries via `symtab_set_pointers()`. Also replaced `analyze_switch()`'s frontend `std/map` callbacks (`call_map_*`) with a pure-C duplicate check so `SWITCH_RT` works safely on worker threads without touching uninitialized frontend TLS.
+
+- **[INS-025]** | `2026-12-14` | `tasks/linux` | `critical` | `source/be_task.h`, `source/be_task.c`
+  - **Summary:** Upstream Linux `ERUNTIME` cooperative tasks spawned a separate OS `pthread` per `task_create()`, which broke `EU_TLS` module globals/literals shared by cooperative tasks. Migrated Linux `ERUNTIME` cooperative tasks to POSIX `<ucontext.h>` fibers (`getcontext`/`makecontext`/`swapcontext`/`setcontext`) running on their owning OS thread — mirroring Win32 Fibers, eliminating upstream `pthread_cancel` leaks, and passing `t_tasks.e` (interpreted + translated) 100%.
+
+- **[INS-026]** | `2026-12-14` | `io/console` | `high` | `source/be_w.c`, `source/be_runtime.c`
+  - **Summary:** `EPrintf()` called `buffer_screen()`/`flush_screen()` even for `DOING_SPRINTF`, and `flush_screen()` called `expand_tabs("")` without holding `eu_console_mutex`, causing worker `sprintf()` calls to flush another thread's `printf()` line mid-output. Fixed via `EU_TLS must_flush`, locking `flush_screen()`, and skipping `buffer_screen`/`flush_screen` for `DOING_SPRINTF`.

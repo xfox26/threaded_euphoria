@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Demo 05 — Stress Test Massivo de Threads (`demo/threads/05_stress_massive_threads.ex`)
+- Criado o demo configurável `05_stress_massive_threads.ex` com 3 estágios de carga: rajada massiva de threads em ondas (padrão 5×32 = 160 threads, sobrescrevível via CLI `[ondas] [threads_por_onda]`), tempestade de canal/mailbox com 32 threads simultâneas e 16.000 mensagens verificadas por checksum exato, e 16 threads mistas testando isolamento concorrente de falhas.
+- **Verificação:** aprovado em Linux `eui` (208 threads em `0.310s`), Linux `euc` (208 threads em `0.110s` e 548 threads em `0.170s` / ~4.545 threads/s / 320k msgs/s), Windows x64 `eui.exe -batch` e Windows x64 `demo05.exe` cross-traduzido (208 threads em `0.100s` / ~4.324 threads/s / ~551k msgs/s), **0 falhas**.
+
 ### Fase 3B — Implementação do Motor Nativo de Multithreading (`eui` + `euc`), `std/thread.e` & Demos (`b798b4c0`)
 - **Núcleo de Threading (`source/be_thread.h/.c`):**
   - Transporte neutro `eu_msg_t` em heap CRT puro (`#undef malloc/free/realloc` no Windows para evitar conflito com `HeapAlloc`/`HeapReAlloc` de `global.h`).

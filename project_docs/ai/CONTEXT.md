@@ -6,7 +6,8 @@
 - **Local Root:** `/home/doug/threadEU`
 - **Upstream Base Commit:** `fdac8fd9`
 - **Baseline Verified Commit:** `0b9e2ea2` (GCC 14 compatibility fixes + Linux/Windows baseline verified)
-- **Goal:** Implement native OS multithreading in Euphoria, ergonomically close to existing cooperative `task_*` API, while evaluating Go-like goroutine/channel concurrency feasibility.
+- **Current Status:** Phases 0–4D completed (`std/thread.e` v1+v2 opcodes `300..347`, `std/try.e`, foreign C-thread auto-attach, 14 concurrency test suites verified under `eutest`/TSan/ASan/Win64, 9 English demos including Win32 native GUI). Entering Phase 5 (multi-arch release).
+- **Goal:** Native OS multithreading in Euphoria (`eui`, `euc`, `eu.a`, `std/thread.e`, `std/try.e`) for Linux & Windows with Go-style channels/select, isolated per-thread heaps/globals, hybrid cooperative `task_*`, and multi-arch GitHub Releases.
 
 ## Environment (Verified)
 - **Host OS:** Debian GNU/Linux 13 (`trixie`) on WSL2 (`x86_64`)
@@ -39,9 +40,10 @@ for t in library backend interpreter translator tools; do
 done
 ```
 
-## Critical Windows `.exe` Testing Rules (WSL2 Interop)
+## Critical Windows & WSL2 Rules
 1. **ALWAYS pass `-batch`** (and `</dev/null`) when executing `eui.exe` / `euc.exe` on Windows — otherwise Windows Euphoria prompts `"press any key and window will close ..."` and hangs non-interactive runs.
 2. **NEVER pass `/`-prefixed Linux paths** to Windows `.exe` arguments — Windows Euphoria parses leading `/` as CLI switches. Use relative paths (e.g., `cd /home/doug/threadEU/tests && ../source/build-windows-x64/eui.exe -batch -i ../include t_tasks.e -log </dev/null`).
+3. **WSL2 Memory Limit (~3.8 GiB RAM + 1 GiB swap):** NEVER spawn unbounded background compiler loops (`for f in *.c; do gcc ... & done`); always cap parallel cross-compile jobs at `-j2` / `xargs -P 2`.
 
 ## Mandatory Invariants
 1. Follow `AGENTS.md` at repo root.

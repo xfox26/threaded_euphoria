@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 5A — Limpeza, Hardening do `.gitignore` & Novo `README.md` Público
+- **Limpeza da árvore de trabalho:** removidos 4 diretórios órfãos `tests/build-*` e temporários em `/tmp/eu_*`; verificado zero arquivos `ex.err`/`unittest.*`/`*.o` soltos no repositório.
+- **Hardening do `.gitignore`:** adicionadas regras explícitas para `source/Makefile`, `tests/build-*`, `tests/unittest.*`, `tests/*-translated`, `tests/*.exe`, `dist/`, `release/`, `*.o`, `*.obj`, `*.tmp`.
+- **Documentação pública pronta para release:** [README.md](../../README.md) da raiz reescrito em inglês destacando todos os recursos de multithreading nativo (`std/thread.e`, `std/try.e`, FFI/auto-attach), exemplos rápidos, tabela dos 9 demos e guia de build/testes para Linux e Windows (preservando créditos ao OpenEuphoria e a licença original [LICENSE](../../LICENSE)). Sincronizados `project_docs/ai/CONTEXT.md` e `project_docs/human/README.md`.
+
+### Fase 4D — Demo GUI Nativo Win32 API (`02ed1c32`) — **Fase 4 Concluída**
+- Criado [demo/threads/09_win32_gui_threads.ex](../../demo/threads/09_win32_gui_threads.ex) usando Win32 API pura via `std/dll.e` (`user32.dll`, `kernel32.dll`, `gdi32.dll`, zero DLLs externas, layout portável de structs `WNDCLASSEXA` 80 bytes Win64 / 48 bytes Win32).
+- Demonstra 4 workers OS paralelos calculando primos com barras de progresso em tempo real via `chan_send`/`chan_try_recv` + `SetTimer(50ms)`, cancelamento seguro, botão `"Ping UI"` provando responsividade da janela, cleanup no `WM_DESTROY` e modo `--autotest`.
+- **Verificação:** aprovado em Linux (`ifdef not WINDOWS` aviso limpo), Windows x64 `eui.exe -batch --autotest` e executável nativo cross-traduzido `demo09_gui.exe --autotest` (`total_primes=1007`, `ui_pings=5`, 0 falhas).
+
 ### Fase 4C — Suíte Didática Progressiva de Demos em Inglês (`2e843ee8`)
 - Reescrita e expansão de `demo/threads/` para uma trilha didática internacional completa com **8 demos progressivos em inglês** + [README.md](../../demo/threads/README.md):
   - `01_hello_threads.ex`, `02_mailbox_and_shared.ex`, `03_channels_pipeline.ex`, `04_error_isolation_and_try.ex`, `05_select_and_cond.ex`, `06_thread_pool_and_frozen.ex`, `07_hybrid_tasks_and_ffi.ex`, `08_stress_massive_threads.ex`.

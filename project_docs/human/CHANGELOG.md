@@ -6,6 +6,21 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-14
 
+### Fase 5B — Matriz Multi-Arquitetura Completa Validada: 6/6 Plataformas Verdes (`45c0eb2d`)
+- **Cross-compilers e emuladores instalados:** `gcc-i686-linux-gnu`, `gcc-aarch64-linux-gnu`, `gcc-arm-linux-gnueabihf` e `qemu-user` (`qemu-i386`, `qemu-aarch64`, `qemu-arm`).
+- **Correções de portabilidade multi-arquitetura (`45c0eb2d`):**
+  - `source/be_machine.c`: adicionado **trampolim JIT AArch64 nativo de 88 bytes** (17 instruções fixas + literais alinhados em 8 bytes) corrigindo o erro upstream `missing magic (9)` em `linux-arm64` (`INS-034`); corrigido `CallBack()` com `memcmp`/`memcpy` alinhamento-seguro e `__builtin___clear_cache()` para coerência de icache em ARM/ARM64.
+  - `source/be_runtime.c`: habilitado `general_ptr_magic` em todos os alvos 32-bit `__unix` (`linux-x86` e `linux-arm`), eliminando thunks PC-relativos PIE do GCC 14 (`__x86.get_pc_thunk.ax`) que causavam `SIGSEGV` em callbacks (`INS-033`).
+  - `source/be_alloc.h`: corrigida guarda `!__GLIBC_PREREQ(2, 38)` removendo `|| defined(EARM)` que conflitava com `strlcpy`/`strlcat` da glibc 2.41 em `linux-arm` (`INS-035`).
+  - `demo/threads/07_hybrid_tasks_and_ffi.ex`: prefixo `'+'` (`__cdecl`) em `"+qsort"` e `call_back({'+', ...})` para compatibilidade com ABI 32-bit do `msvcrt.dll` (`windows-x86`).
+- **Verificação completa nos 6 alvos (todos compilados com `-j2` e testados em execução real):**
+  - `linux-x64`: build completo + `eutest` 28/28 + TSan + ASan + 8 demos (`eui`/`euc`) ✅
+  - `linux-x86`: build completo + Demos 01/04/05/06/07/08 + `t_thread_ffi.e` + `t_foreign_callback.e` + binário traduzido `demo05_x86` sob `qemu-i386` ✅
+  - `linux-arm64` (**ARMv8**): build completo + Demos 01/04/05/06/07/08 + `t_thread_ffi.e` + `t_foreign_callback.e` + binário traduzido `demo05_arm64` sob `qemu-aarch64` ✅
+  - `linux-arm` (**ARMv7**): build completo (sem necessidade de `-latomic` extra!) + Demos 01/04/05/06/07/08 + binário traduzido `demo05_arm` sob `qemu-arm` ✅
+  - `windows-x64`: build completo + 14 suítes + Demos 01..09 (incl. Win32 GUI `--autotest`) via WSL2 `-batch` ✅
+  - `windows-x86`: build completo + Demos 01/04/05/06/07/08/09 (incl. Win32 GUI 32-bit `--autotest`!) + `t_thread_ffi.e` + `t_foreign_callback.e` via WSL2 `-batch` ✅
+
 ### Fase 5A — Limpeza, Hardening do `.gitignore` & Novo `README.md` Público
 - **Limpeza da árvore de trabalho:** removidos 4 diretórios órfãos `tests/build-*` e temporários em `/tmp/eu_*`; verificado zero arquivos `ex.err`/`unittest.*`/`*.o` soltos no repositório.
 - **Hardening do `.gitignore`:** adicionadas regras explícitas para `source/Makefile`, `tests/build-*`, `tests/unittest.*`, `tests/*-translated`, `tests/*.exe`, `dist/`, `release/`, `*.o`, `*.obj`, `*.tmp`.

@@ -66,7 +66,7 @@
       "status": "in_progress",
       "tasks": [
         {"id": "P5-1", "title": "Audit, clean up, and reorganize repository (removed stale tests/build-* & /tmp/eu_*, hardened .gitignore, overhauled root README.md for Threaded Euphoria, synced CONTEXT.md & human/README.md)", "status": "done"},
-        {"id": "P5-2", "title": "Verify build feasibility and smoke-test all 6 target platforms from build.mak: linux-arm (ARMv7), linux-arm64 (ARMv8), linux-x86, linux-x64, windows-x86, windows-x64 (including ucontext/stdatomic/JIT checks)", "status": "pending"},
+        {"id": "P5-2", "title": "Verify build feasibility and smoke-test all 6 target platforms from build.mak: linux-arm (ARMv7), linux-arm64 (ARMv8), linux-x86, linux-x64, windows-x86, windows-x64 — ALL 6/6 BUILT & VERIFIED GREEN (45c0eb2d)", "status": "done"},
         {"id": "P5-3", "title": "Package release archives (.tar.gz/.zip + SHA256 checksums) and publish official GitHub Release on xfox26/threaded_euphoria", "status": "pending"}
       ]
     }

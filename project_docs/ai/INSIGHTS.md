@@ -101,3 +101,12 @@
 
 - **[INS-032]** | `2026-12-14` | `euc/try-release` | `medium` | `include/std/try.e`, `tests/t_try.e`
   - **Summary:** `std/try.e` (`try_call`/`try_proc`/`try_or`) captures all `RTFatal` and `crash()` errors with natural global rollback. In `eui` (and `euc -debug`), dynamic divide-by-zero and bounds checks call `RTFatal`; in `euc` release builds, OpenEuphoria strips those checks into raw C `%`/`/` and pointer reads (hardware `SIGFPE` / OOB). Documented in `include/std/try.e`.
+
+- **[INS-033]** | `2026-12-14` | `multiarch/linux-x86-pie-callback` | `critical` | `source/be_runtime.c:5565`, `source/be_machine.c:2598-2660`
+  - **Summary:** Modern GCC 14 `i686-linux-gnu-gcc` defaults to `-fPIE` (even with `-no-pie` link flag), causing `(*general_ptr)` inside `cdecl_call_back()` to emit a PC-relative `call __x86.get_pc_thunk.ax` + GOT lookup that SIGSEGVs when `CallBack()` relocates the bytes onto an `mmap` page. Fixed in `45c0eb2d` by enabling `((cbfunc)general_ptr_magic)` + alignment-safe `memcmp`/`memcpy` patching on all 32-bit `__unix` targets (not `EUNIX`, which `Makefile.gnu` does not define!). Also added `__builtin___clear_cache()` for ARM/ARM64 icache coherence.
+
+- **[INS-034]** | `2026-12-14` | `multiarch/arm64-callback-trampoline` | `critical` | `source/be_machine.c:2380,2590-2625`
+  - **Summary:** Upstream OpenEuphoria's `CallBack()` byte-scanner always failed on `linux-arm64` (`missing magic (9)`) because AArch64 splits 64-bit constants across `movz`/`movk` instructions instead of emitting contiguous 8-byte literals. Fixed in `45c0eb2d` with a clean 88-byte native AArch64 trampoline (17 fixed instructions + 1 `nop` + two 8-byte-aligned PC-relative `ldr` literals for `cb_routine` and `general_ptr`). Verified on `qemu-aarch64` (`07_hybrid_tasks_and_ffi.ex`, `t_thread_ffi.e`, `t_foreign_callback.e`).
+
+- **[INS-035]** | `2026-12-14` | `multiarch/armv7-glibc238` | `high` | `source/be_alloc.h:185`
+  - **Summary:** Upstream `be_alloc.h:185` had `(!__GLIBC_PREREQ(2, 39) || defined(EARM))`, which redeclared obsolete non-`const` `strlcpy`/`strlcat` on ARMv7 even under glibc 2.38+ (`2.41`), breaking `linux-arm` compilation on GCC 14. Fixed in `45c0eb2d` to `(!__GLIBC_PREREQ(2, 38))`. Also, 32-bit Windows `msvcrt.dll` `qsort` requires explicit cdecl `'+'` prefix on both `define_c_proc(libc, "+qsort", ...)` and `call_back({'+', rid})` (`07_hybrid_tasks_and_ffi.ex`).

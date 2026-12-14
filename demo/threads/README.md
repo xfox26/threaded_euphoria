@@ -18,6 +18,7 @@ Every demo works in **both** the interpreter (`eui`) and the C translator (`euc`
 | **06** | [06_thread_pool_and_frozen.ex](./06_thread_pool_and_frozen.ex) | Advanced | Reusable worker pools (`pool_create`, `pool_submit`, `pool_await`, `pool_map`, `pool_shutdown`) paired with zero-copy read-only `shared_freeze()` (`frozen_len`, `frozen_at`, `frozen_slice`) |
 | **07** | [07_hybrid_tasks_and_ffi.ex](./07_hybrid_tasks_and_ffi.ex) | Advanced | Hybrid M:N concurrency (OS threads running independent cooperative `task_*` schedulers), concurrent C `qsort()` callbacks, and foreign OS-thread callback auto-attach (`pthread_create` / `CreateThread`) |
 | **08** | [08_stress_massive_threads.ex](./08_stress_massive_threads.ex) | Stress & Benchmark | Configurable massive thread waves (`[waves] [threads_per_wave]`), 16,000-message channel/mailbox storm with exact checksum, and concurrent error isolation under load |
+| **09** | [09_win32_gui_threads.ex](./09_win32_gui_threads.ex) | GUI Integration (Windows) | Native Win32 API window (`user32.dll` / `std/dll.e`, x64 & x86, zero external DLLs) running 4 parallel prime-counting workers with live progress channel, cancellation, and a "Ping UI" responsiveness button (`--autotest` supported) |
 
 ---
 

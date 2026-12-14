@@ -51,6 +51,7 @@
 #include "be_alloc.h"
 #include "be_syncolor.h"
 #include "be_task.h"
+#include "be_thread.h"
 #include "be_debug.h"
 
 
@@ -1539,6 +1540,53 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 		msgtext = 0;	// Special for type check messaging.
 		buf = 0;
 	}
+
+	if (eu_thread_is_worker_thread()) {
+		char locbuf[192];
+		char local_msg[CUE_bufflen];
+		locbuf[0] = '\0';
+		if (msgtext) {
+			strncpy(local_msg, msgtext, sizeof(local_msg) - 1);
+			local_msg[sizeof(local_msg) - 1] = '\0';
+		} else if (s_ptr != NULL && s_ptr->name != NULL) {
+			snprintf(local_msg, sizeof(local_msg), "type_check failure, %s", s_ptr->name);
+		} else {
+			strncpy(local_msg, "type_check failure", sizeof(local_msg) - 1);
+			local_msg[sizeof(local_msg) - 1] = '\0';
+		}
+		if (tpc != NULL) {
+			symtab_ptr err_proc = Locate(tpc);
+			if (err_proc != NULL) {
+				long gline = FindLine(tpc, err_proc);
+				if (gline > 0 && slist != NULL) {
+					unsigned int fl = slist[gline].file_no;
+					const char *fname = (file_name != NULL && file_name[fl] != NULL) ? file_name[fl] : "?";
+					snprintf(locbuf, sizeof(locbuf), "%s:%u in %s()",
+					         fname, slist[gline].line, err_proc->name ? err_proc->name : "?");
+				} else if (err_proc->name != NULL) {
+					snprintf(locbuf, sizeof(locbuf), "in %s()", err_proc->name);
+				}
+			}
+		}
+		if (buf) {
+			EFree(msgtext);
+			buf = 0;
+		}
+		eu_thread_try_catch_error(local_msg, locbuf);
+		/* Fell through under THREAD_CRASH_ABORT: restore msgtext */
+		if (msg) {
+			msgtext = (char *)EMalloc(CUE_bufflen);
+			if (msgtext) {
+				buf = msgtext;
+				strncpy(msgtext, local_msg, CUE_bufflen - 1);
+				msgtext[CUE_bufflen - 1] = '\0';
+			} else {
+				msgtext = "CleanUpError memory allocation failed\n";
+			}
+		}
+	}
+
+	eu_thread_crash_lock();
 
 	if (crash_msg != NULL) {
 		ClearScreen();

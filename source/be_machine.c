@@ -39,6 +39,7 @@
 #include <stdatomic.h>
 #include "be_pcre.h"
 #include "be_task.h"
+#include "be_thread.h"
 #include "be_alloc.h"
 #include "be_execute.h"
 #include "be_socket.h"
@@ -2332,11 +2333,12 @@ object DefineC(object x)
 			RTFatal("define_c_func/proc: too many C routines");
 		}
 		if (c_routine_chunks[chunk_idx] == NULL) {
-			c_routine_chunks[chunk_idx] = (struct arg_info *)calloc(EU_C_ROUTINE_CHUNK_SIZE, sizeof(struct arg_info));
+			c_routine_chunks[chunk_idx] = (struct arg_info *)malloc(EU_C_ROUTINE_CHUNK_SIZE * sizeof(struct arg_info));
 			if (c_routine_chunks[chunk_idx] == NULL) {
 				eu_os_mutex_unlock(&eu_ffi_mutex);
 				SpaceMessage();
 			}
+			memset(c_routine_chunks[chunk_idx], 0, EU_C_ROUTINE_CHUNK_SIZE * sizeof(struct arg_info));
 			c_routine_size = (chunk_idx + 1) * EU_C_ROUTINE_CHUNK_SIZE;
 		}
 		entry = &c_routine_chunks[chunk_idx][sub_idx];
@@ -2607,13 +2609,14 @@ object CallBack(object x)
 		if ((copy_addr[i] == ((intptr_t)CALLBACK_POINTER & 0xff)) &&
 			(memcmp(&copy_addr[i],&callback_pointer_magic,sizeof(intptr_t))==0)) {
 			
-			memcpy(&copy_addr[i],
+			{
 #ifdef ERUNTIME
-			&routine_id,
+				memcpy(&copy_addr[i], &routine_id, sizeof(intptr_t));
 #else
-			&e_routine[routine_id],
+				intptr_t cb_symtab_idx = (intptr_t)(e_routine[routine_id] - fe.st);
+				memcpy(&copy_addr[i], &cb_symtab_idx, sizeof(intptr_t));
 #endif
-			sizeof(intptr_t));
+			}
 			
 			not_patched &= ~1;
 						
@@ -2814,7 +2817,7 @@ void Machine_Handler(int sig_no)
 }
 
 #ifndef ERUNTIME
-extern struct IL fe;
+extern EU_TLS struct IL fe;
 int in_backend = 0;
 object start_backend(object x)
 /* called by Euphoria-written front-end to run the back-end
@@ -3389,6 +3392,88 @@ object machine(object opcode, object x)
                     s->base[2] = 0;
                     return MAKE_SEQ(s);
                 }
+
+			/* Native multithreading opcodes (Phase 3B, 200..234) */
+			case M_THREAD_CREATE:
+				return eu_m_thread_create(x);
+			case M_THREAD_START:
+				return eu_m_thread_start(x);
+			case M_THREAD_JOIN:
+				return eu_m_thread_join(x);
+			case M_THREAD_JOIN_ALL:
+				eu_m_thread_join_all();
+				return 0;
+			case M_THREAD_SELF:
+				return eu_m_thread_self();
+			case M_THREAD_STATUS:
+				return eu_m_thread_status(x);
+			case M_THREAD_ERROR:
+				return eu_m_thread_error(x);
+			case M_THREAD_LIST:
+				return eu_m_thread_list();
+			case M_THREAD_YIELD:
+				eu_m_thread_yield();
+				return 0;
+			case M_THREAD_SLEEP:
+				eu_m_thread_sleep(x);
+				return 0;
+			case M_THREAD_CPU_COUNT:
+				return eu_m_thread_cpu_count();
+			case M_THREAD_CRASH_POLICY:
+				return eu_m_thread_crash_policy(x);
+			case M_THREAD_SEND:
+				return eu_m_thread_send(x);
+			case M_THREAD_RECV:
+				return eu_m_thread_recv();
+			case M_THREAD_TRY_RECV:
+				return eu_m_thread_try_recv();
+			case M_CHAN_CREATE:
+				return eu_m_chan_create(x);
+			case M_CHAN_SEND:
+				return eu_m_chan_send(x);
+			case M_CHAN_TRY_SEND:
+				return eu_m_chan_try_send(x);
+			case M_CHAN_RECV:
+				return eu_m_chan_recv(x);
+			case M_CHAN_TRY_RECV:
+				return eu_m_chan_try_recv(x);
+			case M_CHAN_CLOSE:
+				eu_m_chan_close(x);
+				return 0;
+			case M_CHAN_IS_CLOSED:
+				return eu_m_chan_is_closed(x);
+			case M_CHAN_LEN:
+				return eu_m_chan_len(x);
+			case M_CHAN_CAP:
+				return eu_m_chan_cap(x);
+			case M_CHAN_DESTROY:
+				eu_m_chan_destroy(x);
+				return 0;
+			case M_MUTEX_CREATE:
+				return eu_m_mutex_create();
+			case M_MUTEX_LOCK:
+				eu_m_mutex_lock(x);
+				return 0;
+			case M_MUTEX_TRYLOCK:
+				return eu_m_mutex_trylock(x);
+			case M_MUTEX_UNLOCK:
+				eu_m_mutex_unlock(x);
+				return 0;
+			case M_MUTEX_DESTROY:
+				eu_m_mutex_destroy(x);
+				return 0;
+			case M_SHARED_CREATE:
+				return eu_m_shared_create(x);
+			case M_SHARED_GET:
+				return eu_m_shared_get(x);
+			case M_SHARED_SET:
+				eu_m_shared_set(x);
+				return 0;
+			case M_SHARED_ADD:
+				return eu_m_shared_add(x);
+			case M_SHARED_DESTROY:
+				eu_m_shared_destroy(x);
+				return 0;
 			/* remember to check for MAIN_SCREEN wherever appropriate ! */
 			default:
 				/* could be out-of-range int, or double, or sequence */

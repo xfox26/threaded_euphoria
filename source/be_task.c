@@ -16,6 +16,7 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <math.h>
 #include <time.h>
 
@@ -51,16 +52,14 @@ struct eu_task_sched {
 	double save_clock;
 	TASK_HANDLE stale_task;
 	int earliest_task;
-#ifndef _WIN32
-	pthread_mutex_t task_mutex;
-	pthread_cond_t  task_condition;
-#endif
 };
 
 #ifndef _WIN32
-struct eu_posix_task_start {
-	intptr_t tx;
-	struct eu_task_sched *sched;
+struct eu_posix_fiber {
+	ucontext_t ctx;
+	void *stack;
+	size_t stack_size;
+	int is_main;
 };
 #endif
 
@@ -91,10 +90,6 @@ static inline void sync_task_tls(void) {
 #define save_clock    (eu_sched->save_clock)
 #define stale_task    (eu_sched->stale_task)
 #define earliest_task (eu_sched->earliest_task)
-#ifndef _WIN32
-#define task_mutex     (eu_sched->task_mutex)
-#define task_condition (eu_sched->task_condition)
-#endif
 
 
 /*********************/
@@ -104,6 +99,7 @@ static inline void sync_task_tls(void) {
 #include "alldefs.h"
 static void init_task( intptr_t tx );
 static void run_current_task( int task );
+void release_task_later( TASK_HANDLE task );
 
 /*********************/
 /* Defined functions */
@@ -112,7 +108,8 @@ static void run_current_task( int task );
 void InitTask()
 // initialize the first (top-level) task - task id 0
 {   
-	eu_sched = (struct eu_task_sched *)calloc(1, sizeof(struct eu_task_sched));
+	eu_sched = (struct eu_task_sched *)malloc(sizeof(struct eu_task_sched));
+	memset(eu_sched, 0, sizeof(struct eu_task_sched));
 	clock_stopped = FALSE;
 	id_wrap = FALSE;
 	next_task_id = 1.0;
@@ -141,10 +138,13 @@ void InitTask()
 #ifdef _WIN32
 	tcb[0].impl.translated.task = ConvertThreadToFiber( 0 );
 #else
-	tcb[0].impl.translated.task = pthread_self();
-	pthread_mutex_init( &task_mutex, NULL );
-	pthread_cond_init(  &task_condition, NULL );
-	pthread_mutex_lock( &task_mutex );
+	{
+		struct eu_posix_fiber *main_f = (struct eu_posix_fiber *)malloc(sizeof(struct eu_posix_fiber));
+		memset(main_f, 0, sizeof(*main_f));
+		main_f->is_main = 1;
+		getcontext(&main_f->ctx);
+		tcb[0].impl.translated.task = main_f;
+	}
 #endif
 #else
 	tcb[0].mode = INTERPRETED_TASK;
@@ -164,6 +164,50 @@ void InitTask()
 	
 	eu_sched->current_task = 0;
 	sync_task_tls();
+}
+
+void eu_task_thread_cleanup(void)
+{
+	if (eu_sched == NULL) {
+		return;
+	}
+#ifdef ERUNTIME
+#ifdef _WIN32
+	if (eu_sched->tcb != NULL && eu_sched->tcb[0].impl.translated.task != NULL) {
+		ConvertFiberToThread();
+	}
+#else
+	if (stale_task != NULL) {
+		if (!stale_task->is_main && stale_task->stack != NULL) {
+			free(stale_task->stack);
+		}
+		free(stale_task);
+		stale_task = NULL;
+	}
+	if (eu_sched->tcb != NULL) {
+		int i;
+		for (i = 0; i < eu_sched->tcb_size; i++) {
+			struct eu_posix_fiber *f = eu_sched->tcb[i].impl.translated.task;
+			if (f != NULL) {
+				if (!f->is_main && f->stack != NULL) {
+					free(f->stack);
+				}
+				free(f);
+				eu_sched->tcb[i].impl.translated.task = NULL;
+			}
+		}
+	}
+#endif
+#endif
+	if (eu_sched->tcb != NULL) {
+		EFree((char *)eu_sched->tcb);
+		eu_sched->tcb = NULL;
+	}
+	free(eu_sched);
+	eu_sched = NULL;
+	tcb = NULL;
+	tcb_size = 0;
+	current_task = 0;
 }
 
 static int task_delete(int first, int task)
@@ -204,6 +248,11 @@ void terminate_task(int task)
 	}
 	tcb[task].status = ST_DEAD; // its tcb entry will be recycled later
 	if( tcb[task].mode == TRANSLATED_TASK ){
+#ifndef _WIN32
+		if (tcb[task].impl.translated.task != (TASK_HANDLE)0) {
+			release_task_later(tcb[task].impl.translated.task);
+		}
+#endif
 		tcb[task].impl.translated.task = (TASK_HANDLE) 0;
 	}
 }
@@ -819,7 +868,12 @@ void release_task( TASK_HANDLE task ){
 	#ifdef _WIN32
 	DeleteFiber( task );
 	#else
-	pthread_cancel( task );
+	if (task != NULL) {
+		if (!task->is_main && task->stack != NULL) {
+			free(task->stack);
+		}
+		free(task);
+	}
 	#endif
 }
 
@@ -1026,54 +1080,37 @@ static void init_task( intptr_t tx ){
 
 #else
 
-/**
- * Only allows the current thread to continue if it belongs to the current task.
- */
-void wait_for_task( int task ){
-	pthread_mutex_lock( &task_mutex );
-	while( eu_sched->current_task != task ){
-		pthread_cond_wait( &task_condition, &task_mutex );
-	}
+static void eu_posix_fiber_entry(void)
+{
+	int tx = eu_sched->current_task;
 	sync_task_tls();
+	call_task(tcb[tx].rid, tcb[tx].args);
 }
-
-/**
- * This is where a new thread/task starts.  It waits for its turn before
- * calling the task's procedure.
- */
-void *start_task( void *raw ){
-	struct eu_posix_task_start *st = (struct eu_posix_task_start *)raw;
-	intptr_t task = st->tx;
-	eu_sched = st->sched;
-	free(st);
-	wait_for_task( (int)task );
-	call_task( tcb[task].rid, tcb[task].args );
-	return (void *)task;
-}
-
-/**
- * Creates the thread where the new task will run.
- */
-
 
 static void init_task( intptr_t tx ){
-	struct eu_posix_task_start *st = (struct eu_posix_task_start *)malloc(sizeof(struct eu_posix_task_start));
-	st->tx = tx;
-	st->sched = eu_sched;
-	pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, (void*)st );
-	// TODO error handling
+	struct eu_posix_fiber *f = (struct eu_posix_fiber *)malloc(sizeof(struct eu_posix_fiber));
+	memset(f, 0, sizeof(*f));
+	f->stack_size = 256 * 1024;
+	f->stack = malloc(f->stack_size);
+	getcontext(&f->ctx);
+	f->ctx.uc_stack.ss_sp = f->stack;
+	f->ctx.uc_stack.ss_size = f->stack_size;
+	f->ctx.uc_link = NULL;
+	makecontext(&f->ctx, eu_posix_fiber_entry, 0);
+	tcb[tx].impl.translated.task = f;
 }
 
-/**
- * Changes the value of the current_task to @task, then signals the waiting 
- * threads to see if they should be running, after which it calls wait_for_task().
- */
 static void run_current_task( int task ){
-	int this_task = eu_sched->current_task;
+	int prev_task = eu_sched->current_task;
+	struct eu_posix_fiber *prev_f = tcb[prev_task].impl.translated.task;
+	struct eu_posix_fiber *next_f = tcb[task].impl.translated.task;
 	eu_sched->current_task = task;
-	pthread_cond_broadcast( &task_condition );
-	pthread_mutex_unlock( &task_mutex );
-	wait_for_task( this_task );
+	sync_task_tls();
+	if (prev_f != NULL) {
+		swapcontext(&prev_f->ctx, &next_f->ctx);
+	} else {
+		setcontext(&next_f->ctx);
+	}
 }
 #endif
 

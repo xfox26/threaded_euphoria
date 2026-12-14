@@ -201,6 +201,7 @@ struct routine_list {
 	short int convention;
 	char scope;
 	cleanup_ptr cleanup;
+	char kind;
 };
 
 struct ns_list {
@@ -360,6 +361,22 @@ char *TransAlloc(unsigned long);
 
 // be_decompress:
 object decompress(uintptr_t c);
+
+// be_thread (translator TLS global snapshot hooks):
+typedef struct eu_msg eu_msg_t;
+eu_msg_t *eu_msg_pack(object obj);
+object eu_msg_unpack(const eu_msg_t *msg);
+void eu_msg_free(eu_msg_t *msg);
+eu_msg_t **eu_msg_array_alloc(size_t count);
+void eu_tls_pack_slots(object **slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count);
+void eu_tls_unpack_slots(object **slots, size_t n, eu_msg_t **msgs, size_t count);
+void eu_tls_cleanup_slots(object **slots, size_t n);
+void eu_thread_register_tls_hooks(
+	void (*init_lit)(void),
+	void (*pack_fn)(eu_msg_t ***out_msgs, size_t *out_count),
+	void (*unpack_fn)(eu_msg_t **msgs, size_t count),
+	void (*cleanup_fn)(void)
+);
 
 // be_runtime:
 extern void *xstdin;

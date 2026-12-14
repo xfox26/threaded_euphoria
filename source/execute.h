@@ -130,6 +130,7 @@ struct routine_list {
 	short int convention;
 	char scope;
 	cleanup_ptr cleanup;
+	char kind;
 };
 
 struct ns_list {
@@ -452,6 +453,43 @@ struct char_cell {
 #define M_INIT_DEBUGGER      104
 #define M_A_TO_F80           105
 #define M_MACHINE_INFO       106
+
+/* Native multithreading opcodes (Phase 3B, range 300..334; avoids upstream 200/201) */
+#define M_THREAD_CREATE       300
+#define M_THREAD_START        301
+#define M_THREAD_JOIN         302
+#define M_THREAD_JOIN_ALL     303
+#define M_THREAD_SELF         304
+#define M_THREAD_STATUS       305
+#define M_THREAD_ERROR        306
+#define M_THREAD_LIST         307
+#define M_THREAD_YIELD        308
+#define M_THREAD_SLEEP        309
+#define M_THREAD_CPU_COUNT    310
+#define M_THREAD_CRASH_POLICY 311
+#define M_THREAD_SEND         312
+#define M_THREAD_RECV         313
+#define M_THREAD_TRY_RECV     314
+#define M_CHAN_CREATE         315
+#define M_CHAN_SEND           316
+#define M_CHAN_TRY_SEND       317
+#define M_CHAN_RECV           318
+#define M_CHAN_TRY_RECV       319
+#define M_CHAN_CLOSE          320
+#define M_CHAN_IS_CLOSED      321
+#define M_CHAN_LEN            322
+#define M_CHAN_CAP            323
+#define M_CHAN_DESTROY        324
+#define M_MUTEX_CREATE        325
+#define M_MUTEX_LOCK          326
+#define M_MUTEX_TRYLOCK       327
+#define M_MUTEX_UNLOCK        328
+#define M_MUTEX_DESTROY       329
+#define M_SHARED_CREATE       330
+#define M_SHARED_GET          331
+#define M_SHARED_SET          332
+#define M_SHARED_ADD          333
+#define M_SHARED_DESTROY      334
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

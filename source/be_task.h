@@ -26,10 +26,11 @@ enum task_mode {
 
 #else
 
-#include <pthread.h>
+#include <ucontext.h>
 
-// PThread handle:
-#define TASK_HANDLE pthread_t
+// POSIX ucontext fiber handle (runs on same OS thread, sharing EU_TLS):
+struct eu_posix_fiber;
+typedef struct eu_posix_fiber *TASK_HANDLE;
 
 #endif
 
@@ -84,6 +85,7 @@ void task_clock_stop();
 void task_clock_start();
 object task_create(object r_id, object args);
 void InitTask();
+void eu_task_thread_cleanup(void);
 void terminate_task(int task);
 void scheduler(double now);
 void restore_privates(symtab_ptr this_routine);

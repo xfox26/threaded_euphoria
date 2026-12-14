@@ -30,17 +30,17 @@
 /**********************/
 /* Exported variables */
 /**********************/
-symtab_ptr TopLevelSub;   /* symbol table pointer of top level procedure. */
+EU_TLS symtab_ptr TopLevelSub = NULL;   /* symbol table pointer of top level procedure. */
 						  /* All user-defined symbols come after this */
 
-symtab_ptr *e_routine = NULL;  /* array of symbol table pointers */
-cleanup_ptr *e_cleanup = NULL; /* array of cleanup_ptr pointers */ 
-int e_routine_next = 0;       /* index of next available element */
+EU_TLS symtab_ptr *e_routine = NULL;  /* array of symbol table pointers */
+EU_TLS cleanup_ptr *e_cleanup = NULL; /* array of cleanup_ptr pointers */ 
+EU_TLS intptr_t e_routine_next = 0;       /* index of next available element */
 
 /*******************/
 /* Local variables */
 /*******************/
-static int e_routine_size = 0;   /* number of symbol table pointers allocated */
+static EU_TLS intptr_t e_routine_size = 0;   /* number of symbol table pointers allocated */
 
 /**********************/
 /* Declared functions */
@@ -116,9 +116,9 @@ int FindLine(intptr_t *pc, symtab_ptr proc)
 	return proc->u.subp.firstline + code_line; 
 }
 
-symtab_ptr last_s = NULL;
-intptr_t *last_start;
-intptr_t *last_end;
+EU_TLS symtab_ptr last_s = NULL;
+EU_TLS intptr_t *last_start = NULL;
+EU_TLS intptr_t *last_end = NULL;
 
 symtab_ptr Locate(intptr_t *pc)
 /* find out which routine pc is in */
@@ -386,6 +386,55 @@ int RoutineId(symtab_ptr current_sub, object name, int file_no)
 	
 	e_routine[e_routine_next] = p; // save the symtab_ptr
 	 
-	return e_routine_next++;
+	return (int)(e_routine_next++);
+}
+
+void eu_symtab_init_worker(const intptr_t *indices, intptr_t count)
+{
+	intptr_t i;
+	last_s = NULL;
+	last_start = NULL;
+	last_end = NULL;
+	e_routine = NULL;
+	e_cleanup = NULL;
+	e_routine_next = 0;
+	e_routine_size = 0;
+
+	if (count > 0 && indices != NULL) {
+		e_routine_size = ((count + 19) / 20) * 20;
+		e_routine = (symtab_ptr *)EMalloc((size_t)e_routine_size * sizeof(symtab_ptr));
+		e_cleanup = (cleanup_ptr *)EMalloc((size_t)e_routine_size * sizeof(cleanup_ptr));
+		for (i = 0; i < e_routine_size; i++) {
+			e_cleanup[i] = 0;
+		}
+		for (i = 0; i < count; i++) {
+			e_routine[i] = fe.st + indices[i];
+		}
+		e_routine_next = count;
+	}
+}
+
+void eu_symtab_cleanup_worker(void)
+{
+	intptr_t i;
+	if (e_cleanup != NULL) {
+		for (i = 0; i < e_routine_size; i++) {
+			if (e_cleanup[i] != NULL) {
+				EFree((char *)e_cleanup[i]);
+			}
+		}
+		EFree((char *)e_cleanup);
+		e_cleanup = NULL;
+	}
+	if (e_routine != NULL) {
+		EFree((char *)e_routine);
+		e_routine = NULL;
+	}
+	e_routine_next = 0;
+	e_routine_size = 0;
+	TopLevelSub = NULL;
+	last_s = NULL;
+	last_start = NULL;
+	last_end = NULL;
 }
 

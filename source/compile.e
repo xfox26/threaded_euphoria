@@ -7376,6 +7376,83 @@ procedure init_dll()
 	uninit_eu()
 end procedure
 
+procedure DeclareTlsHooks()
+	sequence tls_vars = {}
+	symtab_index ts = SymTab[TopLevelSub][S_NEXT]
+	while ts do
+		sequence te = SymTab[ts]
+		if te[S_SCOPE] >= SC_LOCAL
+		and (te[S_SCOPE] <= SC_GLOBAL or te[S_SCOPE] = SC_EXPORT or te[S_SCOPE] = SC_PUBLIC)
+		and te[S_USAGE] != U_UNUSED
+		and te[S_USAGE] != U_DELETED
+		and not find(te[S_TOKEN], RTN_TOKS) then
+			sequence vname = sprintf("_%d%s", {te[S_FILE_NO], te[S_NAME]})
+			integer is_switch_cases = (length(te[S_NAME]) >= 6 and eu:equal(te[S_NAME][$-5..$], "_cases"))
+			tls_vars = append(tls_vars, {vname, is_switch_cases})
+		end if
+		ts = SymTab[ts][S_NEXT]
+	end while
+
+	integer snap_count = 1 -- _0switches
+	for i = 1 to length(tls_vars) do
+		if not tls_vars[i][2] then
+			snap_count += 1
+		end if
+	end for
+
+	c_stmt0("void _0tls_pack(eu_msg_t ***out_msgs, size_t *out_count)\n{\n")
+	c_stmt0("object *slots[] = {\n")
+	c_stmt0("&_0switches")
+	for i = 1 to length(tls_vars) do
+		if not tls_vars[i][2] then
+			c_puts(sprintf(", &%s", {tls_vars[i][1]}))
+			if remainder(i, 16) = 0 then c_puts("\n") end if
+		end if
+	end for
+	c_puts("\n};\n")
+	c_stmt0(sprintf("eu_tls_pack_slots(slots, %d, out_msgs, out_count);\n", snap_count))
+	c_stmt0("}\n")
+
+	c_stmt0("void _0tls_unpack(eu_msg_t **msgs, size_t count)\n{\n")
+	c_stmt0("object *slots[] = {\n")
+	c_stmt0("&_0switches")
+	for i = 1 to length(tls_vars) do
+		if not tls_vars[i][2] then
+			c_puts(sprintf(", &%s", {tls_vars[i][1]}))
+			if remainder(i, 16) = 0 then c_puts("\n") end if
+		end if
+	end for
+	c_puts("\n};\n")
+	c_stmt0(sprintf("eu_tls_unpack_slots(slots, %d, msgs, count);\n", snap_count))
+	c_stmt0("}\n")
+
+	integer cleanup_count = 1 + length(tls_vars)
+	integer lsym = literal_init
+	while lsym != 0 do
+		cleanup_count += 1
+		lsym = SymTab[lsym][S_NEXT]
+	end while
+
+	c_stmt0("void _0tls_cleanup(void)\n{\n")
+	c_stmt0("object *slots[] = {\n")
+	c_stmt0("&_0switches")
+	for i = 1 to length(tls_vars) do
+		c_puts(sprintf(", &%s", {tls_vars[i][1]}))
+		if remainder(i, 16) = 0 then c_puts("\n") end if
+	end for
+	lsym = literal_init
+	integer lidx = 0
+	while lsym != 0 do
+		c_puts(sprintf(", &_%d", {SymTab[lsym][S_TEMP_NAME]}))
+		lidx += 1
+		if remainder(lidx, 16) = 0 then c_puts("\n") end if
+		lsym = SymTab[lsym][S_NEXT]
+	end while
+	c_puts("\n};\n")
+	c_stmt0(sprintf("eu_tls_cleanup_slots(slots, %d);\n", cleanup_count))
+	c_stmt0("}\n\n")
+end procedure
+
 --**
 -- Translate the IL into C
 procedure BackEnd(atom ignore)
@@ -7472,46 +7549,49 @@ procedure BackEnd(atom ignore)
 		end if
     m_stmtln("#endif")
 
-	c_puts("uintptr_t *peekptr_addr;\n")
-	c_hputs("extern uintptr_t *peekptr_addr;\n")
+	c_puts("EU_TLS uintptr_t *peekptr_addr;\n")
+	c_hputs("extern EU_TLS uintptr_t *peekptr_addr;\n")
 	
-	c_puts("uint8_t *peek_addr;\n")
-	c_hputs("extern uint8_t *peek_addr;\n")
+	c_puts("EU_TLS uint8_t *peek_addr;\n")
+	c_hputs("extern EU_TLS uint8_t *peek_addr;\n")
 	
-	c_puts("uint16_t *peek2_addr;\n")
-	c_hputs("extern uint16_t *peek2_addr;\n")
+	c_puts("EU_TLS uint16_t *peek2_addr;\n")
+	c_hputs("extern EU_TLS uint16_t *peek2_addr;\n")
 	
-	c_puts("uint64_t *peek8_addr;\n")
-	c_hputs("extern uint64_t *peek8_addr;\n")
+	c_puts("EU_TLS uint64_t *peek8_addr;\n")
+	c_hputs("extern EU_TLS uint64_t *peek8_addr;\n")
 
-	c_puts("uint32_t *peek4_addr;\n")
-	c_hputs("extern uint32_t *peek4_addr;\n")
+	c_puts("EU_TLS uint32_t *peek4_addr;\n")
+	c_hputs("extern EU_TLS uint32_t *peek4_addr;\n")
 
-	c_puts("uint8_t *poke_addr;\n")
-	c_hputs("extern uint8_t *poke_addr;\n")
+	c_puts("EU_TLS uint8_t *poke_addr;\n")
+	c_hputs("extern EU_TLS uint8_t *poke_addr;\n")
 
-	c_puts("uint16_t *poke2_addr;\n")
-	c_hputs("extern uint16_t *poke2_addr;\n")
+	c_puts("EU_TLS uint16_t *poke2_addr;\n")
+	c_hputs("extern EU_TLS uint16_t *poke2_addr;\n")
 
-	c_puts("uint32_t *poke4_addr;\n")
-	c_hputs("extern uint32_t *poke4_addr;\n")
+	c_puts("EU_TLS uint32_t *poke4_addr;\n")
+	c_hputs("extern EU_TLS uint32_t *poke4_addr;\n")
 
-	c_puts("uint64_t *poke8_addr;\n")
-	c_hputs("extern uint64_t *poke8_addr;\n")
+	c_puts("EU_TLS uint64_t *poke8_addr;\n")
+	c_hputs("extern EU_TLS uint64_t *poke8_addr;\n")
 	
-	c_puts("uintptr_t *pokeptr_addr;\n")
-	c_hputs("extern uintptr_t *pokeptr_addr;\n")
+	c_puts("EU_TLS uintptr_t *pokeptr_addr;\n")
+	c_hputs("extern EU_TLS uintptr_t *pokeptr_addr;\n")
 	
-	c_puts("struct d temp_d;\n")
-	c_hputs("extern struct d temp_d;\n")
+	c_puts("EU_TLS struct d temp_d;\n")
+	c_hputs("extern EU_TLS struct d temp_d;\n")
 
-	c_puts("double temp_dbl;\n")
-	c_hputs("extern double temp_dbl;\n")
+	c_puts("EU_TLS double temp_dbl;\n")
+	c_hputs("extern EU_TLS double temp_dbl;\n")
 
-	c_puts("char *stack_base;\n")
-	c_hputs("extern char *stack_base;\n")
+	c_puts("EU_TLS char *stack_base;\n")
+	c_hputs("extern EU_TLS char *stack_base;\n")
 	
 	c_puts("void init_literal();\n")
+	c_puts("void _0tls_pack(eu_msg_t ***out_msgs, size_t *out_count);\n")
+	c_puts("void _0tls_unpack(eu_msg_t **msgs, size_t count);\n")
+	c_puts("void _0tls_cleanup(void);\n")
 
 	m_stmtln("#ifdef _WIN32")
 			c_puts("extern long __stdcall Win_Machine_Handler(LPEXCEPTION_POINTERS p);\n")
@@ -7629,6 +7709,7 @@ procedure BackEnd(atom ignore)
     m_stmtln("#endif")
 	
 	c_stmt0( sprintf( "trace_lines = %d;\n", trace_lines ) )
+	c_stmt0("eu_thread_register_tls_hooks(init_literal, _0tls_pack, _0tls_unpack, _0tls_cleanup);\n")
 
 	-- options_switch initialization
 	switches = get_switches()
@@ -7706,9 +7787,10 @@ procedure BackEnd(atom ignore)
 	DeclareFileVars()
 	DeclareRoutineList()
 	DeclareNameSpaceList()
+	DeclareTlsHooks()
 
 	c_stmt0("void init_literal()\n{\n")
-	c_stmt0("extern char *string_ptr;\n")
+	c_stmt0("extern EU_TLS char *string_ptr;\n")
 	c_stmt0("extern double sqrt();\n")
 	c_stmt0("setran(); /* initialize random generator seeds */\n")
 
@@ -7732,7 +7814,7 @@ procedure BackEnd(atom ignore)
 			c_printf("%d()\n", init_name_num)
 			c_stmt0("{\n")
 			c_stmt0("extern double sqrt();\n")
-			c_stmt0("extern char *string_ptr;\n")
+			c_stmt0("extern EU_TLS char *string_ptr;\n")
 			init_name_num += 1
 			tp_count = 0
 		end if
@@ -7769,6 +7851,7 @@ procedure BackEnd(atom ignore)
 				c_printf("%d()\n", init_name_num)
 				c_stmt0("{\n")
 				c_stmt0("extern double sqrt();\n")
+				c_stmt0("extern EU_TLS char *string_ptr;\n")
 				init_name_num += 1
 				tp_count = 0
 			end if

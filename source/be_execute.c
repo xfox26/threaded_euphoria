@@ -63,6 +63,7 @@
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_runtime.h"
+#include "be_thread.h"
 #include "be_decompress.h"
 #include "be_inline.h"
 #include "be_machine.h"
@@ -243,20 +244,20 @@ void INT_Handler(int);
 /**********************/
 /* Exported variables */
 /**********************/
-object_ptr expr_stack;  // runtime call stack
-object_ptr expr_max;    // top limit of call stack
-object_ptr expr_limit;  // don't start a new routine above this
-int stack_size;         // current size of call stack
-object_ptr expr_top;    // expression stack pointer
-int SymTabLen;          // avoid > 3 args
+EU_TLS object_ptr expr_stack = NULL;  // runtime call stack
+EU_TLS object_ptr expr_max = NULL;    // top limit of call stack
+EU_TLS object_ptr expr_limit = NULL;  // don't start a new routine above this
+EU_TLS int stack_size = 0;         // current size of call stack
+EU_TLS object_ptr expr_top = NULL;    // expression stack pointer
+EU_TLS int SymTabLen = 0;          // avoid > 3 args
 int start_line;         // line number set by STARTLINE
 int TraceBeyond;        // continue tracing after this line
 int TraceStack;         // stack level when down-arrow was pressed
-int Executing = FALSE;  // TRUE if user program is executing
+EU_TLS int Executing = FALSE;  // TRUE if user program is executing
 int ProfileOn;          // TRUE if profile/profile_time is turned on
 
 /* Euphoria program counter needed for traceback */
-intptr_t *tpc;
+EU_TLS intptr_t *tpc = NULL;
 
 /*******************/
 /* Local variables */
@@ -1067,7 +1068,16 @@ extern intptr_t ** jumptab;
 
 
 /* IL data passed from the front end */
-struct IL fe;
+EU_TLS struct IL fe;
+
+#ifndef ERUNTIME
+/* Immutable raw IL template captured once on main thread before symtab_set_pointers() */
+static struct IL eu_il_fe_base;
+static struct symtab_entry *eu_il_raw_st = NULL;
+static intptr_t eu_il_raw_st_len = 0;
+static EU_TLS intptr_t *eu_worker_call_code = NULL;
+static EU_TLS struct symtab_entry *eu_worker_arg_syms = NULL;
+#endif
 
 #define SET_OPERAND(word) ((intptr_t *)(((word) == 0) ? 0 : (&fe.st[(intptr_t)(word)])))
 
@@ -1464,6 +1474,30 @@ void symtab_set_pointers()
 	s = fe.st;
 	len = *(intptr_t *)s;  // number of entries
 
+#ifndef ERUNTIME
+	if (eu_il_raw_st == NULL) {
+		eu_il_fe_base = fe;
+		eu_il_raw_st_len = len;
+		eu_il_raw_st = (struct symtab_entry *)malloc((size_t)(len + 1) * sizeof(struct symtab_entry));
+		if (eu_il_raw_st != NULL) {
+			memcpy(eu_il_raw_st, fe.st, (size_t)(len + 1) * sizeof(struct symtab_entry));
+			for (i = 1; i <= len; i++) {
+				struct symtab_entry *rs = &eu_il_raw_st[i];
+				if (rs->mode == M_NORMAL &&
+				    (rs->token == PROC || rs->token == FUNC || rs->token == TYPE) &&
+				    rs->u.subp.code != NULL) {
+					intptr_t clen = rs->u.subp.code[0];
+					intptr_t *raw_copy = (intptr_t *)malloc((size_t)(clen + 1) * sizeof(intptr_t));
+					if (raw_copy != NULL) {
+						memcpy(raw_copy, rs->u.subp.code, (size_t)(clen + 1) * sizeof(intptr_t));
+						rs->u.subp.code = raw_copy;
+					}
+				}
+			}
+		}
+	}
+#endif
+
 	s++;  // point to first real entry
 	for (i = 1; i <= len; i++) {
 		s->next = (symtab_ptr)SET_OPERAND(s->next);
@@ -1580,11 +1614,6 @@ void analyze_switch()
 	s1_ptr lookup;
 	int i;
 	object top;
-	object unique_jumps;
-	s1_ptr unique_values;
-	object unique_values_obj;
-	object empty_sequence;
-	object check_map;
 #ifndef NDEBUG	
 	char debug_buffer[500];
 	size_t debug_space;
@@ -1593,13 +1622,6 @@ void analyze_switch()
 	size_t initial_top_ref;
 #endif	
 
-	unique_jumps = call_map_new();
-	unique_values = NewS1( values->length );
-	unique_values->postfill = unique_values->length;
-	unique_values->length = 0;
-	unique_values->base[1] = NOVALUE;
-	unique_values_obj = MAKE_SEQ( unique_values );
-	empty_sequence = MAKE_SEQ( NewS1(0) );
 	for( i = 1; i <= values->length; ++i ){
 		negative = 0;
 		sym = values->base[i];
@@ -1661,99 +1683,44 @@ void analyze_switch()
 		Ref( top );
 		new_values->base[i] = top;
 		
-		// Use a std;map just like in the front end to check for duplicate case values:
-		check_map = call_map_get( unique_jumps, jump->base[i], empty_sequence );
-		if( find_from( new_values->base[i], check_map, 1 ) ){
-			// duplicate value in the same case..ok
-		}
-		else if( find_from( new_values->base[i], unique_values_obj, 1 ) ){
-			// error!
-			// TODO: report correct line, value
-			// Currently points to top of the switch, and reports
-			// the offending symbol or symbols, but not a value, as
-			// there is currently no way to pretty sprint into a buffer
-			symtab_ptr first, second;
-			object second_val;
-			first = 0;
-			second_val = new_values->base[i];
-			second = fe.st + sym;
-			while( --i ){
-				int c = 0;
-				if( new_values->base[i] == second_val ){
-					c = 1;
-				}
-				else if( !IS_ATOM_INT( new_values->base[i] ) || IS_ATOM_INT( second_val ) ){
-					c = (0 == compare( new_values->base[i], second_val ) );
-				}
-				if( c ){
-					sym = values->base[i];
-					if( sym < 0 ){
-						sym = -sym;
+		/* Pure C thread-safe duplicate case check (no frontend std/map callback) */
+		{
+			int k;
+			int dup_diff_jump = 0;
+			int prev_idx = 0;
+			for (k = 1; k < i; k++) {
+				int eq = (new_values->base[k] == new_values->base[i]) ||
+				         ((!IS_ATOM_INT(new_values->base[k]) || !IS_ATOM_INT(new_values->base[i])) &&
+				          compare(new_values->base[k], new_values->base[i]) == 0);
+				if (eq) {
+					if (jump->base[k] != jump->base[i]) {
+						dup_diff_jump = 1;
+						prev_idx = k;
 					}
-					first = fe.st + sym;
 					break;
 				}
 			}
-			if( first->name && second->name ){
-				RTFatal("duplicate values in a switch: %s and %s", first->name, second->name );
-			}
-			else if( first->name ){
-				RTFatal("duplicate values in a switch: %s and a literal value", first->name );
-			}
-			else if( second->name ){
-				RTFatal("duplicate values in a switch: %s and a literal value", second->name );
-			}
-			else{
-				// this shouldn't happen
-				RTFatal("duplicate values in a switch" );
+			if (dup_diff_jump) {
+				symtab_ptr first, second;
+				intptr_t fsym = values->base[prev_idx];
+				if (fsym < 0) fsym = -fsym;
+				first = fe.st + fsym;
+				second = fe.st + sym;
+				if( first->name && second->name ){
+					RTFatal("duplicate values in a switch: %s and %s", first->name, second->name );
+				}
+				else if( first->name ){
+					RTFatal("duplicate values in a switch: %s and a literal value", first->name );
+				}
+				else if( second->name ){
+					RTFatal("duplicate values in a switch: %s and a literal value", second->name );
+				}
+				else{
+					RTFatal("duplicate values in a switch" );
+				}
 			}
 		}
-		else{
-			// new value...
-#ifndef NDEBUG			
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "prior to map:put ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;				    
-			}
-#endif			
-			call_map_put( unique_jumps, jump->base[i], new_values->base[i], 6 /* map:APPEND */ );
-#ifndef NDEBUG
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "prior to append ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;				    
-			}
-#endif			
-			Ref(top);
-			Append( &unique_values_obj, unique_values_obj, new_values->base[i] );
-#ifndef NDEBUG
-			if (!IS_ATOM_INT(top)) {
-			    // should be at least 3 and often exactly 3.  It is!
-			    debug_used = snprintf(debug_string, debug_space, "after append + Ref, ref count of top is %ld\n", DBL_PTR(top)->ref);
-			    debug_string += debug_used;
-			    debug_space -= debug_used;
-			}			
-#endif			
-			unique_values = SEQ_PTR( unique_values_obj );
-		}
-			
-		DeRefDS( check_map );
-		
-#ifndef NDEBUG
-		if (!IS_ATOM_INT(top)) {
-		    // should be at least 3 and often exactly 3.  It is!
-		    debug_used = snprintf(debug_string, debug_space, "ref count of top is %ld\n", IS_ATOM_INT(top) ? 1 : DBL_PTR(top)->ref);
-		    debug_string += debug_used;
-		    debug_space -= debug_used;		    
-		}	
-#endif		
 	}
-	DeRefDS( unique_jumps );
-	DeRefDS( empty_sequence );
-	DeRefDS( unique_values_obj );
 
 	DeRefDS( MAKE_SEQ( values ) );
 #ifndef NDEBUG
@@ -1838,9 +1805,320 @@ void fe_set_pointers()
 	file_name_entered = (char *)fe.misc[8+fe.misc[7]];
 	warning_list = (char **)&fe.misc[9+fe.misc[7]];
 
-	// string containing all literals and constants in compressed form:
-	EFree(fe.lit);
+	// Keep fe.lit alive so worker threads can decompress compile-time constants
+	// when cloning fe.st via symtab_set_pointers().
 }
+
+#ifndef ERUNTIME
+typedef struct eu_interp_global_slot {
+	intptr_t idx;
+	eu_msg_t *msg;
+} eu_interp_global_slot_t;
+
+struct eu_interp_snapshot {
+	intptr_t target_symtab_idx;
+	intptr_t *routine_indices;
+	intptr_t routine_count;
+	eu_interp_global_slot_t *globals;
+	size_t globals_count;
+	eu_msg_t *switches_msg;
+	eu_msg_t *argv_msg;
+};
+
+eu_interp_snapshot_t *eu_interp_capture_snapshot(
+	int rid, int *out_is_func, int *out_num_args, const char **out_name)
+{
+	symtab_ptr target;
+	eu_interp_snapshot_t *snap;
+	intptr_t i;
+	size_t count = 0;
+
+	if (eu_il_raw_st == NULL || fe.st == NULL || rid < 0 || rid >= e_routine_next) {
+		return NULL;
+	}
+	target = e_routine[rid];
+	if (target == NULL) {
+		return NULL;
+	}
+	if (target->token == TYPE) {
+		RTFatal("thread_create: routine must be a procedure or function, not a type");
+	}
+	if (target->token != PROC && target->token != FUNC) {
+		return NULL;
+	}
+
+	*out_is_func = (target->token == FUNC) ? 1 : 0;
+	*out_num_args = target->u.subp.num_args;
+	*out_name = target->name ? target->name : "<routine>";
+
+	snap = (eu_interp_snapshot_t *)malloc(sizeof(eu_interp_snapshot_t));
+	if (snap == NULL) {
+		SpaceMessage();
+	}
+	memset(snap, 0, sizeof(eu_interp_snapshot_t));
+	snap->target_symtab_idx = (intptr_t)(target - fe.st);
+
+	if (e_routine_next > 0 && e_routine != NULL) {
+		snap->routine_count = e_routine_next;
+		snap->routine_indices = (intptr_t *)malloc((size_t)e_routine_next * sizeof(intptr_t));
+		if (snap->routine_indices == NULL) {
+			free(snap);
+			SpaceMessage();
+		}
+		for (i = 0; i < e_routine_next; i++) {
+			snap->routine_indices[i] = (intptr_t)(e_routine[i] - fe.st);
+		}
+	}
+
+	/* Count initialized globals and runtime-initialized constants */
+	for (i = 1; i <= eu_il_raw_st_len; i++) {
+		struct symtab_entry *s = &fe.st[i];
+		if ((s->mode == M_NORMAL &&
+		     s->token != PROC && s->token != FUNC && s->token != TYPE &&
+		     s->scope != S_PRIVATE && s->scope != S_LOOP_VAR &&
+		     s->obj != NOVALUE) ||
+		    (s->mode == M_CONSTANT && eu_il_raw_st[i].obj == 0 && s->obj != NOVALUE)) {
+			count++;
+		}
+	}
+
+	if (count > 0) {
+		size_t k = 0;
+		snap->globals = (eu_interp_global_slot_t *)malloc(count * sizeof(eu_interp_global_slot_t));
+		if (snap->globals == NULL) {
+			eu_interp_free_snapshot(snap);
+			SpaceMessage();
+		}
+		memset(snap->globals, 0, count * sizeof(eu_interp_global_slot_t));
+		snap->globals_count = count;
+		for (i = 1; i <= eu_il_raw_st_len; i++) {
+			struct symtab_entry *s = &fe.st[i];
+			if ((s->mode == M_NORMAL &&
+			     s->token != PROC && s->token != FUNC && s->token != TYPE &&
+			     s->scope != S_PRIVATE && s->scope != S_LOOP_VAR &&
+			     s->obj != NOVALUE) ||
+			    (s->mode == M_CONSTANT && eu_il_raw_st[i].obj == 0 && s->obj != NOVALUE)) {
+				snap->globals[k].idx = i;
+				snap->globals[k].msg = eu_msg_pack(s->obj);
+				if (snap->globals[k].msg == NULL) {
+					eu_interp_free_snapshot(snap);
+					SpaceMessage();
+				}
+				k++;
+			}
+		}
+	}
+
+	if (fe.switches != NOVALUE && fe.switches != 0) {
+		snap->switches_msg = eu_msg_pack(fe.switches);
+	}
+	if (fe.argv != NOVALUE && fe.argv != 0) {
+		snap->argv_msg = eu_msg_pack(fe.argv);
+	}
+
+	return snap;
+}
+
+void eu_interp_free_snapshot(eu_interp_snapshot_t *snap)
+{
+	size_t k;
+	if (snap == NULL) {
+		return;
+	}
+	if (snap->globals != NULL) {
+		for (k = 0; k < snap->globals_count; k++) {
+			eu_msg_free(snap->globals[k].msg);
+		}
+		free(snap->globals);
+	}
+	free(snap->routine_indices);
+	eu_msg_free(snap->switches_msg);
+	eu_msg_free(snap->argv_msg);
+	free(snap);
+}
+
+object eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_func)
+{
+	intptr_t i;
+	size_t k;
+	symtab_ptr target;
+	s1_ptr args_ptr;
+	int num_args;
+	int code_words;
+	struct symtab_entry result_sym;
+
+	/* Clone fe.st and raw bytecode from immutable IL template */
+	fe = eu_il_fe_base;
+	fe.switches = 0;
+	fe.argv = 0;
+	fe.st = (struct symtab_entry *)malloc((size_t)(eu_il_raw_st_len + 1) * sizeof(struct symtab_entry));
+	if (fe.st == NULL) {
+		SpaceMessage();
+	}
+	memcpy(fe.st, eu_il_raw_st, (size_t)(eu_il_raw_st_len + 1) * sizeof(struct symtab_entry));
+
+	for (i = 1; i <= eu_il_raw_st_len; i++) {
+		struct symtab_entry *s = &fe.st[i];
+		if (s->mode == M_NORMAL &&
+		    (s->token == PROC || s->token == FUNC || s->token == TYPE) &&
+		    eu_il_raw_st[i].u.subp.code != NULL) {
+			intptr_t clen = eu_il_raw_st[i].u.subp.code[0];
+			intptr_t *new_code = (intptr_t *)malloc((size_t)(clen + 1) * sizeof(intptr_t));
+			if (new_code == NULL) {
+				SpaceMessage();
+			}
+			memcpy(new_code, eu_il_raw_st[i].u.subp.code, (size_t)(clen + 1) * sizeof(intptr_t));
+			s->u.subp.code = new_code;
+		}
+	}
+
+	/* Rebase all symtab pointers, bytecode operands/jumps, and decompress constants into local TLS heap */
+	symtab_set_pointers();
+
+	/* Restore snapshot of parent's live globals and runtime constants */
+	for (k = 0; k < snap->globals_count; k++) {
+		intptr_t idx = snap->globals[k].idx;
+		object old_val = fe.st[idx].obj;
+		if (old_val != NOVALUE) {
+			DeRef(old_val);
+		}
+		fe.st[idx].obj = eu_msg_unpack(snap->globals[k].msg);
+	}
+
+	if (snap->switches_msg != NULL) {
+		fe.switches = eu_msg_unpack(snap->switches_msg);
+	}
+	if (snap->argv_msg != NULL) {
+		fe.argv = eu_msg_unpack(snap->argv_msg);
+	}
+
+	eu_symtab_init_worker(snap->routine_indices, snap->routine_count);
+
+	/* Initialize per-thread interpreter stack, cooperative task scheduler, and PRNG */
+	InitStack(EXPR_SIZE, 1);
+	InitTask();
+	TopLevelSub->u.subp.resident_task = current_task;
+	setran();
+
+	/* Build stack-safe mini-bytecode to call target routine (PROC or FUNC) */
+	target = fe.st + snap->target_symtab_idx;
+	args_ptr = SEQ_PTR(args_seq);
+	num_args = (int)args_ptr->length;
+	code_words = num_args + (is_func ? 4 : 3);
+
+	eu_worker_call_code = (intptr_t *)malloc((size_t)code_words * sizeof(intptr_t));
+	if (eu_worker_call_code == NULL) {
+		SpaceMessage();
+	}
+	if (num_args > 0) {
+		eu_worker_arg_syms = (struct symtab_entry *)malloc((size_t)num_args * sizeof(struct symtab_entry));
+		if (eu_worker_arg_syms == NULL) {
+			SpaceMessage();
+		}
+		memset(eu_worker_arg_syms, 0, (size_t)num_args * sizeof(struct symtab_entry));
+	} else {
+		eu_worker_arg_syms = NULL;
+	}
+
+	memset(&result_sym, 0, sizeof(result_sym));
+	result_sym.mode = M_TEMP;
+	result_sym.obj = NOVALUE;
+
+	eu_worker_call_code[0] = (intptr_t)opcode(PROC);
+	eu_worker_call_code[1] = (intptr_t)target;
+	for (i = 0; i < num_args; i++) {
+		eu_worker_arg_syms[i].mode = M_TEMP;
+		eu_worker_arg_syms[i].obj = args_ptr->base[i + 1];
+		eu_worker_call_code[2 + i] = (intptr_t)&eu_worker_arg_syms[i];
+	}
+	if (is_func) {
+		eu_worker_call_code[2 + num_args] = (intptr_t)&result_sym;
+		eu_worker_call_code[3 + num_args] = (intptr_t)opcode(CALL_BACK_RETURN);
+	} else {
+		eu_worker_call_code[2 + num_args] = (intptr_t)opcode(CALL_BACK_RETURN);
+	}
+
+	tpc = NULL;
+	*expr_top++ = (object)tpc;
+	*expr_top++ = (object)NULL;
+
+	do_exec(eu_worker_call_code);
+
+	expr_top -= 2;
+	Executing = FALSE;
+
+	free(eu_worker_arg_syms);
+	eu_worker_arg_syms = NULL;
+	free(eu_worker_call_code);
+	eu_worker_call_code = NULL;
+
+	return is_func ? result_sym.obj : 0;
+}
+
+void eu_interp_cleanup_worker(void)
+{
+	intptr_t i;
+
+	if (eu_worker_arg_syms != NULL) {
+		free(eu_worker_arg_syms);
+		eu_worker_arg_syms = NULL;
+	}
+	if (eu_worker_call_code != NULL) {
+		free(eu_worker_call_code);
+		eu_worker_call_code = NULL;
+	}
+
+	if (fe.st != NULL) {
+		for (i = 1; i <= eu_il_raw_st_len; i++) {
+			struct symtab_entry *s = &fe.st[i];
+			if (s->mode == M_NORMAL &&
+			    (s->token == PROC || s->token == FUNC || s->token == TYPE)) {
+				struct private_block *pb = s->u.subp.saved_privates;
+				while (pb != NULL) {
+					struct private_block *next_pb = pb->next;
+					EFree((char *)pb);
+					pb = next_pb;
+				}
+				s->u.subp.saved_privates = NULL;
+				if (eu_il_raw_st != NULL &&
+				    eu_il_raw_st[i].u.subp.code != NULL &&
+				    s->u.subp.code != NULL) {
+					free(s->u.subp.code - 1);
+				}
+			} else if (s->mode == M_NORMAL || s->mode == M_CONSTANT || s->mode == M_TEMP) {
+				if (s->obj != NOVALUE) {
+					DeRef(s->obj);
+					s->obj = NOVALUE;
+				}
+			}
+		}
+		free(fe.st);
+		fe.st = NULL;
+	}
+
+	if (fe.switches != NOVALUE && fe.switches != 0) {
+		DeRef(fe.switches);
+		fe.switches = 0;
+	}
+	if (fe.argv != NOVALUE && fe.argv != 0) {
+		DeRef(fe.argv);
+		fe.argv = 0;
+	}
+
+	if (expr_stack != NULL) {
+		EFree((char *)expr_stack);
+		expr_stack = NULL;
+	}
+	expr_max = NULL;
+	expr_limit = NULL;
+	expr_top = NULL;
+	stack_size = 0;
+	tpc = NULL;
+	Executing = FALSE;
+
+	eu_symtab_cleanup_worker();
+}
+#endif /* !ERUNTIME */
 
 static object *save_private_block(symtab_ptr routine)
 // Save block for resident task on the private list for this routine.

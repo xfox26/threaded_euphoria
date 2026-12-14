@@ -801,7 +801,7 @@ export procedure DeclareFileVars()
 			if eentry[S_TOKEN] = PROC then
 				c_puts( "void ")
 			else
-				c_puts("object ")
+				c_puts("EU_TLS object ")
 			end if
 			c_printf("_%d", eentry[S_FILE_NO])
 			c_puts(eentry[S_NAME])
@@ -812,7 +812,7 @@ export procedure DeclareFileVars()
 				c_puts(" = NOVALUE;\n")
 			end if
 
-			c_hputs("extern object ")
+			c_hputs("extern EU_TLS object ")
 			c_hprintf("_%d", eentry[S_FILE_NO])
 			c_hputs(eentry[S_NAME])
 
@@ -825,22 +825,6 @@ export procedure DeclareFileVars()
 	if dll_option or debug_option then
 		integer cleanup_vars = 0
 		c_puts("// Declaring var array for cleanup\n")
-		s = SymTab[TopLevelSub][S_NEXT]
-		c_stmt0( "object_ptr _0var_cleanup[] = {\n" )
-		while s do
-			eentry = SymTab[s]
-			if needs_uninit( eentry ) then
-
-				c_stmt0( sprintf("&_%d", eentry[S_FILE_NO]))
-				c_puts(eentry[S_NAME] )
-				c_printf(", // %d\n", cleanup_vars )
-				cleanup_vars += 1
-
-			end if
-			s = SymTab[s][S_NEXT]
-		end while
-		c_stmt0( "0\n" )
-		c_stmt0( "};\n" )
 		s = SymTab[TopLevelSub][S_NEXT]
 		c_stmt0( "char *_0var_cleanup_name[] = {\n" )
 		cleanup_vars = 0
@@ -858,6 +842,21 @@ export procedure DeclareFileVars()
 		c_stmt0( "0\n" )
 		c_stmt0( "};\n" )
 		c_stmt0( "void _0cleanup_vars(){\n" )
+			c_stmt0( "object_ptr _0var_cleanup[] = {\n" )
+			s = SymTab[TopLevelSub][S_NEXT]
+			cleanup_vars = 0
+			while s do
+				eentry = SymTab[s]
+				if needs_uninit( eentry ) then
+					c_stmt0( sprintf("&_%d", eentry[S_FILE_NO]))
+					c_puts(eentry[S_NAME] )
+					c_printf(", // %d\n", cleanup_vars )
+					cleanup_vars += 1
+				end if
+				s = SymTab[s][S_NEXT]
+			end while
+			c_stmt0( "0\n" )
+			c_stmt0( "};\n" )
 			c_stmt0( "int i;\n" )
 			c_stmt0( "object x;\n" )
 			c_stmt0( sprintf( "for( i = 0; i < %d; ++i ){\n", cleanup_vars ) )
@@ -1065,7 +1064,13 @@ procedure add_to_routine_list( symtab_index s, integer seq_num, integer first )
 		c_puts(", 0")  -- default: call with normal or __cdecl convention
 	end if
 
-	c_printf(", %d, 0", SymTab[s][S_SCOPE] )
+	integer rkind = 2 -- EU_RTN_KIND_FUNC
+	if SymTab[s][S_TOKEN] = PROC then
+		rkind = 1 -- EU_RTN_KIND_PROC
+	elsif SymTab[s][S_TOKEN] = TYPE then
+		rkind = 3 -- EU_RTN_KIND_TYPE
+	end if
+	c_printf(", %d, 0, %d", {SymTab[s][S_SCOPE], rkind} )
 	c_puts("}")
 
 	if SymTab[s][S_NREFS] < 2 then
@@ -1127,13 +1132,13 @@ export procedure DeclareRoutineList()
 	if not first then
 		c_puts(",\n")
 	end if
-	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0}\n};\n\n")  -- end marker
+	c_puts("  {\"\", 0, 999999999, 0, 0, 0, 0, 0, 0}\n};\n\n")  -- end marker
 
 	c_hputs("extern char ** _02;\n")
 	c_puts("char ** _02;\n")
 
-	c_hputs("extern object _0switches;\n")
-	c_puts("object _0switches;\n")
+	c_hputs("extern EU_TLS object _0switches;\n")
+	c_puts("EU_TLS object _0switches = NOVALUE;\n")
 end procedure
 
 --**

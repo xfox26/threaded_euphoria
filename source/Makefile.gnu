@@ -391,6 +391,7 @@ EU_BACKEND_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_execute.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_os_thread.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_thread.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_main.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_alloc.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_callc.o \
@@ -419,6 +420,7 @@ EU_LIB_OBJECTS = \
 	$(BUILDDIR)/$(OBJDIR)/back/be_runtime.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_task.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_os_thread.o \
+	$(BUILDDIR)/$(OBJDIR)/back/be_thread.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_callc.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_debug.o \
 	$(BUILDDIR)/$(OBJDIR)/back/be_symtab.o \

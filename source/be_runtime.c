@@ -61,6 +61,7 @@
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_runtime.h"
+#include "be_thread.h"
 #include <stdatomic.h>
 #include "be_machine.h"
 #include "be_inline.h"
@@ -584,6 +585,17 @@ static void SimpleRTFatal(char *msg, va_list ap)
 		va_copy(aq, ap);
 
 #	endif
+
+	if (eu_thread_is_worker_thread()) {
+		char local_msg[256];
+		va_list aw;
+		va_copy(aw, aq);
+		vsnprintf(local_msg, sizeof(local_msg), msg, aw);
+		local_msg[sizeof(local_msg) - 1] = '\0';
+		va_end(aw);
+		eu_thread_try_catch_error(local_msg, last_traced_line);
+	}
+	eu_thread_crash_lock();
 
 	if (crash_msg == NULL || crash_count > 0) {
 		screen_output(stderr, "\nFatal run-time error:\n");
@@ -4505,7 +4517,8 @@ object EPrintf(object file_no, object format_obj, object values)
 		}
 	}
 	free_cs = FALSE;
-	buffer_screen();
+	if (file_no != DOING_SPRINTF)
+		buffer_screen();
 	if (IS_ATOM(format_obj)) {
 		out_string[0] = doChar(format_obj);
 		out_string[1] = '\0';
@@ -4585,7 +4598,8 @@ object EPrintf(object file_no, object format_obj, object values)
 				EFree(cstring);
 		}
 	}
-	flush_screen();
+	if (file_no != DOING_SPRINTF)
+		flush_screen();
 	if (file_no == DOING_SPRINTF) {
 		result = NewString(collect);
 		EFree(collect);
@@ -4878,6 +4892,7 @@ void eu_startup(struct routine_list *rl, struct ns_list *nl, unsigned char **ip,
 	InitGraphics();
 	InitEMalloc();
 	InitFiles();
+	eu_thread_runtime_init();
 #define TempErrName_len (16)
 	TempErrName = (char *)EMalloc(TempErrName_len);
 	copy_string(TempErrName, "ex.err", TempErrName_len);
@@ -5355,6 +5370,12 @@ uintptr_t general_call_back(
 	if (gameover)
 		return (uintptr_t)0; // ignore messages after we decide to shutdown
 
+	if (!eu_thread_is_attached()) {
+		fprintf(stderr, "\n[threaded_euphoria ERROR] C callback invoked from unattached foreign OS thread (auto-attach planned for v2)\n");
+		fflush(stderr);
+		return (uintptr_t)0;
+	}
+
 	call_back_sym.obj = NOVALUE;
 #ifdef ERUNTIME
 // translator call-back (stack-local args, thread-safe)
@@ -5416,6 +5437,11 @@ uintptr_t general_call_back(
 		call_back_sym.next_in_block = 0;
 		call_back_sym.mode = M_TEMP;
 		
+		/* Interpreter: resolve symtab_index to current thread's fe.st if needed */
+		if ((uintptr_t)cb_routine > 0 && fe.st != NULL &&
+		    (uintptr_t)cb_routine <= (uintptr_t)(*(intptr_t *)fe.st)) {
+			cb_routine = fe.st + (intptr_t)cb_routine;
+		}
 		/* Interpreter: set up a PROC opcode call (stack-local arg symtab_entries, thread-safe) */
 		code[0] = (intptr_t *)opcode(PROC);
 		code[1] = (intptr_t *)cb_routine;  // symtab_ptr of Euphoria routine
@@ -5662,6 +5688,8 @@ void Cleanup(int status)
 	long c;
 	FILE *wrnf = NULL;
 #endif
+
+	eu_thread_check_pending_on_exit(status);
 
 	gameover = TRUE;
 #ifndef ERUNTIME

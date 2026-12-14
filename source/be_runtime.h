@@ -17,7 +17,7 @@ extern struct routine_list *rt00;
 
 extern int EuConsole;
 
-extern unsigned char *string_ptr;
+extern EU_TLS unsigned char *string_ptr;
 extern char *file_name_entered;
 extern int warning_count;
 extern char **warning_list;

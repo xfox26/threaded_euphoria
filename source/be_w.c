@@ -296,7 +296,7 @@ static SMALL_RECT screen_loc;
 static char *expanded_string = 0;
 static char *expanded_ptr;
 static char *expanded_end;
-static int must_flush = TRUE; /* flush output to screen or not */
+static EU_TLS int must_flush = TRUE; /* flush output to screen or not */
 static EU_TLS int collect_next;   /* place to store next collect output */
 static EU_TLS int collect_free;   /* number of chars of empty space remaining */
 static eu_os_mutex_t eu_console_mutex = EU_OS_MUTEX_INIT;
@@ -804,8 +804,10 @@ void buffer_screen()
 void flush_screen()
 /* flush any left over characters */
 {
+    eu_os_mutex_lock(&eu_console_mutex);
     must_flush = TRUE;
     expand_tabs("");
+    eu_os_mutex_unlock(&eu_console_mutex);
 }
 
 

@@ -1221,15 +1221,16 @@ object call_c(int func, object proc_ad, object arg_list)
 #endif
 	// Setup and Check for Errors
 	proc_index = get_pos_int("c_proc/c_func", proc_ad); 
-	if (proc_index >= (uintptr_t)c_routine_next) {
+	if (proc_index >= (uintptr_t)eu_c_routine_count()) {
 		snprintf(TempBuff, TEMP_SIZE, "c_proc/c_func: bad routine number (%" PRIdPTR ")", proc_index);
 		RTFatal(TempBuff);
 	}
 	
-	long_proc_address = (intptr_t)(c_routine[proc_index].address);
+	struct arg_info *c_entry = eu_c_routine_get(proc_index);
+	long_proc_address = (intptr_t)(c_entry->address);
 #	if INTPTR_MAX == INT32_MAX && __ARM_PCS_VFP != 1
 #		if defined(__WIN32) && !defined(__WATCOMC__)
-			cdecl_call = c_routine[proc_index].convention;
+			cdecl_call = c_entry->convention;
 #		endif
 #	endif
 	if (IS_ATOM(arg_list)) {
@@ -1240,19 +1241,19 @@ object call_c(int func, object proc_ad, object arg_list)
 	next_arg_ptr = value_stack_init(arg_list_ptr);
 	
 	// only look at length of arg size sequence for now
-	arg_size_ptr = c_routine[proc_index].arg_size;
+	arg_size_ptr = c_entry->arg_size;
 	
 	next_size_ptr = type_stack_init(arg_size_ptr);
 	
-	return_type = c_routine[proc_index].return_size; // will be INT
+	return_type = c_entry->return_size; // will be INT
 
 	#if INTPTR_MAX == INT32_MAX && !defined(push) && __ARM_PCS_VFP != 1
 		arg_len = arg_list_ptr->length;
 	#endif
 	
 	if ( (func && return_type == 0) || (!func && return_type != 0) ) {
-		if (c_routine[proc_index].name->length < 100)
-			MakeCString(NameBuff, MAKE_SEQ(c_routine[proc_index].name), c_routine[proc_index].name->length );
+		if (c_entry->name->length < 100)
+			MakeCString(NameBuff, MAKE_SEQ(c_entry->name), c_entry->name->length );
 		else
 			NameBuff[0] = '\0';
 		snprintf(TempBuff, TEMP_SIZE, func ? "%s does not return a value" :
@@ -1262,8 +1263,8 @@ object call_c(int func, object proc_ad, object arg_list)
 	}
 		
 	if (arg_list_ptr->length != arg_size_ptr->length) {
-		if (c_routine[proc_index].name->length < 100)
-			MakeCString(NameBuff, MAKE_SEQ(c_routine[proc_index].name), c_routine[proc_index].name->length );
+		if (c_entry->name->length < 100)
+			MakeCString(NameBuff, MAKE_SEQ(c_entry->name), c_entry->name->length );
 		else
 			NameBuff[0] = '\0';
 		snprintf(TempBuff, TEMP_SIZE, 

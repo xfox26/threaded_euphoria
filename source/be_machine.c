@@ -36,6 +36,7 @@
 #include "be_runtime.h"
 #include "be_symtab.h"
 #include "be_machine.h"
+#include <stdatomic.h>
 #include "be_pcre.h"
 #include "be_task.h"
 #include "be_alloc.h"
@@ -136,11 +137,18 @@ HINSTANCE winInstance;
 
 int is_batch = 0; /* batch mode? 1=no, 0=yes */
 int is_test  = 0; /* test mode? 1=no, 0=yes */
-char TempBuff[TEMP_SIZE]; /* buffer for error messages */
+EU_TLS char TempBuff[TEMP_SIZE]; /* buffer for error messages */
 
 int c_routine_next = 0;       /* index of next available element */
 int c_routine_size = 0;       /* number of c_routine structs allocated */
-struct arg_info *c_routine = NULL; /* array of c_routine structs */
+struct arg_info *c_routine_chunks[EU_C_ROUTINE_MAX_CHUNKS];
+static _Atomic int c_routine_count_atomic = 0;
+static eu_os_mutex_t eu_ffi_mutex = EU_OS_MUTEX_INIT;
+static eu_os_mutex_t eu_callback_mutex = EU_OS_MUTEX_INIT;
+
+int eu_c_routine_count(void) {
+	return atomic_load_explicit(&c_routine_count_atomic, memory_order_acquire);
+}
 
 int allow_break = TRUE;       /* allow control-c/control-break to kill prog */
 int control_c_count = 0;      /* number of control-c/control-break since
@@ -367,8 +375,9 @@ void NewConfig(int raise_console)
 #ifdef _WIN32
 	CONSOLE_SCREEN_BUFFER_INFO info;
 	if (raise_console) {
-		// properly initializes the console when running in eui mode
-		show_console();
+		// raise_console == 2 when called from inside show_console() (lock already held)
+		if (raise_console == 1)
+			show_console();
 
 		GetConsoleScreenBufferInfo(console_output, &info);
  		configEx.screenrows = info.srWindow.Bottom - info.srWindow.Top + 1;
@@ -1265,13 +1274,16 @@ static object Dir(object x)
 				obj_ptr[3] = (object) stbuf.st_size;
 			}
 
-			date_time = localtime(&stbuf.st_mtime);
-			obj_ptr[4] = date_time->tm_year+1900;
-			obj_ptr[5] = date_time->tm_mon+1;
-			obj_ptr[6] = date_time->tm_mday;
-			obj_ptr[7] = date_time->tm_hour;
-			obj_ptr[8] = date_time->tm_min;
-			obj_ptr[9] = date_time->tm_sec;
+			{
+				struct tm date_buf;
+				date_time = eu_os_localtime(&stbuf.st_mtime, &date_buf);
+				obj_ptr[4] = date_time->tm_year+1900;
+				obj_ptr[5] = date_time->tm_mon+1;
+				obj_ptr[6] = date_time->tm_mday;
+				obj_ptr[7] = date_time->tm_hour;
+				obj_ptr[8] = date_time->tm_min;
+				obj_ptr[9] = date_time->tm_sec;
+			}
 			
 		}
 		obj_ptr[10]= 0; // Millisecs not implemented
@@ -2074,7 +2086,7 @@ object OpenDll(object x)
 {
 
 	s1_ptr dll_ptr;
-	static char message[81];
+	char message[81];
 	char *dll_string;
 	int message_len;
 	DLL_PTR_TYPE lib;
@@ -2101,22 +2113,27 @@ object OpenDll(object x)
 #endif
 	// add to dll list so we can close it at end of execution
 	if (lib != NULL) {
+		eu_os_mutex_lock(&eu_ffi_mutex);
 		if (open_dll_count >= open_dll_size) {
 			size_t newsize;
+			DLL_PTR_TYPE *newlist;
 
 			open_dll_size += 100;
 			newsize = open_dll_size * sizeof(DLL_PTR_TYPE);
 			if (open_dll_list == NULL) {
-				open_dll_list = (DLL_PTR_TYPE *)EMalloc(newsize);
+				newlist = (DLL_PTR_TYPE *)malloc(newsize);
 			}
 			else {
-				open_dll_list = (DLL_PTR_TYPE *)ERealloc((char *)open_dll_list, newsize);
+				newlist = (DLL_PTR_TYPE *)realloc((char *)open_dll_list, newsize);
 			}
-			if (open_dll_list == NULL) {
+			if (newlist == NULL) {
+				eu_os_mutex_unlock(&eu_ffi_mutex);
 				RTFatal("Cannot allocate RAM (%d bytes) for dll list to add %s", newsize, dll_string);
 			}
+			open_dll_list = newlist;
 		}
 		open_dll_list[open_dll_count++] = lib;
+		eu_os_mutex_unlock(&eu_ffi_mutex);
 	}
 	return MAKE_UINT(lib);
 }
@@ -2263,18 +2280,6 @@ object DefineC(object x)
 #endif
 	}
 
-	if (c_routine_next >= c_routine_size) {
-		if (c_routine == NULL) {
-			c_routine_size = 20;
-			c_routine = (struct arg_info *)EMalloc(c_routine_size * sizeof(struct arg_info));
-		}
-		else {
-			c_routine_size *= 2;
-			c_routine = (struct arg_info *)ERealloc((char *)c_routine,
-								 c_routine_size * sizeof(struct arg_info));
-		}
-	}
-
 	arg_size = *(((s1_ptr)x)->base+3);
 	if (IS_ATOM(arg_size))
 		RTFatal("argument size list must be a sequence");
@@ -2315,12 +2320,36 @@ object DefineC(object x)
 	else if (t != 0 && (t < C_CHAR || t > C_ULONGLONG))
 		RTFatal("Invalid return type");
 
-	c_routine[c_routine_next].address = proc_address;
-	c_routine[c_routine_next].name = routine_ptr;
-	c_routine[c_routine_next].arg_size = SEQ_PTR(arg_size);
-	c_routine[c_routine_next].return_size = t;
-	c_routine[c_routine_next].convention = convention;
-	return c_routine_next++;
+	{
+		int slot, chunk_idx, sub_idx;
+		struct arg_info *entry;
+		eu_os_mutex_lock(&eu_ffi_mutex);
+		slot = c_routine_next;
+		chunk_idx = slot >> EU_C_ROUTINE_CHUNK_SHIFT;
+		sub_idx = slot & (EU_C_ROUTINE_CHUNK_SIZE - 1);
+		if (chunk_idx >= EU_C_ROUTINE_MAX_CHUNKS) {
+			eu_os_mutex_unlock(&eu_ffi_mutex);
+			RTFatal("define_c_func/proc: too many C routines");
+		}
+		if (c_routine_chunks[chunk_idx] == NULL) {
+			c_routine_chunks[chunk_idx] = (struct arg_info *)calloc(EU_C_ROUTINE_CHUNK_SIZE, sizeof(struct arg_info));
+			if (c_routine_chunks[chunk_idx] == NULL) {
+				eu_os_mutex_unlock(&eu_ffi_mutex);
+				SpaceMessage();
+			}
+			c_routine_size = (chunk_idx + 1) * EU_C_ROUTINE_CHUNK_SIZE;
+		}
+		entry = &c_routine_chunks[chunk_idx][sub_idx];
+		entry->address = proc_address;
+		entry->name = routine_ptr;
+		entry->arg_size = SEQ_PTR(arg_size);
+		entry->return_size = t;
+		entry->convention = convention;
+		c_routine_next = slot + 1;
+		atomic_store_explicit(&c_routine_count_atomic, c_routine_next, memory_order_release);
+		eu_os_mutex_unlock(&eu_ffi_mutex);
+		return slot;
+	}
 }
 
 #ifdef EARM
@@ -2382,9 +2411,8 @@ unsigned char * new_page() {
 
 void set_page_to_read_execute_only(page_ptr page_addr) {
 #ifdef _WIN32
-	static unsigned long oldprot;
-	static unsigned long * oldprotptr = &oldprot;
-	VirtualProtect(page_addr, pagesize, PAGE_EXECUTE_READ, oldprotptr);
+	DWORD oldprot;
+	VirtualProtect(page_addr, pagesize, PAGE_EXECUTE_READ, &oldprot);
 #elif __unix
 	mprotect(page_addr, pagesize, PROT_EXEC|PROT_READ);
 #endif
@@ -2392,9 +2420,8 @@ void set_page_to_read_execute_only(page_ptr page_addr) {
 
 void set_page_to_read_write_execute(page_ptr page_addr) {
 #ifdef _WIN32
-	static unsigned long oldprot;
-	static unsigned long * oldprotptr = &oldprot;
-	VirtualProtect(page_addr, pagesize, PAGE_EXECUTE_READWRITE, oldprotptr);
+	DWORD oldprot;
+	VirtualProtect(page_addr, pagesize, PAGE_EXECUTE_READWRITE, &oldprot);
 #elif __unix
 	mprotect(page_addr, pagesize, PROT_EXEC | PROT_READ | PROT_WRITE );
 #endif
@@ -2518,6 +2545,7 @@ object CallBack(object x)
 		So, we give pieces of this page on each call until there is not enough to complete
 		up to /CALLBACK_SIZE/ bytes.
 		*/
+	eu_os_mutex_lock(&eu_callback_mutex);
 	if (page_addr != NULL) {
 		if (page_offset < last_block_offset) {
 			// Grab next sub-block from the current block.
@@ -2548,15 +2576,18 @@ object CallBack(object x)
 
 	/* Check if the memory allocation worked. */	
 	if (copy_addr == NULL) {
+		eu_os_mutex_unlock(&eu_callback_mutex);
 		SpaceMessage();
 	}
 
 	/* Copy memory of the template to the newly allocated memory.
-	 * First we have to make the memory writable.
+	 * First we have to make the memory writable (keeping EXEC intact for concurrent callbacks).
 	 */
 	set_page_to_read_write_execute(page_addr);
     res = memcopy(copy_addr, CALLBACK_SIZE, (char *)addr, CALLBACK_SIZE);
 	if (res != 0) {
+		set_page_to_read_execute_only(page_addr);
+		eu_os_mutex_unlock(&eu_callback_mutex);
 		RTFatal("Internal error: CallBack memcopy failed (%d).", res);
 	}
 #if defined(__APPLE__) && defined(__MACH__) || (INTPTR_MAX == INT64_MAX)
@@ -2600,6 +2631,7 @@ object CallBack(object x)
 	}
 	/* We're done writing, so protect the memory again...*/
 	set_page_to_read_execute_only(page_addr);
+	eu_os_mutex_unlock(&eu_callback_mutex);
 	
 	if (not_patched) {
 		RTFatal("Internal error: CallBack routine id patch failed: missing magic (%d).", not_patched);
@@ -2616,113 +2648,55 @@ object internal_general_call_back(
 						   uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
 						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
-/* general call-back routine: 0 to 9 args */
+/* general call-back routine: 0 to 9 args (thread-safe, stack-local) */
 {
 	int num_args;
 	intptr_t (*addr)();
+	object cb_res = 0;
 
 // translator call-back
 	num_args = rt00[cb_routine].num_args;
 	addr = rt00[cb_routine].addr;
-	if (num_args >= 1) {
-	  call_back_arg1->obj = ((uintptr_t)arg1);
-	  if (num_args >= 2) {
-		call_back_arg2->obj = ((uintptr_t)arg2);
-		if (num_args >= 3) {
-		  call_back_arg3->obj = ((uintptr_t)arg3);
-		  if (num_args >= 4) {
-			call_back_arg4->obj = ((uintptr_t)arg4);
-			if (num_args >= 5) {
-			  call_back_arg5->obj = ((uintptr_t)arg5);
-			  if (num_args >= 6) {
-				call_back_arg6->obj = ((uintptr_t)arg6);
-				if (num_args >= 7) {
-				  call_back_arg7->obj = ((uintptr_t)arg7);
-				  if (num_args >= 8) {
-					call_back_arg8->obj = ((uintptr_t)arg8);
-					if (num_args >= 9) {
-					  call_back_arg9->obj = ((uintptr_t)arg9);
-					}
-				  }
-				}
-			  }
-			}
-		  }
-		}
-	  }
-	}
 	switch (num_args) {
 		case 0:
-			call_back_result->obj = (*addr)();
+			cb_res = (*addr)();
 			break;
 		case 1:
-			call_back_result->obj = (*addr)(call_back_arg1->obj);
+			cb_res = (*addr)((object)arg1);
 			break;
 		case 2:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2);
 			break;
 		case 3:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3);
 			break;
 		case 4:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4);
 			break;
 		case 5:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4,
+							 (object)arg5);
 			break;
 		case 6:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4,
+							 (object)arg5, (object)arg6);
 			break;
 		case 7:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4,
+							 (object)arg5, (object)arg6, (object)arg7);
 			break;
 		case 8:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj,
-											call_back_arg8->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4,
+							 (object)arg5, (object)arg6, (object)arg7, (object)arg8);
 			break;
 		case 9:
-			call_back_result->obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj,
-											call_back_arg8->obj,
-											call_back_arg9->obj);
+			cb_res = (*addr)((object)arg1, (object)arg2, (object)arg3, (object)arg4,
+							 (object)arg5, (object)arg6, (object)arg7, (object)arg8,
+							 (object)arg9);
 			break;
 	}
 
-	return call_back_result->obj;
-	// Don't do get_pos_int() for crash handler
-// 	return (uintptr_t)get_pos_int("internal-call-back", call_back_result->obj);
+	return cb_res;
 }
 
 int *crash_list = NULL;    // list of routines to call when there's a crash
@@ -2751,6 +2725,7 @@ static object crash_routine(object x)
 	}
 #endif
 
+	eu_os_mutex_lock(&eu_ffi_mutex);
 	if (crash_list == NULL) {
 #ifdef ERUNTIME
 		// Interpreter does this in InitExecute()
@@ -2760,13 +2735,14 @@ static object crash_routine(object x)
 #endif
 #endif
 		crash_size = 5;
-		crash_list = (int *)EMalloc(sizeof(int) * crash_size);
+		crash_list = (int *)malloc(sizeof(int) * crash_size);
 	}
 	else if (crash_routines >= crash_size) {
 		crash_size += 10;
-		crash_list = (int *)ERealloc((char *)crash_list, sizeof(int) * crash_size);
+		crash_list = (int *)realloc((char *)crash_list, sizeof(int) * crash_size);
 	}
 	crash_list[crash_routines++] = r;
+	eu_os_mutex_unlock(&eu_ffi_mutex);
 
 	return ATOM_1;
 }

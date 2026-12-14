@@ -70,7 +70,7 @@ int screen_col = 1;      /* column on screen, needed by expand_tabs below
                          initialized in InitGraphics, then again in InitOutput */
 int wrap_around = 1;
 int in_from_keyb;        /* stdin appears to be from keyboard */
-char *collect = NULL;    /* to collect sprintf/sprint output */
+EU_TLS char *collect = NULL;    /* to collect sprintf/sprint output */
 int have_console = FALSE;  // is there a console window yet?
 int already_had_console = -1; /* were we created with a console window or did we have to allocate our own? */
 
@@ -297,8 +297,12 @@ static char *expanded_string = 0;
 static char *expanded_ptr;
 static char *expanded_end;
 static int must_flush = TRUE; /* flush output to screen or not */
-static int collect_next;   /* place to store next collect output */
-static int collect_free;   /* number of chars of empty space remaining */
+static EU_TLS int collect_next;   /* place to store next collect output */
+static EU_TLS int collect_free;   /* number of chars of empty space remaining */
+static eu_os_mutex_t eu_console_mutex = EU_OS_MUTEX_INIT;
+#ifdef EWINDOWS
+static eu_os_mutex_t eu_console_init_mutex = EU_OS_MUTEX_INIT;
+#endif
 #ifdef __unix
 // we need to record everything written to the screen
 struct char_cell screen_image[MAX_LINES][MAX_COLS];
@@ -495,7 +499,12 @@ void show_console()
     if (have_console)
         return;
 
-    have_console = TRUE;
+    eu_os_mutex_lock(&eu_console_init_mutex);
+    if (have_console) {
+        eu_os_mutex_unlock(&eu_console_init_mutex);
+        return;
+    }
+
     alloc_ret = !AllocConsole();
     if (already_had_console < 0) {
         // this effectively tells us if we were started as a GUI app or a CONSOLE app (euiw.exe or eui.exe)
@@ -547,7 +556,9 @@ void show_console()
 
     // This stops the mouse cursor from appearing in full screen
     SetConsoleMode(console_input, ENABLE_EXTENDED_FLAGS | ENABLE_PROCESSED_INPUT);
-    NewConfig(TRUE); // update line_max and col_max
+    NewConfig(2); // update line_max and col_max without re-entering show_console()
+    have_console = TRUE;
+    eu_os_mutex_unlock(&eu_console_init_mutex);
 }
 #endif
 
@@ -988,16 +999,20 @@ void screen_output(IFILE f, char *out_string)
 
     else if (f == NULL) {
         /* send to debug screen */
+        eu_os_mutex_lock(&eu_console_mutex);
         expand_tabs(out_string);
+        eu_os_mutex_unlock(&eu_console_mutex);
     }
 
     else {
 #ifdef __unix
         if ((f == stdout && out_to_screen) ||
             (f == stderr && err_to_screen && (!low_on_space || have_console))) {
+            eu_os_mutex_lock(&eu_console_mutex);
             if (current_screen != MAIN_SCREEN)
                 MainScreen();
             expand_tabs(out_string);
+            eu_os_mutex_unlock(&eu_console_mutex);
             return;
         }
 #else
@@ -1005,10 +1020,12 @@ void screen_output(IFILE f, char *out_string)
 #ifdef _WIN32
             show_console();  // needed to initialize out_to_screen in WIN32
 #endif
-            if (current_screen != MAIN_SCREEN)
-                MainScreen();
             if (out_to_screen || ((f == stderr) && err_to_screen)) {  //stderr always goes to screen if stdout is not being redirected
+                eu_os_mutex_lock(&eu_console_mutex);
+                if (current_screen != MAIN_SCREEN)
+                    MainScreen();
                 expand_tabs(out_string);
+                eu_os_mutex_unlock(&eu_console_mutex);
                 return;
             }
         }

@@ -4,6 +4,7 @@
 #include "global.h"
 #include "execute.h"
 #include "reswords.h"
+#include "be_os_thread.h"
 
 void de_reference(s1_ptr a);
 
@@ -24,16 +25,16 @@ extern int crash_count;
 extern int clocks_per_sec;
 extern int clk_tck;
 extern int gameover;
-extern int insert_pos;
+extern EU_TLS int insert_pos;
 
 extern int TraceOn;
-extern object *rhs_slice_target;
-extern s1_ptr *assign_slice_seq;
+extern EU_TLS object *rhs_slice_target;
+extern EU_TLS s1_ptr *assign_slice_seq;
 
-extern object last_w_file_no;
-extern IFILE last_w_file_ptr;
-extern object last_r_file_no;
-extern IFILE last_r_file_ptr;
+extern EU_TLS object last_w_file_no;
+extern EU_TLS IFILE last_w_file_ptr;
+extern EU_TLS object last_r_file_no;
+extern EU_TLS IFILE last_r_file_ptr;
 extern int current_screen;
 
 extern IFILE TempErrFile;
@@ -41,12 +42,12 @@ extern char *TempErrName; // "ex.err" - but must be on the heap
 extern char *TempWarningName;
 extern int display_warnings;
 
-extern int32_t seed1, seed2;  /* current value of first and second random generators */
-extern int rand_was_set;
+extern EU_TLS int32_t seed1, seed2;  /* current value of first and second random generators */
+extern EU_TLS int rand_was_set;
 extern int con_was_opened; /* TRUE if CON device was ever opened */
 extern int current_screen;
 
-extern int print_chars;  // value can be checked by caller
+extern EU_TLS int print_chars;  // value can be checked by caller
 
 extern struct op_info optable[MAX_OPCODE+1];
 

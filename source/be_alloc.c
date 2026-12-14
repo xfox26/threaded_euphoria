@@ -72,8 +72,8 @@ int eu_dll_exists = FALSE; // a Euphoria .dll is being used
 int align4 = 0;
 #endif
 
-int low_on_space = FALSE;  // are we almost out of memory?
-unsigned cache_size = 0;
+EU_TLS int low_on_space = FALSE;  // are we almost out of memory?
+EU_TLS unsigned cache_size = 0;
 symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
 		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,
 		   call_back_arg9, call_back_result;
@@ -92,17 +92,19 @@ unsigned long bytes_allocated = 0;       /* current number of object blocks allo
 unsigned long max_bytes_allocated = 0;   /* high water mark */
 #endif
 
-d_ptr d_list = NULL;
+EU_TLS d_ptr d_list = NULL;
 //static int dblcnt = 0;
-static struct block_list *pool_map[MAX_CACHED_SIZE/RESOLUTION+1]; /* maps size desired
+static EU_TLS struct block_list *pool_map[MAX_CACHED_SIZE/RESOLUTION+1]; /* maps size desired
 														  to appropriate list */
 
 
 /*******************/
 /* Local variables */
 /*******************/
-static struct block_list freeblk_list[NUMBER_OF_FBL]; /* set of free block lists */
+static EU_TLS struct block_list freeblk_list[NUMBER_OF_FBL]; /* set of free block lists */
 						 /* elements not power of 2 - but not used much */
+static EU_TLS int tls_alloc_inited = 0;
+static eu_os_mutex_t eu_alloc_init_mutex = EU_OS_MUTEX_INIT;
 
 /**********************/
 /* Declared functions */
@@ -161,37 +163,56 @@ long getpagesize (void) {
 }
 #endif
 
+void eu_alloc_thread_init(void)
+/* initialize thread-local allocator caches */
+{
+	if (tls_alloc_inited) return;
+	tls_alloc_inited = 1;
+	d_list = NULL;
+	cache_size = 0;
+	low_on_space = FALSE;
+#ifndef UNIX
+	{
+		int i, j, p;
+		freeblk_list[0].size = 8;
+		freeblk_list[0].first = NULL;
+		p = RESOLUTION * 2;
+		for (i = 1; i < NUMBER_OF_FBL; i = i + 2) {
+			freeblk_list[i].size = p;
+			freeblk_list[i].first = NULL;
+			if (i+1 < NUMBER_OF_FBL) {
+				freeblk_list[i+1].size = 3 * p / 2;
+				freeblk_list[i+1].first = NULL;
+				p = p * 2;
+			}
+		}
+
+		j = 0;
+		for (i = 0; i <= MAX_CACHED_SIZE / RESOLUTION; i++) {
+			if (freeblk_list[j].size < i * RESOLUTION)
+				j++;
+			pool_map[i] = &freeblk_list[j];
+		}
+	}
+#endif
+}
+
 void InitEMalloc()
 /* initialize storage allocator */
 {
-	int i, j, p;
-	static int done = 0 ;
+	static int done = 0;
 
-	if (done) return;
+	eu_alloc_thread_init();
+
+	eu_os_mutex_lock(&eu_alloc_init_mutex);
+	if (done) {
+		eu_os_mutex_unlock(&eu_alloc_init_mutex);
+		return;
+	}
 	done = 1;
 	pagesize = getpagesize();
-#ifndef UNIX
-	// DJP // eu_dll_exists = (Argc == 0);  // Argc is 0 only in Euphoria .dll
-	freeblk_list[0].size = 8;
-	freeblk_list[0].first = NULL;
-	p = RESOLUTION * 2;
-	for (i = 1; i < NUMBER_OF_FBL; i = i + 2) {
-		freeblk_list[i].size = p;
-		freeblk_list[i].first = NULL;
-		if (i+1 < NUMBER_OF_FBL) {
-			freeblk_list[i+1].size = 3 * p / 2;
-			freeblk_list[i+1].first = NULL;
-			p = p * 2;
-		}
-	}
+	eu_os_mutex_unlock(&eu_alloc_init_mutex);
 
-	j = 0;
-	for (i = 0; i <= MAX_CACHED_SIZE / RESOLUTION; i++) {
-		if (freeblk_list[j].size < i * RESOLUTION)
-			j++;
-		pool_map[i] = &freeblk_list[j];
-	}
-#endif
 	call_back_arg1 = tmp_alloc();
 	call_back_arg1->mode = M_TEMP;
 	call_back_arg1->obj = NOVALUE;
@@ -444,6 +465,9 @@ char *EMalloc(uintptr_t nbytes)
 	nbytes += align4; // allow for 4-aligned addresses that are not always 8-aligned.
 #endif
 
+	if (!tls_alloc_inited) {
+		eu_alloc_thread_init();
+	}
 	if (nbytes <= MAX_CACHED_SIZE) {
 		/* See if we have a block of this size in our cache.
 		   Every block in the cache is 8-aligned. */
@@ -585,6 +609,9 @@ void EFree(char *p)
 	Trash(p, nbytes - (p - q));
 #endif // HEAP_CHECK
 
+	if (!tls_alloc_inited) {
+		eu_alloc_thread_init();
+	}
 	if (nbytes > MAX_CACHED_SIZE || (cache_size > CACHE_LIMIT)) {
 		free(q); /* too big to cache, or cache is full */
 	}
@@ -970,8 +997,45 @@ long append_string(char *dest, char *src, size_t bufflen)
 	return 0;
 }
 
-free_block_ptr *double_blocks = 0;
-int double_blocks_allocated = 0;
+EU_TLS free_block_ptr *double_blocks = 0;
+EU_TLS int double_blocks_allocated = 0;
+
+void eu_alloc_thread_cleanup(void)
+/* release thread-local double slabs and managed-memory free lists on thread exit */
+{
+	int i;
+	if (double_blocks != NULL) {
+		for (i = 0; i < double_blocks_allocated; i++) {
+			if (double_blocks[i] != NULL) {
+				EFree((char *)double_blocks[i]);
+			}
+		}
+		EFree((char *)double_blocks);
+		double_blocks = NULL;
+		double_blocks_allocated = 0;
+	}
+	d_list = NULL;
+#ifndef ESIMPLE_MALLOC
+	if (tls_alloc_inited) {
+		for (i = 0; i < NUMBER_OF_FBL; i++) {
+			struct block_list *list = &freeblk_list[i];
+			free_block_ptr cur = list->first;
+			while (cur != NULL) {
+				unsigned char *p = (unsigned char *)cur;
+				cur = cur->next;
+				#if defined(EALIGN4)
+				if (align4 && *(int *)(p-4) == MAGIC_FILLER)
+					p = p - 4;
+				#endif
+				free(p);
+			}
+			list->first = NULL;
+		}
+		cache_size = 0;
+	}
+#endif
+	tls_alloc_inited = 0;
+}
 
 static void new_dbl_block(unsigned int cnt)
 {

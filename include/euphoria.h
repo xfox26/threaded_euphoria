@@ -21,6 +21,18 @@
 #include <stdio.h>
 #include <math.h>
 
+#ifndef EU_TLS
+#  if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 201112L && !defined(__STDC_NO_THREADS__)
+#    define EU_TLS _Thread_local
+#  elif defined(__GNUC__) || defined(__clang__)
+#    define EU_TLS __thread
+#  elif defined(_MSC_VER)
+#    define EU_TLS __declspec(thread)
+#  else
+#    define EU_TLS
+#  endif
+#endif
+
 /***************************************************************************
 *
 *
@@ -351,14 +363,14 @@ object decompress(uintptr_t c);
 
 // be_runtime:
 extern void *xstdin;
-extern object *rhs_slice_target;
-extern s1_ptr *assign_slice_seq;
+extern EU_TLS object *rhs_slice_target;
+extern EU_TLS s1_ptr *assign_slice_seq;
 #define IFILE FILE*
-extern object last_w_file_no;
-extern IFILE last_w_file_ptr;
-extern object last_r_file_no;
-extern IFILE last_r_file_ptr;
-extern int insert_pos;
+extern EU_TLS object last_w_file_no;
+extern EU_TLS IFILE last_w_file_ptr;
+extern EU_TLS object last_r_file_no;
+extern EU_TLS IFILE last_r_file_ptr;
+extern EU_TLS int insert_pos;
 extern int trace_lines;
 
 object find_from(object,object,object);
@@ -380,13 +392,15 @@ object Xor(object a, object b);
 object Date();
 cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev );
 cleanup_ptr DeleteRoutine( object e_index );
+void cleanup_double( d_ptr dbl );
+void cleanup_sequence( s1_ptr seq );
 void DeRef1(object a);
 void Replace(replace_ptr rb);
 void UserCleanup(int);
 
 // from be_task.h
-extern int tcb_size;
-extern int current_task;
+extern EU_TLS int tcb_size;
+extern EU_TLS int current_task;
 extern double clock_period;
 #ifdef _WIN32
 #include <windows.h>
@@ -442,7 +456,7 @@ struct tcb {
 	
 };
 
-extern struct tcb *tcb;
+extern EU_TLS struct tcb *tcb;
 
 // TASK API:
 void task_yield();

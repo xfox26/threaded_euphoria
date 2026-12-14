@@ -4,6 +4,7 @@
 #include "global.h"
 #include "execute.h"
 #include "symtab.h"
+#include "be_os_thread.h"
 #include <stdint.h>
 
 #ifndef ERUNTIME
@@ -27,11 +28,19 @@ extern int open_dll_size;
 extern int open_dll_count;
 #endif
 
+#define EU_C_ROUTINE_CHUNK_SHIFT 8
+#define EU_C_ROUTINE_CHUNK_SIZE  (1 << EU_C_ROUTINE_CHUNK_SHIFT)
+#define EU_C_ROUTINE_MAX_CHUNKS  4096
+
 extern int c_routine_next;         /* index of next available element */
 extern int c_routine_size;         /* number of c_routine structs allocated */
-extern struct arg_info *c_routine; /* array of c_routine structs */
+extern struct arg_info *c_routine_chunks[EU_C_ROUTINE_MAX_CHUNKS];
+extern int eu_c_routine_count(void);
+static inline struct arg_info *eu_c_routine_get(uintptr_t idx) {
+	return &c_routine_chunks[idx >> EU_C_ROUTINE_CHUNK_SHIFT][idx & (EU_C_ROUTINE_CHUNK_SIZE - 1)];
+}
 
-extern char TempBuff[TEMP_SIZE]; /* buffer for error messages */
+extern EU_TLS char TempBuff[TEMP_SIZE]; /* buffer for error messages */
 
 extern struct videoconfig config;
 extern struct videoconfigEx configEx;

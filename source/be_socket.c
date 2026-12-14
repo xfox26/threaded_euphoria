@@ -22,6 +22,16 @@
 #include "be_runtime.h"
 
 #include "be_socket.h"
+#include "be_os_thread.h"
+#include <stdatomic.h>
+
+static eu_os_mutex_t eu_sock_resolver_mutex = EU_OS_MUTEX_INIT;
+
+static void eusock_ipv4_to_str(struct in_addr a, char out[16])
+{
+	unsigned char *b = (unsigned char *)&a.s_addr;
+	snprintf(out, 16, "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+}
 
 /* return value as a C int irregardless whether it is a double pointed to by this as an encoded pointer, or if it in itself is an
   ATOM_INT.   This may return a bad result if x is an encoded double of an extreme value. */
@@ -826,137 +836,177 @@ int eusock_getsock_option(int x)
 	recv_fntype recvPtr;
 
 
+    static eu_os_mutex_t eu_sock_init_mutex = EU_OS_MUTEX_INIT;
+    static _Atomic int eusock_wsa_ready = 0;
+
     void eusock_wsastart()
     {
     	WORD wVersionRequested;
     	WSADATA wsaData;
     	int err;
+    	HMODULE mod;
+
+    	eu_os_mutex_lock(&eu_sock_init_mutex);
+    	if (atomic_load_explicit(&eusock_wsa_ready, memory_order_acquire)) {
+    		eu_os_mutex_unlock(&eu_sock_init_mutex);
+    		return;
+    	}
 
     	wVersionRequested = MAKEWORD(2,2);
-    	eusock_wsastarted = LoadLibrary("ws2_32.dll");
-    	if (eusock_wsastarted == NULL) {
+    	mod = LoadLibrary("ws2_32.dll");
+    	if (mod == NULL) {
+    		eu_os_mutex_unlock(&eu_sock_init_mutex);
     		RTFatal("Could not load library ws2_32.dll");
     		return;
     	}
     	
     	/* On Windows, you must have Windows Sockets version 2.2 or greater installed.
     	 * This means at least Windows 2000 Professional or Windows 2000 Server.       */
-		WSAStartupPtr = (WSAStartup_fntype)GetProcAddress(eusock_wsastarted, "WSAStartup");
+		WSAStartupPtr = (WSAStartup_fntype)GetProcAddress(mod, "WSAStartup");
 		if (WSAStartupPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine WSAStartup.");
 		}
 		
-		WSACleanupPtr = (WSACleanup_fntype)GetProcAddress(eusock_wsastarted, "WSACleanup");
+		WSACleanupPtr = (WSACleanup_fntype)GetProcAddress(mod, "WSACleanup");
 		if (WSACleanupPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine WSACleanup.");
 		}
 
-		WSAGetLastErrorPtr = (WSACleanup_fntype)GetProcAddress(eusock_wsastarted, "WSAGetLastError");
+		WSAGetLastErrorPtr = (WSACleanup_fntype)GetProcAddress(mod, "WSAGetLastError");
 		if (WSAGetLastErrorPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine WSAGetLastError.");
 		}
 		
-		WSAFDIsSetPtr = (WSAFDIsSet_fntype)GetProcAddress(eusock_wsastarted, "__WSAFDIsSet");
+		WSAFDIsSetPtr = (WSAFDIsSet_fntype)GetProcAddress(mod, "__WSAFDIsSet");
 		if (WSAFDIsSetPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine WSAFDIsSet.");
 		}
 		
-		socketPtr = (socket_fntype)GetProcAddress(eusock_wsastarted, "socket");
+		socketPtr = (socket_fntype)GetProcAddress(mod, "socket");
 		if (socketPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine socket.");
 		}
-		shutdownPtr = (shutdown_fntype)GetProcAddress(eusock_wsastarted, "shutdown");
+		shutdownPtr = (shutdown_fntype)GetProcAddress(mod, "shutdown");
 		if (shutdownPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine shutdown.");
 		}
-		selectPtr = (select_fntype)GetProcAddress(eusock_wsastarted, "select");
+		selectPtr = (select_fntype)GetProcAddress(mod, "select");
 		if (selectPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine select.");
 		}
-		setsockoptPtr = (setsockopt_fntype)GetProcAddress(eusock_wsastarted, "setsockopt");
+		setsockoptPtr = (setsockopt_fntype)GetProcAddress(mod, "setsockopt");
 		if (setsockoptPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine setsockopt.");
 		}
-		sendtoPtr = (sendto_fntype)GetProcAddress(eusock_wsastarted, "sendto");
+		sendtoPtr = (sendto_fntype)GetProcAddress(mod, "sendto");
 		if (sendtoPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine sendto.");
 		}	
-		sendPtr = (send_fntype)GetProcAddress(eusock_wsastarted, "send");
+		sendPtr = (send_fntype)GetProcAddress(mod, "send");
 		if (sendPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine send.");
 		}
-		recvfromPtr = (recvfrom_fntype)GetProcAddress(eusock_wsastarted, "recvfrom");
+		recvfromPtr = (recvfrom_fntype)GetProcAddress(mod, "recvfrom");
 		if (recvfromPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine recvfrom.");
 		}
-		recvPtr = (recv_fntype)GetProcAddress(eusock_wsastarted, "recv");
+		recvPtr = (recv_fntype)GetProcAddress(mod, "recv");
 		if (recvPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine recv.");
 		}
-		ntohsPtr = (htons_fntype)GetProcAddress(eusock_wsastarted, "ntohs");
+		ntohsPtr = (htons_fntype)GetProcAddress(mod, "ntohs");
 		if (ntohsPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine ntohs.");
 		}		
-		listenPtr = (listen_fntype)GetProcAddress(eusock_wsastarted, "listen");
+		listenPtr = (listen_fntype)GetProcAddress(mod, "listen");
 		if (listenPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine listen.");
 		}		
-		inet_addrPtr = (inet_addr_fntype)GetProcAddress(eusock_wsastarted, "inet_addr");
+		inet_addrPtr = (inet_addr_fntype)GetProcAddress(mod, "inet_addr");
 		if (inet_addrPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine inet_addr.");
 		}
-		inet_ntoaPtr = (inet_ntoa_fntype)GetProcAddress(eusock_wsastarted, "inet_ntoa");
+		inet_ntoaPtr = (inet_ntoa_fntype)GetProcAddress(mod, "inet_ntoa");
 		if (inet_ntoaPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine inet_ntoa.");
 		}
-		htonsPtr = (ntohs_fntype)GetProcAddress(eusock_wsastarted, "htons");
+		htonsPtr = (ntohs_fntype)GetProcAddress(mod, "htons");
 		if (htonsPtr == NULL) {
-			RTFatal("Could not load routine ntohs.");
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
+			RTFatal("Could not load routine htons.");
 		}
-		getsockoptPtr = (getsockopt_fntype)GetProcAddress(eusock_wsastarted, "getsockopt");
+		getsockoptPtr = (getsockopt_fntype)GetProcAddress(mod, "getsockopt");
 		if (getsockoptPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine getsockopt.");
 		}
-		getservbynamePtr = (getservbyname_fntype)GetProcAddress(eusock_wsastarted, "getservbyname");
+		getservbynamePtr = (getservbyname_fntype)GetProcAddress(mod, "getservbyname");
 		if (getservbynamePtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine getservbyname.");
 		}                                 
-		getservbyportPtr = (getservbyport_fntype)GetProcAddress(eusock_wsastarted, "getservbyport");
+		getservbyportPtr = (getservbyport_fntype)GetProcAddress(mod, "getservbyport");
 		if (getservbyportPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine getservbyport.");
 		}
-		gethostbynamePtr = (gethostbyname_fntype)GetProcAddress(eusock_wsastarted, "gethostbyname");
+		gethostbynamePtr = (gethostbyname_fntype)GetProcAddress(mod, "gethostbyname");
 		if (gethostbynamePtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine gethostbyname.");
 		}
-		gethostbyaddrPtr = (gethostbyaddr_fntype)GetProcAddress(eusock_wsastarted, "gethostbyaddr");
+		gethostbyaddrPtr = (gethostbyaddr_fntype)GetProcAddress(mod, "gethostbyaddr");
 		if (gethostbyaddrPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine gethostbyaddr.");
 		}
-		closesocketPtr = (closesocket_fntype)GetProcAddress(eusock_wsastarted, "closesocket");
+		closesocketPtr = (closesocket_fntype)GetProcAddress(mod, "closesocket");
 		if (closesocketPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine closesocket.");
 		}
-		connectPtr = (connect_fntype)GetProcAddress(eusock_wsastarted, "connect");
+		connectPtr = (connect_fntype)GetProcAddress(mod, "connect");
 		if (connectPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine connect.");
 		}
-		bindPtr = (bind_fntype)GetProcAddress(eusock_wsastarted, "bind");
+		bindPtr = (bind_fntype)GetProcAddress(mod, "bind");
 		if (bindPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine bind.");
 		}
-		acceptPtr = (accept_fntype)GetProcAddress(eusock_wsastarted, "accept");
+		acceptPtr = (accept_fntype)GetProcAddress(mod, "accept");
 		if (acceptPtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine accept.");
 		}
 		
     	err = (*WSAStartupPtr)(wVersionRequested, &wsaData);
     	if (err != 0)
     	{
+    		eu_os_mutex_unlock(&eu_sock_init_mutex);
     		RTFatal("WSAStartup failed with error: %d", err);
     		return;
     	}
-
+    	eusock_wsastarted = mod;
+    	atomic_store_explicit(&eusock_wsa_ready, 1, memory_order_release);
+    	eu_os_mutex_unlock(&eu_sock_init_mutex);
     }
 
 // override functions with Ptr equivalents    
@@ -990,15 +1040,20 @@ int eusock_getsock_option(int x)
 
     void eusock_wsacleanup()
     {
-    	WSACleanup();
-    	FreeLibrary(eusock_wsastarted);
-    	eusock_wsastarted = NULL;
+    	eu_os_mutex_lock(&eu_sock_init_mutex);
+    	if (atomic_load_explicit(&eusock_wsa_ready, memory_order_acquire)) {
+    		atomic_store_explicit(&eusock_wsa_ready, 0, memory_order_release);
+    		WSACleanup();
+    		FreeLibrary(eusock_wsastarted);
+    		eusock_wsastarted = NULL;
+    	}
+    	eu_os_mutex_unlock(&eu_sock_init_mutex);
     }
 
     int eusock_geterror()
     {
 		int code;
-		if (eusock_wsastarted == NULL) 
+		if (!atomic_load_explicit(&eusock_wsa_ready, memory_order_acquire))
 			eusock_wsastart();
 		code = WSAGetLastError();
 		switch (code) {
@@ -1069,7 +1124,7 @@ int eusock_getsock_option(int x)
 		};
     }
 
-    #define eusock_ensure_init() if (eusock_wsastarted == NULL) eusock_wsastart();
+    #define eusock_ensure_init() if (!atomic_load_explicit(&eusock_wsa_ready, memory_order_acquire)) eusock_wsastart();
 
 #else // ifdef _WIN32 else
     #include <errno.h>
@@ -1296,7 +1351,8 @@ object eusock_getservbyname(object x)
 		proto = 0;
 	}
 
-	// ent is static data, do not release
+	// ent is static data, do not release; protect with resolver mutex
+	eu_os_mutex_lock(&eu_sock_resolver_mutex);
 	ent = getservbyname(name, proto);
 
 	EFree(name);
@@ -1307,13 +1363,16 @@ object eusock_getservbyname(object x)
 
 	if (ent == NULL)
 	{
-		return eusock_geterror();
+		object err_res = eusock_geterror();
+		eu_os_mutex_unlock(&eu_sock_resolver_mutex);
+		return err_res;
 	}
 
 	result_s = NewS1(3); // official name, port
 	result_s->base[1] = NewString(ent->s_name);
 	result_s->base[2] = NewString(ent->s_proto);
 	result_s->base[3] = MAKE_INT(ntohs(ent->s_port));
+	eu_os_mutex_unlock(&eu_sock_resolver_mutex);
 
 	return MAKE_SEQ(result_s);
 }
@@ -1348,7 +1407,8 @@ object eusock_getservbyport(object x)
 		proto = 0;
 	}
 
-	// ent is static data, do not release
+	// ent is static data, do not release; protect with resolver mutex
+	eu_os_mutex_lock(&eu_sock_resolver_mutex);
 	ent = getservbyport(htons(INT_VAL(port)), proto);
 
 	if (proto != 0)
@@ -1358,13 +1418,16 @@ object eusock_getservbyport(object x)
 
 	if (ent == NULL)
 	{
-		return eusock_geterror();
+		object err_res = eusock_geterror();
+		eu_os_mutex_unlock(&eu_sock_resolver_mutex);
+		return err_res;
 	}
 
 	result_s = NewS1(3); // official name, port
 	result_s->base[1] = NewString(ent->s_name);
 	result_s->base[2] = NewString(ent->s_proto);
 	result_s->base[3] = MAKE_INT(ntohs(ent->s_port));
+	eu_os_mutex_unlock(&eu_sock_resolver_mutex);
 
 	return MAKE_SEQ(result_s);
 }
@@ -1412,8 +1475,10 @@ object eusock_build_hostent(struct hostent *ent)
 	count = 0;
 	while (ent->h_addr_list[count] != 0)
 	{
+		char ipbuf[16];
 		addr.s_addr = * (u_long *) ent->h_addr_list[count];
-		ips_s->base[count+1] = NewString(inet_ntoa(addr));
+		eusock_ipv4_to_str(addr, ipbuf);
+		ips_s->base[count+1] = NewString(ipbuf);
 		count += 1;
 	}
 
@@ -1447,12 +1512,17 @@ object eusock_gethostbyname(object x)
 	name   = EMalloc(name_s->length+1);
 	MakeCString(name, base[1], name_s->length+1 );
 
-	// ent is static data, do not release
+	// ent is static data, do not release; protect with resolver mutex
+	eu_os_mutex_lock(&eu_sock_resolver_mutex);
 	ent = gethostbyname(name);
 
 	EFree(name);
 
-	return eusock_build_hostent(ent);
+	{
+		object res = eusock_build_hostent(ent);
+		eu_os_mutex_unlock(&eu_sock_resolver_mutex);
+		return res;
+	}
 }
 
 /*
@@ -1479,15 +1549,21 @@ object eusock_gethostbyaddr(object x)
 	addr.s_addr = inet_addr(address);
 	if (addr.s_addr == INADDR_NONE)
 	{
+		EFree(address);
 		return ERR_FAULT;
 	}
 
-	// ent is static data, do not release
+	// ent is static data, do not release; protect with resolver mutex
+	eu_os_mutex_lock(&eu_sock_resolver_mutex);
 	ent = gethostbyaddr((char *) &addr, 4, AF_INET);
 
 	EFree(address);
 
-	return eusock_build_hostent(ent);
+	{
+		object res = eusock_build_hostent(ent);
+		eu_os_mutex_unlock(&eu_sock_resolver_mutex);
+		return res;
+	}
 }
 
 /* ============================================================================
@@ -1916,8 +1992,10 @@ object eusock_recvfrom(object x)
         s1_ptr r;
 		buf[result] = 0;
 
+        char ipbuf[16];
+        eusock_ipv4_to_str(addr.sin_addr, ipbuf);
         r = NewS1(3);
-        r->base[1] = NewString(inet_ntoa(addr.sin_addr));
+        r->base[1] = NewString(ipbuf);
         r->base[2] = addr.sin_port;
         r->base[3] = NewSequence(buf, result);
 
@@ -2038,9 +2116,13 @@ object eusock_accept(object x)
 	client_sock_p->base[1] = MAKE_UINT(client);
 	client_sock_p->base[2] = 0;
 
-	client_seq = NewS1(2);
-	client_seq->base[1] = MAKE_SEQ(client_sock_p);
-	client_seq->base[2] = NewString( inet_ntoa( addr.sin_addr ) );
+	{
+		char ipbuf[16];
+		eusock_ipv4_to_str(addr.sin_addr, ipbuf);
+		client_seq = NewS1(2);
+		client_seq->base[1] = MAKE_SEQ(client_sock_p);
+		client_seq->base[2] = NewString( ipbuf );
+	}
 
 	return MAKE_SEQ(client_seq);
 }

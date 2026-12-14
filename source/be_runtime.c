@@ -61,6 +61,7 @@
 #include "alldefs.h"
 #include "be_alloc.h"
 #include "be_runtime.h"
+#include <stdatomic.h>
 #include "be_machine.h"
 #include "be_inline.h"
 #include "be_w.h"
@@ -115,7 +116,7 @@ int crash_count = 0; /* number of crashes so far */
 int clocks_per_sec;
 int clk_tck;
 int gameover = FALSE;           /* Are we shutting down? */
-int insert_pos;
+EU_TLS int insert_pos = 0;
 IFILE TempErrFile;
 char *TempErrName; // "ex.err" - but must be on the heap
 char *TempWarningName;
@@ -345,15 +346,27 @@ struct op_info optable[MAX_OPCODE+1] = {
 };
 
 int TraceOn = FALSE;
-object *rhs_slice_target;
-s1_ptr *assign_slice_seq;
-object last_w_file_no = NOVALUE;
-IFILE last_w_file_ptr;
-object last_r_file_no = NOVALUE;
-IFILE last_r_file_ptr;
+EU_TLS object *rhs_slice_target = NULL;
+EU_TLS s1_ptr *assign_slice_seq = NULL;
+EU_TLS object last_w_file_no = NOVALUE;
+EU_TLS IFILE last_w_file_ptr = NULL;
+EU_TLS object last_r_file_no = NOVALUE;
+EU_TLS IFILE last_r_file_ptr = NULL;
 struct file_info user_file[MAX_USER_FILE];
-int32_t seed1, seed2;  /* current value of first and second random generators */
-int rand_was_set = FALSE;   /* TRUE if user has called set_rand() */
+static eu_os_mutex_t eu_file_mutex = EU_OS_MUTEX_INIT;
+static _Atomic uint64_t eu_file_epoch = 0;
+static EU_TLS uint64_t tls_file_epoch = 0;
+static inline void eu_sync_file_cache(void) {
+	uint64_t cur_epoch = atomic_load_explicit(&eu_file_epoch, memory_order_acquire);
+	if (tls_file_epoch != cur_epoch) {
+		last_r_file_no = NOVALUE;
+		last_w_file_no = NOVALUE;
+		tls_file_epoch = cur_epoch;
+	}
+}
+static eu_os_mutex_t eu_delete_routine_mutex = EU_OS_MUTEX_INIT;
+EU_TLS int32_t seed1, seed2;  /* current value of first and second random generators */
+EU_TLS int rand_was_set = FALSE;   /* TRUE if user has called set_rand() */
 int con_was_opened = FALSE; /* TRUE if CON device was ever opened */
 int current_screen = MAIN_SCREEN;
 
@@ -2204,14 +2217,15 @@ object De_floor(d_ptr a)
 void setran()
 {
 	time_t time_of_day;
+	struct tm local_buf;
 	struct tm *local;
 #if !defined( _WIN32 )
 	object garbage;
 #endif
-	static int32_t src = prim1 ^ prim2;
+	static EU_TLS int32_t src = prim1 ^ prim2;
 
 	time_of_day = time(NULL);
-	local = localtime(&time_of_day);
+	local = eu_os_localtime(&time_of_day, &local_buf);
 	seed2 = local->tm_yday * 86400 + local->tm_hour * 3600 +
 			local->tm_min * 60 +     local->tm_sec;
 #ifdef _WIN32
@@ -2724,8 +2738,8 @@ static unsigned int hsieh32(char *data, int len, unsigned int starthash)
     return hash;
 }
 
-char *hsieh_tempstr  = 0;
-int   hsieh_tempsize = 0;
+EU_TLS char *hsieh_tempstr  = 0;
+EU_TLS int   hsieh_tempsize = 0;
 static uint32_t calc_hsieh32(object a)
 {
 
@@ -3458,27 +3472,20 @@ void RHS_Slice( object a, object start, object end)
 		*(olda->base + length + 1) = NOVALUE; // new end marker
 	}
 	else {
-		/* allocate a new sequence */
+		/* allocate a new sequence without mutating shared source sequence */
 		newa = NewS1(length);
 		p = newa->base;
 		q = olda->base + startval;
-
-		// plant a sentinel
 		sentinel = q + length;
-		save = *(sentinel);
-		*(sentinel) = NOVALUE;
+		(void)save;
 
-		while (TRUE) {
+		while (q < sentinel) {
 			temp = *q++;
 			*(++p) = temp;
-			if (!IS_ATOM_INT(temp)) {
-				if (temp == NOVALUE)
-					break;
+			if (IS_DBL_OR_SEQUENCE(temp)) {
 				RefDS(temp);
 			}
 		}
-
-		*(sentinel) = save;
 
 		ASSIGN_SEQ(rhs_slice_target, newa);
 	}
@@ -3557,10 +3564,11 @@ object Date()
 	object_ptr obj_ptr;
 	s1_ptr result;
 	time_t time_of_day;
+	struct tm local_buf;
 	struct tm *local;
 
 	time_of_day = time(NULL);
-	local = localtime(&time_of_day);
+	local = eu_os_localtime(&time_of_day, &local_buf);
 	result = NewS1(8);
 	obj_ptr = result->base;
 	obj_ptr[1] = MAKE_INT(local->tm_year);
@@ -3651,12 +3659,18 @@ IFILE which_file(object a, int mode)
 /* return FILE pointer, given the file number */
 {
 	int file_no;
+	int fmode;
+	IFILE fptr;
 
 	file_no = CheckFileNumber(a);
-	if (user_file[file_no].mode & mode)
-		return user_file[file_no].fptr;
+	eu_os_mutex_lock(&eu_file_mutex);
+	fmode = user_file[file_no].mode;
+	fptr = user_file[file_no].fptr;
+	eu_os_mutex_unlock(&eu_file_mutex);
+	if (fmode & mode)
+		return fptr;
 	else {
-		if (user_file[file_no].mode == EF_CLOSED) {
+		if (fmode == EF_CLOSED) {
 			RTFatal("file number %d is not open", file_no);
 		}
 		else {
@@ -3686,13 +3700,21 @@ void EClose(object a)
 /* close a file */
 {
 	int file_no;
+	IFILE fp_to_close = NULL;
 
 	last_w_file_no = NOVALUE;
 	last_r_file_no = NOVALUE;
 	file_no = CheckFileNumber(a);
+	eu_os_mutex_lock(&eu_file_mutex);
 	if (user_file[file_no].mode != EF_CLOSED) {
-		iclose(user_file[file_no].fptr);
+		fp_to_close = user_file[file_no].fptr;
 		user_file[file_no].mode = EF_CLOSED;
+		user_file[file_no].fptr = NULL;
+		atomic_fetch_add_explicit(&eu_file_epoch, 1, memory_order_release);
+	}
+	eu_os_mutex_unlock(&eu_file_mutex);
+	if (fp_to_close != NULL) {
+		iclose(fp_to_close);
 	}
 }
 
@@ -3761,10 +3783,15 @@ object EOpen(object filename, object mode_obj, object cleanup)
 	else
 		RTFatal("invalid open mode");
 
+	eu_os_mutex_lock(&eu_file_mutex);
 	for (i = FIRST_USER_FILE; i < MAX_USER_FILE; i++) {
-		if (user_file[i].mode == EF_CLOSED)
+		if (user_file[i].mode == EF_CLOSED) {
+			user_file[i].mode = mode; /* reserve slot atomically */
+			user_file[i].fptr = NULL;
 			break;
+		}
 	}
+	eu_os_mutex_unlock(&eu_file_mutex);
 	if (i < MAX_USER_FILE) {
 		if (strcmp_ins("con", cname) == 0) {
 			// opening console
@@ -3774,15 +3801,20 @@ object EOpen(object filename, object mode_obj, object cleanup)
 			con_was_opened = TRUE;
 		}
 		fp = long_iopen(cname, cmode);
-		if (fp == NULL)
+		if (fp == NULL) {
+			eu_os_mutex_lock(&eu_file_mutex);
+			user_file[i].mode = EF_CLOSED;
+			eu_os_mutex_unlock(&eu_file_mutex);
 			return ATOM_M1;
+		}
 		else {
-			user_file[i].fptr = fp;
-			user_file[i].mode = mode;
 			if (mode & EF_APPEND) {
 				// Ensure that 'append' mode is initially positioned at end of file.
 				fseek(fp, 0, SEEK_END);
 			}
+			eu_os_mutex_lock(&eu_file_mutex);
+			user_file[i].fptr = fp;
+			eu_os_mutex_unlock(&eu_file_mutex);
 			
 			if( get_pos_int( "open", cleanup ) ){
 				cup = (cleanup_ptr) EMalloc( sizeof( struct cleanup ) );
@@ -3818,6 +3850,7 @@ object EGets(object file_no)
 	
 	bufsize = 134;	// Initial value. Assumes most line lengths are less than this.
 
+	eu_sync_file_cache();
 	if (file_no == last_r_file_no)
 		f = last_r_file_ptr;
 	else {
@@ -3953,14 +3986,14 @@ void set_text_color(int c)
 }
 
 /* print variables */
-int print_chars;  // value can be checked by caller
-static int print_lines;
-static int print_width;
-static int print_start;
-static int print_pretty;
-static int print_level;
-static IFILE print_file;
-static int show_ascii;
+EU_TLS int print_chars;  // value can be checked by caller
+static EU_TLS int print_lines;
+static EU_TLS int print_width;
+static EU_TLS int print_start;
+static EU_TLS int print_pretty;
+static EU_TLS int print_level;
+static EU_TLS IFILE print_file;
+static EU_TLS int show_ascii;
 
 int show_ascii_char(IFILE print_file, int iv)
 /* display corresponding ascii char */
@@ -4190,6 +4223,7 @@ void StdPrint(object fn, object a, int new_lines)
 		print_pretty = FALSE;
 		print_width = MAX_LONG;
 	}
+	eu_sync_file_cache();
 	if (fn == last_w_file_no)
 		print_file = last_w_file_ptr;
 	else {
@@ -4223,6 +4257,7 @@ void EPuts(object file_no, object obj)
 	long len;
 	IFILE f;
 
+	eu_sync_file_cache();
 	if (file_no == last_w_file_no)
 		f = last_w_file_ptr;
 	else {
@@ -4457,6 +4492,7 @@ object EPrintf(object file_no, object format_obj, object values)
 		f = (IFILE )DOING_SPRINTF;
 	}
 	else {
+		eu_sync_file_cache();
 		if (file_no == last_w_file_no)
 			f = last_w_file_ptr;
 		else {
@@ -5319,178 +5355,97 @@ uintptr_t general_call_back(
 	if (gameover)
 		return (uintptr_t)0; // ignore messages after we decide to shutdown
 
+	call_back_sym.obj = NOVALUE;
 #ifdef ERUNTIME
-// translator call-back
-	num_args = rt00[cb_routine].num_args;
-	addr = rt00[cb_routine].addr;
-	if (num_args >= 1) {
-	  call_back_arg1->obj = make_atom((uintptr_t)arg1);
-	  if (num_args >= 2) {
-		call_back_arg2->obj = make_atom((uintptr_t)arg2);
-		if (num_args >= 3) {
-		  call_back_arg3->obj = make_atom((uintptr_t)arg3);
-		  if (num_args >= 4) {
-			call_back_arg4->obj = make_atom((uintptr_t)arg4);
-			if (num_args >= 5) {
-			  call_back_arg5->obj = make_atom((uintptr_t)arg5);
-			  if (num_args >= 6) {
-				call_back_arg6->obj = make_atom((uintptr_t)arg6);
-				if (num_args >= 7) {
-				  call_back_arg7->obj = make_atom((uintptr_t)arg7);
-				  if (num_args >= 8) {
-					call_back_arg8->obj = make_atom((uintptr_t)arg8);
-					if (num_args >= 9) {
-					  call_back_arg9->obj = make_atom((uintptr_t)arg9);
-					}
-				  }
-				}
-			  }
-			}
-		  }
+// translator call-back (stack-local args, thread-safe)
+	{
+		object cb_args[9] = {0};
+		num_args = rt00[cb_routine].num_args;
+		addr = rt00[cb_routine].addr;
+		if (num_args >= 1) cb_args[0] = make_atom((uintptr_t)arg1);
+		if (num_args >= 2) cb_args[1] = make_atom((uintptr_t)arg2);
+		if (num_args >= 3) cb_args[2] = make_atom((uintptr_t)arg3);
+		if (num_args >= 4) cb_args[3] = make_atom((uintptr_t)arg4);
+		if (num_args >= 5) cb_args[4] = make_atom((uintptr_t)arg5);
+		if (num_args >= 6) cb_args[5] = make_atom((uintptr_t)arg6);
+		if (num_args >= 7) cb_args[6] = make_atom((uintptr_t)arg7);
+		if (num_args >= 8) cb_args[7] = make_atom((uintptr_t)arg8);
+		if (num_args >= 9) cb_args[8] = make_atom((uintptr_t)arg9);
+
+		switch (num_args) {
+			case 0:
+				call_back_sym.obj = (*addr)();
+				break;
+			case 1:
+				call_back_sym.obj = (*addr)(cb_args[0]);
+				break;
+			case 2:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1]);
+				break;
+			case 3:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2]);
+				break;
+			case 4:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3]);
+				break;
+			case 5:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4]);
+				break;
+			case 6:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5]);
+				break;
+			case 7:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6]);
+				break;
+			case 8:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7]);
+				break;
+			case 9:
+				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7], cb_args[8]);
+				break;
 		}
-	  }
-	}
-	switch (num_args) {
-		case 0:
-			call_back_sym.obj = (*addr)();
-			break;
-		case 1:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj);
-			break;
-		case 2:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj);
-			break;
-		case 3:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj);
-			break;
-		case 4:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj);
-			break;
-		case 5:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj);
-			break;
-		case 6:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj);
-			break;
-		case 7:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj);
-			break;
-		case 8:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj,
-											call_back_arg8->obj);
-			break;
-		case 9:
-			call_back_sym.obj = (*addr)(call_back_arg1->obj,
-											call_back_arg2->obj,
-											call_back_arg3->obj,
-											call_back_arg4->obj,
-											call_back_arg5->obj,
-											call_back_arg6->obj,
-											call_back_arg7->obj,
-											call_back_arg8->obj,
-											call_back_arg9->obj);
-			break;
 	}
 
 #else
-	call_back_sym.obj = NOVALUE;
-	call_back_sym.next = 0;
-	call_back_sym.next_in_block = 0;
-	call_back_sym.mode = M_TEMP;
-	
-	/* Interpreter: set up a PROC opcode call */
-	code[0] = (intptr_t *)opcode(PROC);
-	code[1] = (intptr_t *)cb_routine;  // symtab_ptr of Euphoria routine
-	num_args = cb_routine->u.subp.num_args;
+	{
+		struct symtab_entry cb_arg_syms[9];
+		uintptr_t raw_args[9] = { arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 };
+		int i;
 
-	if (num_args >= 1) {
-	  DeRef(call_back_arg1->obj);
-	  call_back_arg1->obj = make_satom(arg1);
-	  code[2] = (object *)call_back_arg1;
-	  if (num_args >= 2) {
-		DeRef(call_back_arg2->obj);
-		call_back_arg2->obj = make_atom((uintptr_t)arg2);
-		code[3] = (object *)call_back_arg2;
-		if (num_args >= 3) {
-		  DeRef(call_back_arg3->obj);
-		  call_back_arg3->obj = make_atom((uintptr_t)arg3);
-		  code[4] = (object *)call_back_arg3;
-		  if (num_args >= 4) {
-			DeRef(call_back_arg4->obj);
-			call_back_arg4->obj = make_atom((uintptr_t)arg4);
-			code[5] = (object *)call_back_arg4;
-			if (num_args >= 5) {
-			  DeRef(call_back_arg5->obj);
-			  call_back_arg5->obj = make_atom((uintptr_t)arg5);
-			  code[6] = (object *)call_back_arg5;
-			  if (num_args >= 6) {
-				DeRef(call_back_arg6->obj);
-				call_back_arg6->obj = make_atom((uintptr_t)arg6);
-				code[7] = (object *)call_back_arg6;
-				if (num_args >= 7) {
-				  DeRef(call_back_arg7->obj);
-				  call_back_arg7->obj = make_atom((uintptr_t)arg7);
-				  code[8] = (object *)call_back_arg7;
-				  if (num_args >= 8) {
-					DeRef(call_back_arg8->obj);
-					call_back_arg8->obj = make_atom((uintptr_t)arg8);
-					code[9] = (object *)call_back_arg8;
-					if (num_args >= 9) {
-					  DeRef(call_back_arg9->obj);
-					  call_back_arg9->obj = make_atom((uintptr_t)arg9);
-					  code[10] = (object *)call_back_arg9;
-					}
-				  }
-				}
-			  }
-			}
-		  }
+		call_back_sym.next = 0;
+		call_back_sym.next_in_block = 0;
+		call_back_sym.mode = M_TEMP;
+		
+		/* Interpreter: set up a PROC opcode call (stack-local arg symtab_entries, thread-safe) */
+		code[0] = (intptr_t *)opcode(PROC);
+		code[1] = (intptr_t *)cb_routine;  // symtab_ptr of Euphoria routine
+		num_args = cb_routine->u.subp.num_args;
+
+		for (i = 0; i < num_args && i < 9; i++) {
+			cb_arg_syms[i].mode = M_TEMP;
+			cb_arg_syms[i].next = 0;
+			cb_arg_syms[i].next_in_block = 0;
+			cb_arg_syms[i].obj = (i == 0) ? make_satom(raw_args[0]) : make_atom(raw_args[i]);
+			code[2 + i] = (object *)&cb_arg_syms[i];
 		}
-	  }
+		
+		code[num_args+2] = (object *)&call_back_sym;
+		code[num_args+3] = (object *)opcode(CALL_BACK_RETURN);
+
+		*expr_top++ = (object)tpc;    // needed for traceback
+		*expr_top++ = (object)NULL;   // prevents restore_privates()
+
+		save_tpc = tpc;
+
+		do_exec((intptr_t *)code);  // execute routine without setting up new stack
+
+		tpc = save_tpc;
+		expr_top -= 2;
+
+		for (i = 0; i < num_args && i < 9; i++) {
+			DeRef(cb_arg_syms[i].obj);
+		}
 	}
-	
-	code[num_args+2] = (object *)&call_back_sym;
-	code[num_args+3] = (object *)opcode(CALL_BACK_RETURN);
-
-	*expr_top++ = (object)tpc;    // needed for traceback
-	*expr_top++ = (object)NULL;   // prevents restore_privates()
-
-	// Save the tpc value across do_exec. Sometimes Windows
-	// makes two or more call-backs in a row without returning
-	// at all to the main Euphoria code.
-	save_tpc = tpc;
-
-	do_exec((intptr_t *)code);  // execute routine without setting up new stack
-
-	tpc = save_tpc;
-	expr_top -= 2;
 #endif
 	// Don't do get_pos_int() for crash handler
 	if (crash_call_back) {
@@ -6397,6 +6352,7 @@ void Replace( replace_ptr rb )
 cleanup_ptr DeleteRoutine( int e_index ){
 	cleanup_ptr cup;
 
+	eu_os_mutex_lock(&eu_delete_routine_mutex);
 #ifdef ERUNTIME
 	cup = rt00[e_index].cleanup;
 #else
@@ -6404,15 +6360,16 @@ cleanup_ptr DeleteRoutine( int e_index ){
 #endif
 	if( cup == 0 ){
 		cup = (cleanup_ptr)EMalloc( sizeof(struct cleanup) );
+		cup->type = CLEAN_UDT;
+		cup->func.rid = e_index;
+		cup->next = 0;
 #ifdef ERUNTIME
 		rt00[e_index].cleanup = cup;
 #else
 		e_cleanup[e_index] = cup;
 #endif
 	}
-	cup->type = CLEAN_UDT;
-	cup->func.rid = e_index;
-	cup->next = 0;
+	eu_os_mutex_unlock(&eu_delete_routine_mutex);
 	return cup;
 }
 

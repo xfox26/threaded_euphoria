@@ -39,29 +39,62 @@
 /*********************/
 /* Local definitions */
 /*********************/
+struct eu_task_sched {
+	struct tcb *tcb;
+	int tcb_size;
+	int current_task;
+	int rt_first;
+	int ts_first;
+	int clock_stopped;
+	int id_wrap;
+	double next_task_id;
+	double save_clock;
+	TASK_HANDLE stale_task;
+	int earliest_task;
 #ifndef _WIN32
-
-pthread_mutex_t task_mutex;
-pthread_cond_t  task_condition;
-pthread_t       task_thread;
+	pthread_mutex_t task_mutex;
+	pthread_cond_t  task_condition;
 #endif
+};
+
+#ifndef _WIN32
+struct eu_posix_task_start {
+	intptr_t tx;
+	struct eu_task_sched *sched;
+};
+#endif
+
+static EU_TLS struct eu_task_sched *eu_sched = NULL;
 
 /**********************/
 /* Exported variables */
 /**********************/
-struct tcb *tcb;
-int tcb_size;
-int current_task;
+EU_TLS struct tcb *tcb = NULL;
+EU_TLS int tcb_size = 0;
+EU_TLS int current_task = 0;
 // Windows/Linux/FreeBSD
 double clock_period = 0.01;  // should check this at run-time
 
-/*******************/
-/* Local variables */
-/*******************/
-static int rt_first, ts_first;
-static int clock_stopped = FALSE;
-static int id_wrap = FALSE; // have task id's wrapped around? (very rare)
-static double next_task_id = 1.0;
+static inline void sync_task_tls(void) {
+	if (eu_sched) {
+		tcb = eu_sched->tcb;
+		tcb_size = eu_sched->tcb_size;
+		current_task = eu_sched->current_task;
+	}
+}
+
+#define rt_first      (eu_sched->rt_first)
+#define ts_first      (eu_sched->ts_first)
+#define clock_stopped (eu_sched->clock_stopped)
+#define id_wrap       (eu_sched->id_wrap)
+#define next_task_id  (eu_sched->next_task_id)
+#define save_clock    (eu_sched->save_clock)
+#define stale_task    (eu_sched->stale_task)
+#define earliest_task (eu_sched->earliest_task)
+#ifndef _WIN32
+#define task_mutex     (eu_sched->task_mutex)
+#define task_condition (eu_sched->task_condition)
+#endif
 
 
 /*********************/
@@ -79,9 +112,16 @@ static void run_current_task( int task );
 void InitTask()
 // initialize the first (top-level) task - task id 0
 {   
+	eu_sched = (struct eu_task_sched *)calloc(1, sizeof(struct eu_task_sched));
+	clock_stopped = FALSE;
+	id_wrap = FALSE;
+	next_task_id = 1.0;
+	save_clock = -1.0;
+	stale_task = (TASK_HANDLE)0;
+	earliest_task = 0;
 	
-	
-	tcb = (struct tcb *)EMalloc(sizeof(struct tcb)); // allocate one entry
+	eu_sched->tcb = (struct tcb *)EMalloc(sizeof(struct tcb)); // allocate one entry
+	tcb = eu_sched->tcb;
 	tcb[0].rid = -1;
 	tcb[0].tid = 0.0;
 	tcb[0].type = T_TIME_SHARE;
@@ -104,15 +144,9 @@ void InitTask()
 	tcb[0].impl.translated.task = pthread_self();
 	pthread_mutex_init( &task_mutex, NULL );
 	pthread_cond_init(  &task_condition, NULL );
-	task_thread = 0;
+	pthread_mutex_lock( &task_mutex );
 #endif
 #else
-	// I don't think this is correct (unless we're assuming this for the front end to use).
-	// I'm trying to leave this prospect open, but not worrying too much about it right now.
-	//tcb[0].impl.translated.task = pthread_self();
-	//pthread_mutex_init(&global_mutex, NULL); // TODO error handling
-	//pthread_mutex_lock(&global_mutex);
-
 	tcb[0].mode = INTERPRETED_TASK;
 	// these things will be set when task 0 yields for the first time
 	tcb[0].impl.interpreted.pc = (intptr_t *)1; 
@@ -123,14 +157,13 @@ void InitTask()
 	tcb[0].impl.interpreted.stack_size = 0; 
 #endif  
 
-
-
-	tcb_size = 1;
+	eu_sched->tcb_size = 1;
 	
 	ts_first = 0;    // this ts task only
 	rt_first = -1;   // no rt tasks
 	
-	current_task = 0;
+	eu_sched->current_task = 0;
+	sync_task_tls();
 }
 
 static int task_delete(int first, int task)
@@ -632,8 +665,6 @@ object task_status(object a)
 	return r;
 }
 
-static double save_clock = -1.0;
-
 void task_clock_stop()
 // stop the scheduler clock 
 {
@@ -711,9 +742,10 @@ object task_create(object r_id, object args)
 	
 	if (recycle == -1) {
 		// nothing is ST_DEAD, must expand the tcb
-		tcb_size++;
+		eu_sched->tcb_size++;
 		// n.b. tcb could get moved because of this:
-		tcb = (struct tcb *)ERealloc((char *)tcb, sizeof(struct tcb) * tcb_size);
+		eu_sched->tcb = (struct tcb *)ERealloc((char *)eu_sched->tcb, sizeof(struct tcb) * eu_sched->tcb_size);
+		sync_task_tls();
 		new_entry = &tcb[tcb_size-1];
 	}
 	else {
@@ -783,8 +815,6 @@ object task_create(object r_id, object args)
 }
 #endif
 
-TASK_HANDLE stale_task = 0;
-
 void release_task( TASK_HANDLE task ){
 	#ifdef _WIN32
 	DeleteFiber( task );
@@ -840,9 +870,10 @@ object ctask_create(object r_id, object args)
 	
 	if (recycle == -1) {
 		// nothing is ST_DEAD, must expand the tcb
-		tcb_size++;
+		eu_sched->tcb_size++;
 		// n.b. tcb could get moved because of this:
-		tcb = (struct tcb *)ERealloc((char *)tcb, sizeof(struct tcb) * tcb_size);
+		eu_sched->tcb = (struct tcb *)ERealloc((char *)eu_sched->tcb, sizeof(struct tcb) * eu_sched->tcb_size);
+		sync_task_tls();
 		new_entry = &tcb[tcb_size-1];
 		recycle = tcb_size-1;
 	}
@@ -910,13 +941,9 @@ object ctask_create(object r_id, object args)
 	return NewDouble(id);
 }
 
-// put these scheduler vars here for translated code, to avoid register 
-// and/or stack corruption complications
-static int earliest_task; 
-
 void run_task( int tx ){
 #ifndef ERUNTIME
-	static intptr_t **code[3];
+	static EU_TLS intptr_t **code[3];
 	if( tcb[tx].mode == INTERPRETED_TASK ){
 		struct tcb *tp;
 		
@@ -931,7 +958,8 @@ void run_task( int tx ){
 		
 		// load new task 
 		
-		current_task = earliest_task;
+		eu_sched->current_task = earliest_task;
+		sync_task_tls();
 	
 		if (tcb[current_task].impl.interpreted.pc == NULL) {
 			// first time we are running this task - no stack to restore
@@ -980,7 +1008,8 @@ void run_task( int tx ){
 #ifdef _WIN32
 
 static void run_current_task( int task ){
-	current_task = task;
+	eu_sched->current_task = task;
+	sync_task_tls();
 	SwitchToFiber( tcb[current_task].impl.translated.task );
 }
 
@@ -1002,19 +1031,24 @@ static void init_task( intptr_t tx ){
  */
 void wait_for_task( int task ){
 	pthread_mutex_lock( &task_mutex );
-	while( current_task != task ){
+	while( eu_sched->current_task != task ){
 		pthread_cond_wait( &task_condition, &task_mutex );
 	}
+	sync_task_tls();
 }
 
 /**
  * This is where a new thread/task starts.  It waits for its turn before
  * calling the task's procedure.
  */
-void *start_task( void *task ){
-	wait_for_task( (intptr_t) task );
-	call_task( tcb[(intptr_t)task].rid, tcb[(intptr_t)task].args );
-	return task;
+void *start_task( void *raw ){
+	struct eu_posix_task_start *st = (struct eu_posix_task_start *)raw;
+	intptr_t task = st->tx;
+	eu_sched = st->sched;
+	free(st);
+	wait_for_task( (int)task );
+	call_task( tcb[task].rid, tcb[task].args );
+	return (void *)task;
 }
 
 /**
@@ -1023,7 +1057,10 @@ void *start_task( void *task ){
 
 
 static void init_task( intptr_t tx ){
-	pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, (void*)tx );
+	struct eu_posix_task_start *st = (struct eu_posix_task_start *)malloc(sizeof(struct eu_posix_task_start));
+	st->tx = tx;
+	st->sched = eu_sched;
+	pthread_create( &tcb[tx].impl.translated.task, NULL, &start_task, (void*)st );
 	// TODO error handling
 }
 
@@ -1032,8 +1069,8 @@ static void init_task( intptr_t tx ){
  * threads to see if they should be running, after which it calls wait_for_task().
  */
 static void run_current_task( int task ){
-	int this_task = current_task;
-	current_task = task;
+	int this_task = eu_sched->current_task;
+	eu_sched->current_task = task;
 	pthread_cond_broadcast( &task_condition );
 	pthread_mutex_unlock( &task_mutex );
 	wait_for_task( this_task );

@@ -3,6 +3,7 @@
 
 #include "global.h"
 #include "execute.h"
+#include "be_os_thread.h"
 
 void screen_show(void);
 void InitInOut(void);
@@ -52,7 +53,7 @@ extern int screen_col;      /* column on screen, needed by expand_tabs below
                          initialized in InitGraphics, then again in InitOutput */
 extern int wrap_around;
 extern int in_from_keyb;        /* stdin appears to be from keyboard */
-extern char *collect;    /* to collect sprintf/sprint output */
+extern EU_TLS char *collect;    /* to collect sprintf/sprint output */
 extern int have_console;  // is there a console window yet?
 extern int already_had_console; /* were we created with a console window or did we have to allocate our own? */
 

@@ -2,9 +2,10 @@
 #define TASK_H_
 
 #include "execute.h"
+#include "be_os_thread.h"
 
-extern int tcb_size;
-extern int current_task;
+extern EU_TLS int tcb_size;
+extern EU_TLS int current_task;
 extern double clock_period;
 
 enum task_mode {
@@ -71,7 +72,7 @@ struct tcb {
 	
 };
 
-extern struct tcb *tcb;
+extern EU_TLS struct tcb *tcb;
 
 // TASK API:
 void task_yield();

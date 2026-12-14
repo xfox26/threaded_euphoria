@@ -13,6 +13,7 @@
 #include <limits.h>
 #include "execute.h"
 #include "symtab.h"
+#include "be_os_thread.h"
 
 #ifndef MAX_SEQ_LEN
 #if INTPTR_MAX == INT32_MAX
@@ -137,7 +138,7 @@ typedef struct block_list * block_list_ptr;
 	#define FreeD(p) freeD(p)
 	#define Trash(a,n) memset(a, (char)0x11, n)
 #else
-	extern d_ptr d_list;
+	extern EU_TLS d_ptr d_list;
 	#define FreeD(p){ ((free_block_ptr)p)->next = (free_block_ptr)d_list; \
 					  d_list = (d_ptr)p; \
 					}
@@ -193,7 +194,7 @@ char *malloc_options;
 extern long pagesize;  // needed for Linux only, not FreeBSD
 
 extern int eu_dll_exists; // a Euphoria .dll is being used
-extern int low_on_space;  // are we almost out of memory?
+extern EU_TLS int low_on_space;  // are we almost out of memory?
 extern symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
  		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,
  		   call_back_arg9, call_back_result;
@@ -213,6 +214,8 @@ extern unsigned long max_bytes_allocated;   /* high water mark */
 #endif
 
 extern void InitEMalloc();
+extern void eu_alloc_thread_init(void);
+extern void eu_alloc_thread_cleanup(void);
 extern object NewSequence(char *data, int len);
 extern object NewString(char *s);
 extern s1_ptr NewS1(intptr_t size);

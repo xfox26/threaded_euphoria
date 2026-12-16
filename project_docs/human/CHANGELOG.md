@@ -14,6 +14,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
   - `linux-x64`: `eutest t_threads.e` 2/2 (interpretado + traduzido) ✅
   - `windows-x64`: `eui.exe -batch t_threads.e` PASS, cross-translated `t_threads_win64.exe` PASS, e `thread-bench/parallel/01_par_cpu_logical_cores.ex --quick --csv` confirmado com checksum exato **`840349`** em `mandelbrot_1t_seq`, `mandelbrot_static_split` (`W=8`) e `mandelbrot_dynamic_pool` (`W=8`) ✅
   - `windows-x86`: `eui.exe -batch t_threads.e` PASS ✅
+- **Release `v4.2.0-threaded.2` atualizado no GitHub:** recompilados `translator` + `tools` em `windows-x64` e `windows-x86`, reempacotados os dois `.zip` com smoke-test out-of-the-box (`docs/html` + `demo01` + `demo04` + `t_threads.e` 100% PASS) e enviados junto ao novo `SHA256SUMS.txt` para https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.2.
 
 ## 2026-12-15
 

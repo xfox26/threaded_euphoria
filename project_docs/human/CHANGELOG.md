@@ -4,6 +4,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-16
+
+### Fix Windows MinGW-w64 — Paridade de Precisão x87 FPU (`long double` / `eudouble`) entre Main e Workers
+- **Causa raiz identificada via benchmark `thread-bench`:** no Windows x64 (MinGW-w64), `eudouble` usa `long double` de 80 bits (x87). O CRT do MinGW-w64 inicializa a thread principal em precisão estendida de 64 bits (`FCW = 0x037F`), enquanto `_beginthreadex()` entrega workers no padrão MSVC de 53 bits (`FCW = 0x027F`), causando divergência determinística (~0,5%) em cálculos iterativos sensíveis como Mandelbrot (`840349` na main vs `835675` nos workers).
+- **Correção (`source/be_thread.c`):** capturado o `uint16_t` x87 `FCW` real da thread principal uma única vez em `eu_thread_runtime_init()` via `fnstcw` (com fallback `0x037F`) e restaurado via `fldcw` no início de `eu_worker_trampoline()` sob `#if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))`, sem alterar foreign C threads (`eu_thread_ensure_attached()`).
+- **Teste unitário adicionado (`tests/t_threads.e`):** asserções de paridade bit-a-bit de precisão (`1.0 + 1e-17 > 1.0`) e checksum Mandelbrot iterativo entre thread principal e worker.
+- **Verificação:**
+  - `linux-x64`: `eutest t_threads.e` 2/2 (interpretado + traduzido) ✅
+  - `windows-x64`: `eui.exe -batch t_threads.e` PASS, cross-translated `t_threads_win64.exe` PASS, e `thread-bench/parallel/01_par_cpu_logical_cores.ex --quick --csv` confirmado com checksum exato **`840349`** em `mandelbrot_1t_seq`, `mandelbrot_static_split` (`W=8`) e `mandelbrot_dynamic_pool` (`W=8`) ✅
+  - `windows-x86`: `eui.exe -batch t_threads.e` PASS ✅
+
 ## 2026-12-15
 
 ### Documentação HTML Offline & Release Multi-Arquitetura `v4.2.0-threaded.2`

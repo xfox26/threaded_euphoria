@@ -34,6 +34,27 @@ procedure sleep_worker(atom secs)
 	thread_sleep(secs)
 end procedure
 
+function fpu_precision_probe(atom base, atom eps)
+	integer gt = ((base + eps) > base)
+	integer chk = 0
+	for py = 0 to 15 do
+		atom cy = -1.2 + (2.4 * py) / 15.0
+		for px = 0 to 31 do
+			atom cx = -2.0 + (3.0 * px) / 31.0
+			atom zx = 0.0, zy = 0.0
+			integer it = 0
+			while it < 200 and (zx * zx + zy * zy) <= 4.0 do
+				atom nx = zx * zx - zy * zy + cx
+				zy = 2.0 * zx * zy + cy
+				zx = nx
+				it += 1
+			end while
+			chk += it
+		end for
+	end for
+	return {gt, chk}
+end function
+
 -- 1. Main thread identity & CPU count
 test_equal("main thread_self is 0", 0, thread_self())
 test_true("thread_cpu_count >= 1", thread_cpu_count() >= 1)
@@ -105,5 +126,14 @@ test_equal("t_susp untouched by join_all", THREAD_SUSPENDED, thread_status(t_sus
 test_equal("start t_susp for cleanup", 1, thread_start(t_susp))
 sequence r_susp = thread_join(t_susp)
 test_equal("t_susp finished cleanly", JOIN_OK, r_susp[1])
+
+-- 7. Floating-point precision parity between main thread and worker threads
+--    (Guards against Windows MinGW-w64 x87 64-bit vs 53-bit FCW drift)
+sequence fpu_main = fpu_precision_probe(1.0, 1e-17)
+atom t_fpu = thread_create(routine_id("fpu_precision_probe"), {1.0, 1e-17}, 1)
+sequence r_fpu = thread_join(t_fpu)
+test_equal("fpu worker JOIN_OK", JOIN_OK, r_fpu[1])
+test_equal("fpu precision bit-exact parity (1.0 + 1e-17 > 1.0)", fpu_main[1], r_fpu[2][1])
+test_equal("fpu iterative checksum bit-exact parity", fpu_main[2], r_fpu[2][2])
 
 test_report()

@@ -14,7 +14,7 @@
   "phase_5b_verified_commit": "45c0eb2d",
   "release_tag": "v4.2.0-threaded.2",
   "release_url": "https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.2",
-  "last_updated": "2026-12-15T23:55:00-03:00",
+  "last_updated": "2026-12-16T00:28:00-03:00",
   "current_phase": "phase_5_released_v4.2.0-threaded.2",
   "next_phase": "maintenance_and_future_v3_features",
   "code_scanning_alerts_fixed": 29,

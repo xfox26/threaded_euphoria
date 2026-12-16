@@ -2042,6 +2042,18 @@ static _Atomic int eu_crash_policy = EU_THREAD_CRASH_ISOLATE;
 static eu_thread_entry_t eu_main_entry;
 static _Atomic int eu_main_inited = 0;
 
+#if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))
+/*
+ * MinGW-w64 CRT initializes the main thread's x87 FPU control word to 64-bit
+ * extended precision (FCW = 0x037F) for 80-bit `long double` (`eudouble`),
+ * whereas Win32 `_beginthreadex()` starts worker threads in MSVC's 53-bit
+ * default (0x027F). Capture the main thread's exact FCW once and restore it
+ * at worker startup so floating-point results match bit-for-bit (without
+ * modifying foreign C threads).
+ */
+static uint16_t eu_main_x87_fcw = 0x037F;
+#endif
+
 /* Foreign C-thread auto-attach baseline snapshot & OS TLS destructor key */
 typedef struct eu_foreign_snap_box {
 	_Atomic int refcount;
@@ -2150,6 +2162,13 @@ void eu_thread_runtime_init(void)
 				eu_foreign_tls_key_ready = 1;
 			}
 		}
+#if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))
+		if (!eu_tls_is_worker) {
+			uint16_t fcw = 0x037F;
+			__asm__ __volatile__ ("fnstcw %0" : "=m" (fcw));
+			eu_main_x87_fcw = fcw;
+		}
+#endif
 		atomic_store(&eu_main_inited, 1);
 	}
 	eu_os_mutex_unlock(&eu_threads_mutex);
@@ -2483,6 +2502,13 @@ static void eu_worker_trampoline(void *arg)
 	jmp_buf err_jmp;
 	object args_seq = NOVALUE;
 	object ret_val = 0;
+
+#if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))
+	{
+		uint16_t fcw = eu_main_x87_fcw;
+		__asm__ __volatile__ ("fldcw %0" : : "m" (fcw));
+	}
+#endif
 
 	eu_tls_attached = 1;
 	eu_tls_is_worker = 1;

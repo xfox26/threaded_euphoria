@@ -193,8 +193,23 @@ Cooperative multitasking is much safer, and requires far fewer expensive
 locking operations. Tasks relinquish control at safe points once they have
 completed a logical operation.
 
+=== Native Multithreading and Hybrid Concurrency
+
+In **Threaded Euphoria**, cooperative multitasking and true multi-core OS
+multithreading work side by side. If your program needs real parallel execution
+across multiple CPU cores or non-blocking C library calls, see the mini-guide
+[[:Native Multithreading in Euphoria]] and the [[:Native Multithreading]]
+(##std/thread.e##) module.
+
+Threaded Euphoria avoids the classic shared-global data race described above by
+isolating heaps and module globals per OS thread, while providing safe
+communication primitives (mailboxes, Go-style channels, synchronized shared
+variables, and mutexes). Moreover, the cooperative ##task_*## scheduler is
+thread-local: every native OS thread can run its own independent set of
+cooperative tasks simultaneously (hybrid M:N concurrency).
+
 === Summary
 
 For a complete function reference, refer to the Library Documentation
-[[:Multitasking]].
+[[:Multitasking]] and [[:Native Multithreading]].
 

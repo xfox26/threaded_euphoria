@@ -1,125 +1,154 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd">
-<!--
-
-	Nonzero1.0 by nodethirtythree design
-	http://www.nodethirtythree.com
-	missing in a maze
-
--->
-<html>
+<!DOCTYPE html>
+<html lang="en">
 <head>
-	<meta http-equiv="content-type" content="text/html; charset=iso-8859-1" />
-	<title>OpenEuphoria: @@title@@</title>
-	<meta name="keywords" content="" />
-	<meta name="description" content="" />
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>@@title@@ — Offline Manual</title>
 	<link rel="stylesheet" type="text/css" href="style.css" />
 	<script src="js/search.js" type="text/javascript"></script>
 </head>
 <body>
-<div id="header">
-		<div id="header_inner" class="fluid">
+	<header id="header">
+		<div id="header_inner">
 			<div id="logo">
-				<h1><a href="index.html"><span>Open</span>Euphoria Manual</a></h1>
+				<h1><a href="index.html"><span>Threaded</span> Euphoria Manual</a></h1>
 				<h2>@@title@@</h2>
 			</div>
+			<nav class="quick-nav" aria-label="Quick navigation">
+				<a href="index.html">TOC</a>
+				<a href="threading.html">Threading Guide</a>
+				<a href="std_thread.html">std/thread</a>
+				<a href="std_try.html">std/try</a>
+				<a href="apiref.html">API Reference</a>
+				<a href="key_index.html">Index</a>
+			</nav>
 		</div>
-	</div>
+	</header>
 
-	<div id="main">
-		<div id="main_inner" class="fluid">
+	<main id="main">
+		<div id="main_inner">
 			<div id="docs">
-	<form method=get action="javascript:void(0)" onsubmit="search(srchval); return false;">
-	<table width="100%" border=0 padding=0 cellpadding=0>
-		<tr align="left">
-			<td>
-			<b>routine</b> or <b>constant</b> name search</td>
-		</tr>
-		<tr>	
-			<td><input type=text name=srchval value=""><input type=submit></td>
-		</tr>
-		<tr>
-		<td><span id="searchresults" name="searchresults"></td></span>
-	</table>
-	</form>
-						<!-- BEGIN NAV -->
-						<div class="doc-tools">
-							<table border=0 padding=0 cellpadding=0 width="100%">
-								<tr>
-									<td><a href="@@previous@@"><img src="images/prev.png" /></a></td>
-									<td><a href="@@currchap@@">Up</a></td>
-									<td><a href="@@next@@"><img src="images/next.png" /></a></td>
-									<!-- Spacer -->
-									<td width="100%" colspan="3">&nbsp;</td>
-									<td><a href="index.html">TOC</a></td>
-									<td><a href="key_index.html">Index</a></td>
-								</tr>
-								<tr>
-									<td width="20%" colspan="3">
-										&lt;&lt;
-										<a href="@@prevchap@@">@@pctext@@</a>
-									</td>
-									<td width="20%">
-										&lt;
-										<a href="@@previous@@">@@pptext@@</a>
-									</td>
-									<td width="20%">
-										Up: <a href="@@currchap@@">@@chaptext@@</a>
-									</td>
-									<td width="20%">
-										<a href="@@next@@">@@nptext@@</a>
-										&gt;
-									</td>
-									<td width="20%" colspan="2">
-										<a href="@@nextchap@@">@@nctext@@</a>
-										&gt;&gt;
-									</td>
-								</tr>
-							</table>
+				<div class="search-bar">
+					<form method="get" action="javascript:void(0)" onsubmit="return euLiveSearchSubmit();">
+						<label for="srchval" class="search-label">Search routines, constants, or topics:</label>
+						<div class="search-input-wrap">
+							<input id="srchval" name="srchval" type="search" autocomplete="off" placeholder="e.g. thread_create, chan_select, mutex_lock, shared_freeze..." oninput="euLiveSearch(this.value)" onkeydown="euLiveSearchKey(event)" />
+							<button type="submit">Search</button>
 						</div>
-						<!-- END NAV -->
+						<div id="searchresults" class="search-results" aria-live="polite"></div>
+					</form>
+				</div>
 
-						<div class="body">
-							@@body@@
-						</div>
+				<!-- BEGIN NAV -->
+				<nav class="doc-tools" aria-label="Page navigation">
+					<div class="nav-row">
+						<a class="nav-btn" href="@@prevchap@@" title="Previous chapter">&laquo; @@pctext@@</a>
+						<a class="nav-btn" href="@@previous@@" title="Previous page">&lsaquo; @@pptext@@</a>
+						<a class="nav-btn nav-up" href="@@currchap@@" title="Up">Up: @@chaptext@@</a>
+						<a class="nav-btn" href="@@next@@" title="Next page">@@nptext@@ &rsaquo;</a>
+						<a class="nav-btn" href="@@nextchap@@" title="Next chapter">@@nctext@@ &raquo;</a>
+					</div>
+				</nav>
+				<!-- END NAV -->
 
-						<!-- BEGIN NAV -->
-						<div class="doc-tools">
-							<table border=0 padding=0 cellpadding=0 width="100%">
-								<tr>
-									<td><a href="@@previous@@"><img src="images/prev.png" /></a></td>
-									<td><a href="@@currchap@@">Up</a></td>
-									<td><a href="@@next@@"><img src="images/next.png" /></a></td>
-									<!-- Spacer -->
-									<td width="100%" colspan="3">&nbsp;</td>
-									<td><a href="index.html">TOC</a></td>
-									<td><a href="key_index.html">Index</a></td>
-								</tr>
-								<tr>
-									<td width="20%" colspan="3">
-										&lt;&lt;
-										<a href="@@prevchap@@">@@pctext@@</a>
-									</td>
-									<td width="20%">
-										&lt;
-										<a href="@@previous@@">@@pptext@@</a>
-									</td>
-									<td width="20%">
-										Up: <a href="@@currchap@@">@@chaptext@@</a>
-									</td>
-									<td width="20%">
-										<a href="@@next@@">@@nptext@@</a>
-										&gt;
-									</td>
-									<td width="20%" colspan="2">
-										<a href="@@nextchap@@">@@nctext@@</a>
-										&gt;&gt;
-									</td>
-								</tr>
-							</table>
-						</div>
-						<!-- END NAV -->
+				<article class="body">
+					@@body@@
+				</article>
+
+				<!-- BEGIN NAV -->
+				<nav class="doc-tools doc-tools-bottom" aria-label="Page navigation">
+					<div class="nav-row">
+						<a class="nav-btn" href="@@prevchap@@" title="Previous chapter">&laquo; @@pctext@@</a>
+						<a class="nav-btn" href="@@previous@@" title="Previous page">&lsaquo; @@pptext@@</a>
+						<a class="nav-btn nav-up" href="@@currchap@@" title="Up">Up: @@chaptext@@</a>
+						<a class="nav-btn" href="@@next@@" title="Next page">@@nptext@@ &rsaquo;</a>
+						<a class="nav-btn" href="@@nextchap@@" title="Next chapter">@@nctext@@ &raquo;</a>
+					</div>
+				</nav>
+				<!-- END NAV -->
 			</div>
 		</div>
-	</div>
+	</main>
+
+	<footer id="footer">
+		<div id="footer_inner">
+			Threaded Euphoria v4.2.0 Offline Manual &middot;
+			<a href="index.html">Table of Contents</a> &middot;
+			<a href="threading.html">Threading Guide</a> &middot;
+			<a href="key_index.html">Alphabetical Index</a>
+		</div>
+	</footer>
+
+	<script type="text/javascript">
+	(function() {
+		var keysCache = null;
+		function getKeys() {
+			if (!keysCache && typeof index === 'object' && index !== null) {
+				keysCache = Object.keys(index);
+			}
+			return keysCache || [];
+		}
+		function escHtml(s) {
+			return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+		}
+		function renderResults(q) {
+			var box = document.getElementById('searchresults');
+			if (!box) return null;
+			q = (q || '').trim();
+			if (!q) {
+				box.innerHTML = '';
+				box.style.display = 'none';
+				return null;
+			}
+			var ql = q.toLowerCase();
+			var keys = getKeys();
+			var exact = [], prefix = [], substr = [];
+			for (var i = 0; i < keys.length; i++) {
+				var k = keys[i];
+				var kl = k.toLowerCase();
+				if (kl === ql) exact.push(k);
+				else if (kl.indexOf(ql) === 0) prefix.push(k);
+				else if (kl.indexOf(ql) !== -1) substr.push(k);
+			}
+			var hits = exact.concat(prefix, substr);
+			if (hits.length === 0) {
+				box.innerHTML = '<div class="search-empty">No matches for <strong>' + escHtml(q) + '</strong>.</div>';
+				box.style.display = 'block';
+				return null;
+			}
+			var limit = Math.min(hits.length, 15);
+			var firstHref = null;
+			var html = '<div class="search-meta">Showing ' + limit + ' of ' + hits.length + ' match' + (hits.length === 1 ? '' : 'es') + ':</div><ul>';
+			for (var h = 0; h < limit; h++) {
+				var sym = hits[h];
+				var entries = index[sym];
+				for (var e = 0; e < entries.length; e++) {
+					var r = entries[e];
+					var href = r[0] + '.html#' + r[1];
+					if (!firstHref) firstHref = href;
+					html += '<li><a href="' + escHtml(href) + '"><span class="sr-sym">' + escHtml(sym) + '</span> <span class="sr-sec">' + escHtml(r[2]) + '</span></a></li>';
+				}
+			}
+			html += '</ul>';
+			box.innerHTML = html;
+			box.style.display = 'block';
+			return firstHref;
+		}
+		window.euLiveSearch = function(val) { renderResults(val); };
+		window.euLiveSearchSubmit = function() {
+			var inp = document.getElementById('srchval');
+			var href = renderResults(inp ? inp.value : '');
+			if (href) window.location.href = href;
+			return false;
+		};
+		window.euLiveSearchKey = function(ev) {
+			if (ev && ev.key === 'Escape') {
+				var inp = document.getElementById('srchval');
+				if (inp) inp.value = '';
+				renderResults('');
+			}
+		};
+	})();
+	</script>
 </body>
 </html>

@@ -6,6 +6,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-15
 
+### Documentação HTML Offline & Release Multi-Arquitetura `v4.2.0-threaded.2`
+- **Novo conteúdo no manual oficial (`docs/` + `include/std/`):**
+  - `docs/threading.txt`: novo mini-guia completo *"Native Multithreading in Euphoria"* cobrindo arquitetura 1:1 com heaps/globais isolados, snapshot no spawn, ciclo de vida (`thread_*`), mailboxes, canais estilo Go & `chan_select`, `shared_*` + `shared_add`, `shared_freeze`/`frozen_*`, mutexes & condvars, `pool_*`, isolamento de erros + `std/try.e`, modo híbrido com `task_*` cooperativo e C FFI/callbacks.
+  - `include/std/thread.e` e `include/std/try.e`: todos os docstrings das rotinas e constantes convertidos para o formato nativo EuDoc/Creole (`Parameters`, `Returns`, `Comments`, `Example 1`, `See Also`, links cruzados `[[:...]]`) sem alterar o código executável.
+  - `docs/tasking.txt`, `docs/welcome.txt`, `docs/release/4.2.0.txt` e `docs/manual.af`: atualizados para `Threaded Euphoria v4.2.0`, incluindo `std/thread.e`, `std/try.e`, `docs/threading.txt` e os 9 demos de `demo/threads/01..09`.
+- **Refino Moderno do Manual Offline (Opção 2 — 100% offline `file://`):**
+  - `docs/offline-template.html` e `docs/style.css`: HTML5 + UTF-8 preservando a paleta clássica do OpenEuphoria (`#184366` / `#2f8e65`), cabeçalho responsivo com atalhos rápidos (`TOC`, `Threading Guide`, `std/thread`, `std/try`, `API Reference`, `Index`), busca instantânea ao digitar sobre `js/search.js` (sem dependências externas; `prototype.js`/`scriptaculous.js` mortos removidos dos pacotes) e **218 páginas HTML** geradas com zero links quebrados (sem PDF).
+- **Rebuild, empacotamento e smoke-test nas 6 plataformas (`v4.2.0-threaded.2`):**
+  - Todas as 6 plataformas (`linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`, `windows-x64`, `windows-x86`) recompiladas com as correções CodeQL (`fdedab68`), empacotadas com `docs/html/` + `SHA256SUMS.txt` e validadas out-of-the-box sem `-i` (`demo/threads/01_hello_threads.ex` + `demo/threads/04_error_isolation_and_try.ex`) via nativo, QEMU (`i386`/`aarch64`/`arm`) e WSL2 Windows interop (`-batch`).
+  - Release oficial publicado em https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.2 com 7 assets.
+
 ### Segurança & Qualidade — Correção dos 29 Alertas CodeQL (Code Scanning)
 - **Auditoria completa dos 29 alertas abertos no GitHub Code Scanning (CodeQL):** confirmado via `git blame` que 0 alertas vieram do código de multithreading (todos os 29 eram herdados do código legado upstream do OpenEuphoria).
 - **Bugs reais corrigidos no runtime C:**

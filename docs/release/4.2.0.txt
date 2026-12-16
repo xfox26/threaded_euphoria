@@ -1,4 +1,53 @@
-== Version 4.2 Date TBD
+== Version 4.2.0 (Threaded Euphoria)
 
-=== Bug Fixes
-* correctly identify which arch defines to define even after cross translating from one to another or translating from 4.0... ticket 1017. 
+=== Native Multithreading Highlights
+
+* **True 1:1 OS Multithreading (##std/thread.e##):** Native parallel execution
+  across all CPU cores in both the interpreter (##eui##) and the C translator
+  (##euc##) using POSIX ##pthreads## on Linux and Win32 threads, ##SRWLOCK##,
+  and ##CONDITION_VARIABLE## on Windows (with zero external DLL dependencies).
+* **Memory-Safe Isolation:** Every thread owns an isolated heap, allocator
+  cache, and snapshot of initialized module globals, eliminating data races on
+  ordinary Euphoria values and reference counts.
+* **Go-Style Channels & Multiplexing:** Added buffered and unbuffered channels
+  (##chan_create##, ##chan_send##, ##chan_try_send##, ##chan_recv##,
+  ##chan_try_recv##, ##chan_close##, ##chan_len##, ##chan_cap##,
+  ##chan_destroy##) and multi-channel ##chan_select## with optional timeout.
+* **Per-Thread Direct Mailboxes:** Built-in FIFO mailbox on every thread
+  including the main thread (##thread_send##, ##thread_recv##,
+  ##thread_try_recv##).
+* **Synchronization & Shared Data:** Added ##mutex_*##, ##cond_*## (with
+  ##cond_timedwait##), synchronized ##shared_*## variables (including atomic
+  ##shared_add##), zero-copy read-only ##shared_freeze## / ##frozen_*##
+  sequences, and reusable thread pools (##pool_*##).
+* **Error Isolation & ##std/try.e##:** Worker runtime errors are isolated by
+  default (##THREAD_CRASH_ISOLATE##) and returned via ##thread_join##; added
+  pure-Euphoria ##std/try.e## (##try_call##, ##try_proc##, ##try_or##) with
+  automatic global rollback.
+* **Hybrid Cooperative Tasks:** Each OS thread runs its own independent
+  cooperative ##task_*## scheduler (migrated Linux translated tasks to POSIX
+  ##ucontext## fibers, mirroring Win32 Fibers).
+* **Thread-Safe C FFI & Foreign Callbacks:** Hardened ##open_dll##,
+  ##define_c_*##, ##c_func##/##c_proc##, and ##call_back()## for concurrent
+  execution, including automatic context attach/cleanup for callbacks invoked
+  from foreign C threads.
+* **Progressive Demo Suite:** Added 9 didactic demos under ##demo/threads/##
+  (including a native multithreaded Win32 GUI demo).
+
+=== Multi-Architecture & Security Fixes
+
+* **6 Verified Target Platforms:** Built and verified on ##linux-x64##,
+  ##linux-x86##, ##linux-arm64## (native 88-byte AArch64 callback trampoline),
+  ##linux-arm## (ARMv7 glibc 2.38+ compatibility), ##windows-x64##, and
+  ##windows-x86## (32-bit PIE-safe callbacks and ##msvcrt## cdecl fixes).
+* **GCC 14 Compatibility:** Resolved strict type and implicit declaration
+  errors in ##be_pcre.c##, ##be_rterror.c##, ##compile.e##, and
+  ##include/euphoria.h##.
+* **Upstream Bug & CodeQL Security Fixes:** Fixed 64-bit ##eustart_time##
+  global buffer overflow (##be_machine.c##), fixed uninitialized
+  ##debug_space## / overflowing ##snprintf## in ##analyze_switch()##
+  (##be_execute.c##), fixed missing ##MAX_OPCODE## argument in ##RTFatal##,
+  eliminated pointer-overflow UB in ##memcopy()## (##be_runtime.c##), and
+  resolved all 29 legacy CodeQL code-scanning alerts.
+* Correctly identify which arch defines to define even after cross translating
+  from one to another or translating from 4.0 (ticket 1017).

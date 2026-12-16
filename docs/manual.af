@@ -29,7 +29,7 @@
 #
 
 # Output file generation options
-:@@(title Euphoria v4.1)@
+:@@(title Threaded Euphoria v4.2.0)@
 
 ifdef HTML
 :%%maxnumlevel = 4
@@ -48,7 +48,7 @@ end ifdef
 
 ########
 :%%output=eu_intro
-:= Euphoria Programming Language v4.1
+:= Threaded Euphoria Programming Language v4.2.0
 :@[toc|]
 :<<LEVELTOC level=1 depth=4>>
 
@@ -137,6 +137,15 @@ ifdef HTML
 ../demo/net/udp_client.ex
 ../demo/net/udp_server.ex
 ../demo/net/wget.ex
+../demo/threads/01_hello_threads.ex
+../demo/threads/02_mailbox_and_shared.ex
+../demo/threads/03_channels_pipeline.ex
+../demo/threads/04_error_isolation_and_try.ex
+../demo/threads/05_select_and_cond.ex
+../demo/threads/06_thread_pool_and_frozen.ex
+../demo/threads/07_hybrid_tasks_and_ffi.ex
+../demo/threads/08_stress_massive_threads.ex
+../demo/threads/09_win32_gui_threads.ex
 end ifdef
 
 ../docs/debug.txt
@@ -144,6 +153,7 @@ end ifdef
 ../docs/e2c.txt
 ../docs/dynamic.txt
 ../docs/tasking.txt
+../docs/threading.txt
 ../docs/database.txt
 ../docs/preproc.txt
 ../docs/trouble.txt
@@ -180,6 +190,8 @@ end ifdef
 ../include/std/pipeio.e
 ../include/std/pretty.e
 ../include/std/task.e
+../include/std/thread.e
+../include/std/try.e
 ../include/std/types.e
 ../include/std/utils.e
 

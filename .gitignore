@@ -26,8 +26,8 @@ tests/unittest.log
 tests/*-translated
 tests/*.exe
 builds
-dist/
-release/
+/dist/
+/release/
 *.o
 *.obj
 *.tmp

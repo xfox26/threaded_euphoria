@@ -46,6 +46,12 @@ free to modify it, add features, and redistribute it as you wish.
 ; Multi-platform
 : Euphoria programs run under Windows, Linux, OS/X, FreeBSD, NetBSD, OpenBSD
 and can be easily ported to any platform supporting GCC.
+; Multithreaded
+: Threaded Euphoria adds true 1:1 OS-level parallel multithreading with
+isolated per-thread heaps and globals, per-thread mailboxes, Go-style
+channels and ##chan_select##, mutexes, condition variables, zero-copy frozen
+sequences, reusable thread pools, and isolated try/catch via
+[[:Native Multithreading in Euphoria]].
 ; Stand-alone
 : You can make a single, stand-alone executable
 file from your program.

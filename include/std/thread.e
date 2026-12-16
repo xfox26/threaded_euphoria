@@ -1,10 +1,24 @@
 --****
--- == Native Multithreading (`std/thread.e`)
+-- == Native Multithreading
 --
--- Native OS multithreading for Threaded Euphoria (Linux pthreads & Windows Win32 threads).
--- Provides isolated per-thread heaps/globals with parent snapshot at spawn,
--- direct per-thread mailboxes, synchronized shared variables (`shared_*` + atomic `shared_add`),
--- Go-style buffered/unbuffered channels (`chan_*`), and mutexes (`mutex_*`).
+-- <<LEVELTOC level=2 depth=4>>
+--
+-- === General Notes
+--
+-- Native OS multithreading for Threaded Euphoria (Linux POSIX ##pthreads## and
+-- Windows Win32 native threads, ##SRWLOCK##, and ##CONDITION_VARIABLE##).
+--
+-- Every worker thread runs on a real 1:1 OS thread with an isolated heap and
+-- an isolated snapshot of initialized module globals taken at spawn time.
+-- Cross-thread communication and synchronization are performed safely through
+-- per-thread mailboxes (##thread_send## / ##thread_recv##), Go-style channels
+-- (##chan_*## and ##chan_select##), synchronized shared variables (##shared_*##
+-- and atomic ##shared_add##), zero-copy read-only frozen sequences
+-- (##shared_freeze## / ##frozen_*##), mutexes (##mutex_*##), condition
+-- variables (##cond_*##), and reusable thread pools (##pool_*##).
+--
+-- For a complete architectural guide and usage patterns, see the mini-guide
+-- [[:Native Multithreading in Euphoria]].
 --
 
 namespace thread
@@ -61,399 +75,876 @@ constant
 	M_FROZEN_DESTROY      = 347
 
 --****
--- === Public Constants
+-- === Constants
+--
 
--- Thread lifecycle states (returned by `thread_status`)
 public constant
+	--** Thread ID is unknown, invalid, or has already been joined and recycled.
 	THREAD_NOT_FOUND = -1,
+	--** Thread was created with ##auto_start = 0## and has not been started yet.
 	THREAD_SUSPENDED =  0,
+	--** Thread is currently executing on an OS thread.
 	THREAD_RUNNING   =  1,
+	--** Thread has completed normally and is waiting to be joined.
 	THREAD_FINISHED  =  2,
+	--** Thread terminated due to a captured runtime error (see [[:thread_error]]).
 	THREAD_ERROR     =  3
 
--- Worker runtime error policies (`thread_set_crash_policy` / `thread_get_crash_policy`)
 public constant
+	--** Default crash policy: capture worker runtime errors without terminating the process.
 	THREAD_CRASH_ISOLATE = 0,
+	--** Strict crash policy: terminate the entire process immediately if any worker fails.
 	THREAD_CRASH_ABORT   = 1
 
--- Channel and mailbox operation status codes
 public constant
+	--** Channel has been closed.
 	CHAN_CLOSED = -1,
+	--** Channel or mailbox currently has no queued elements (non-blocking receive).
 	CHAN_EMPTY  =  0,
+	--** Channel buffer is currently full (non-blocking send).
 	CHAN_FULL   =  0,
+	--** Channel or mailbox send/receive operation succeeded.
 	CHAN_OK     =  1
 
--- `chan_select` operation & result tags
 public constant
+	--** [[:chan_select]] result tag: the selected channel is closed.
 	SELECT_CLOSED  = -1,
+	--** [[:chan_select]] result tag: timeout elapsed (or no case ready on poll).
 	SELECT_TIMEOUT =  0,
+	--** [[:chan_select]] case & result tag: receive operation on a channel.
 	SELECT_RECV    =  1,
+	--** [[:chan_select]] case & result tag: send operation on a channel.
 	SELECT_SEND    =  2
 
--- `thread_join` result tag (`{JOIN_OK, value}` or `{JOIN_ERROR, error_message}`)
 public constant
+	--** [[:thread_join]] / [[:pool_await]] result tag indicating a captured error: ##{JOIN_ERROR, message}##.
 	JOIN_ERROR = 0,
+	--** [[:thread_join]] / [[:pool_await]] result tag indicating normal completion: ##{JOIN_OK, value}##.
 	JOIN_OK    = 1
 
 --****
--- === Thread Lifecycle & Control
+-- === Thread Lifecycle and Control
+--
 
 --**
 -- Create a native OS worker thread.
--- By default (`auto_start = 0`), the thread starts in `THREAD_SUSPENDED` state
--- until `thread_start(tid)` is called (mirroring `task_create`).
--- Pass `auto_start = 1` to start execution immediately.
--- Accepts both `procedure` and `function` routine IDs.
+--
+-- Parameters:
+-- 		# ##rid## : an integer, the ##routine_id## of a Euphoria procedure or function.
+-- 		# ##args## : a sequence of arguments to pass to ##rid## (default ##{}##).
+-- 		# ##auto_start## : an integer, ##0## (default) to start suspended like ##task_create##,
+-- 		  or ##1## to start executing immediately.
+--
+-- Returns:
+-- An **atom**, the positive thread ID assigned to the new worker thread.
+--
+-- Comments:
+-- The new worker thread receives an isolated snapshot of the spawning thread's
+-- initialized module globals so all standard library modules work safely inside
+-- workers without data races.
+--
+-- Example 1:
+-- <eucode>
+-- include std/thread.e
+--
+-- function square(integer x)
+--     return x * x
+-- end function
+--
+-- atom tid = thread_create(routine_id("square"), {9}, 1)
+-- sequence res = thread_join(tid) -- {JOIN_OK, 81}
+-- </eucode>
+--
+-- See Also:
+-- [[:thread_start]], [[:thread_join]], [[:thread_status]], [[:pool_create]]
 public function thread_create(integer rid, sequence args = {}, integer auto_start = 0)
 	return machine_func(M_THREAD_CREATE, {rid, args, auto_start})
 end function
 
 --**
 -- Start a previously created suspended thread.
--- Returns `1` on success, `0` if invalid or already started.
+--
+-- Parameters:
+-- 		# ##tid## : an atom, thread ID returned by [[:thread_create]].
+--
+-- Returns:
+-- An **integer**, ##1## on success, or ##0## if ##tid## is invalid or already started.
+--
+-- See Also:
+-- [[:thread_create]], [[:thread_join]], [[:thread_status]]
 public function thread_start(atom tid)
 	return machine_func(M_THREAD_START, tid)
 end function
 
 --**
--- Wait for thread `tid` to finish and collect its result.
--- Returns `{JOIN_OK, value}` (where `value` is `0` for procedures)
--- or `{JOIN_ERROR, error_message}`.
+-- Block until worker thread ##tid## finishes and collect its result.
+--
+-- Parameters:
+-- 		# ##tid## : an atom, thread ID returned by [[:thread_create]].
+--
+-- Returns:
+-- A 2-element **sequence**:
+-- * ##{JOIN_OK, value}## if the thread completed normally (##value## is ##0## for procedures).
+-- * ##{JOIN_ERROR, error_message}## if the thread raised a captured runtime error.
+--
+-- Comments:
+-- Joining releases the worker's OS thread handle and internal slot. Every
+-- created thread should be joined with ##thread_join## or [[:thread_join_all]].
+--
+-- See Also:
+-- [[:thread_create]], [[:thread_join_all]], [[:thread_error]], [[:JOIN_OK]], [[:JOIN_ERROR]]
 public function thread_join(atom tid)
 	return machine_func(M_THREAD_JOIN, tid)
 end function
 
 --**
--- Wait for all running/finished worker threads (other than the calling thread).
--- Suspended threads are not started.
+-- Wait for all running or finished worker threads (other than the calling thread).
+--
+-- Comments:
+-- Threads still in the ##THREAD_SUSPENDED## state are not started.
+--
+-- See Also:
+-- [[:thread_join]], [[:thread_list]]
 public procedure thread_join_all()
 	machine_proc(M_THREAD_JOIN_ALL, 0)
 end procedure
 
 --**
--- Return the current thread ID (`0` for the main thread, `>= 1` for workers).
+-- Return the ID of the currently executing thread.
+--
+-- Returns:
+-- An **atom**: ##0## for the main thread, or a positive integer (##>= 1##) for worker threads.
+--
+-- See Also:
+-- [[:thread_list]], [[:thread_send]]
 public function thread_self()
 	return machine_func(M_THREAD_SELF, 0)
 end function
 
 --**
--- Return the current status (`THREAD_*`) of thread `tid`.
+-- Query the lifecycle state of thread ##tid##.
+--
+-- Parameters:
+-- 		# ##tid## : an atom, the thread ID to query.
+--
+-- Returns:
+-- An **integer**, one of [[:THREAD_SUSPENDED]], [[:THREAD_RUNNING]],
+-- [[:THREAD_FINISHED]], [[:THREAD_ERROR]], or [[:THREAD_NOT_FOUND]].
+--
+-- See Also:
+-- [[:thread_error]], [[:thread_list]]
 public function thread_status(atom tid)
 	return machine_func(M_THREAD_STATUS, tid)
 end function
 
 --**
--- Return the captured error message of thread `tid` if in `THREAD_ERROR`, or `""`.
+-- Retrieve the captured runtime error message of a failed worker thread.
+--
+-- Parameters:
+-- 		# ##tid## : an atom, the thread ID to inspect.
+--
+-- Returns:
+-- A **sequence** containing the captured error text if ##tid## is in the
+-- [[:THREAD_ERROR]] state, or ##""## otherwise.
+--
+-- See Also:
+-- [[:thread_status]], [[:thread_join]], [[:thread_set_crash_policy]]
 public function thread_error(atom tid)
 	return machine_func(M_THREAD_ERROR, tid)
 end function
 
 --**
--- Return a sequence of active/unjoined thread IDs (including `0`).
+-- Return a list of all active or unjoined thread IDs.
+--
+-- Returns:
+-- A **sequence** of thread IDs, including ##0## for the main thread.
+--
+-- See Also:
+-- [[:thread_self]], [[:thread_status]]
 public function thread_list()
 	return machine_func(M_THREAD_LIST, 0)
 end function
 
 --**
--- Hint the OS scheduler to yield the current thread's time slice.
+-- Hint the operating system scheduler to yield the current thread's CPU time slice.
+--
+-- See Also:
+-- [[:thread_sleep]]
 public procedure thread_yield()
 	machine_proc(M_THREAD_YIELD, 0)
 end procedure
 
 --**
--- Sleep only the current thread for `seconds` (supports fractional seconds).
+-- Sleep only the calling OS thread for ##seconds##.
+--
+-- Parameters:
+-- 		# ##seconds## : an atom, duration in seconds (supports fractional values, e.g. ##0.05##).
+--
+-- Comments:
+-- Other native threads continue executing uninterrupted while the calling thread sleeps.
+--
+-- See Also:
+-- [[:thread_yield]]
 public procedure thread_sleep(atom seconds)
 	machine_proc(M_THREAD_SLEEP, seconds)
 end procedure
 
 --**
--- Return the number of logical CPU cores available on the host.
+-- Return the number of logical CPU cores available on the host machine.
+--
+-- Returns:
+-- An **integer**, at least ##1##.
+--
+-- See Also:
+-- [[:pool_create]]
 public function thread_cpu_count()
 	return machine_func(M_THREAD_CPU_COUNT, 0)
 end function
 
 --**
--- Set the global worker crash policy (`THREAD_CRASH_ISOLATE` or `THREAD_CRASH_ABORT`).
+-- Set the process-wide crash policy for runtime errors occurring inside worker threads.
+--
+-- Parameters:
+-- 		# ##policy## : an integer, either [[:THREAD_CRASH_ISOLATE]] (default) or
+-- 		  [[:THREAD_CRASH_ABORT]].
+--
+-- Comments:
+-- Under [[:THREAD_CRASH_ISOLATE]], worker errors are captured and reported via
+-- [[:thread_join]] and [[:thread_error]] without terminating the main process.
+-- Under [[:THREAD_CRASH_ABORT]], any worker runtime error terminates the program immediately.
+--
+-- See Also:
+-- [[:thread_get_crash_policy]], [[:thread_error]], [[:try_call]]
 public procedure thread_set_crash_policy(integer policy)
 	object ignored = machine_func(M_THREAD_CRASH_POLICY, policy)
 	if atom(ignored) then end if
 end procedure
 
 --**
--- Get the current global worker crash policy.
+-- Return the current global worker crash policy.
+--
+-- Returns:
+-- An **integer**, either [[:THREAD_CRASH_ISOLATE]] or [[:THREAD_CRASH_ABORT]].
+--
+-- See Also:
+-- [[:thread_set_crash_policy]]
 public function thread_get_crash_policy()
 	return machine_func(M_THREAD_CRASH_POLICY, -1)
 end function
 
 --****
 -- === Per-Thread Direct Mailbox
+--
 
 --**
--- Send any Euphoria value `msg` to thread `tid`'s built-in mailbox.
--- Returns `1` (`CHAN_OK`) if queued, or `0` if `tid` does not exist or has exited.
+-- Send any Euphoria value ##msg## directly to thread ##tid##'s built-in mailbox.
+--
+-- Parameters:
+-- 		# ##tid## : an atom, destination thread ID (##0## for the main thread).
+-- 		# ##msg## : any Euphoria object (atom, string, or nested sequence).
+--
+-- Returns:
+-- An **integer**, ##1## ([[:CHAN_OK]]) if queued, or ##0## if ##tid## does not exist or has exited.
+--
+-- Comments:
+-- Every thread has an automatic unbounded FIFO mailbox. Values are transported
+-- safely across isolated thread heaps without shared heap pointers.
+--
+-- Example 1:
+-- <eucode>
+-- thread_send(0, {"PROGRESS", 50})
+-- </eucode>
+--
+-- See Also:
+-- [[:thread_recv]], [[:thread_try_recv]], [[:chan_send]]
 public function thread_send(atom tid, object msg)
 	return machine_func(M_THREAD_SEND, {tid, msg})
 end function
 
 --**
 -- Block until a message arrives in the current thread's mailbox and return it.
+--
+-- Returns:
+-- An **object**, the next queued message in FIFO order.
+--
+-- See Also:
+-- [[:thread_send]], [[:thread_try_recv]]
 public function thread_recv()
 	return machine_func(M_THREAD_RECV, 0)
 end function
 
 --**
--- Non-blocking check of the current thread's mailbox.
--- Returns `{CHAN_OK, msg}` or `{CHAN_EMPTY, 0}`.
+-- Perform a non-blocking check of the current thread's mailbox.
+--
+-- Returns:
+-- A 2-element **sequence**:
+-- * ##{CHAN_OK, msg}## if a message was available.
+-- * ##{CHAN_EMPTY, 0}## if the mailbox is currently empty.
+--
+-- See Also:
+-- [[:thread_recv]], [[:thread_send]]
 public function thread_try_recv()
 	return machine_func(M_THREAD_TRY_RECV, 0)
 end function
 
 --****
--- === Synchronized Shared Variables (`shared_*`)
+-- === Synchronized Shared Variables
+--
 
 --**
--- Create a thread-safe shared variable initialized to `initial_val`.
+-- Create a thread-safe shared variable initialized to ##initial_val##.
+--
+-- Parameters:
+-- 		# ##initial_val## : any Euphoria object (default ##0##).
+--
+-- Returns:
+-- An **atom**, handle to the shared variable (pass this handle to worker threads).
+--
+-- Comments:
+-- Destroy the handle with [[:shared_destroy]] when all threads have finished using it.
+--
+-- See Also:
+-- [[:shared_get]], [[:shared_set]], [[:shared_add]], [[:shared_destroy]], [[:shared_freeze]]
 public function shared_create(object initial_val = 0)
 	return machine_func(M_SHARED_CREATE, initial_val)
 end function
 
 --**
--- Read a thread-local copy of the current value stored in `sv`.
+-- Read a thread-local copy of the current value stored in shared variable ##sv##.
+--
+-- Parameters:
+-- 		# ##sv## : an atom, shared variable handle returned by [[:shared_create]].
+--
+-- Returns:
+-- An **object**, a safe thread-local copy of the stored value.
+--
+-- See Also:
+-- [[:shared_set]], [[:shared_add]]
 public function shared_get(atom sv)
 	return machine_func(M_SHARED_GET, sv)
 end function
 
 --**
--- Atomically replace the value stored in `sv`.
+-- Atomically replace the value stored in shared variable ##sv##.
+--
+-- Parameters:
+-- 		# ##sv## : an atom, shared variable handle returned by [[:shared_create]].
+-- 		# ##val## : any Euphoria object to store.
+--
+-- See Also:
+-- [[:shared_get]], [[:shared_add]]
 public procedure shared_set(atom sv, object val)
 	machine_proc(M_SHARED_SET, {sv, val})
 end procedure
 
 --**
--- Atomically add `delta` to a numeric shared variable `sv` and return the new value.
+-- Atomically add ##delta## to a numeric shared variable ##sv## and return the updated value.
+--
+-- Parameters:
+-- 		# ##sv## : an atom, shared variable handle holding a numeric value.
+-- 		# ##delta## : an atom to add (may be negative or floating-point).
+--
+-- Returns:
+-- An **atom**, the new value after addition.
+--
+-- Example 1:
+-- <eucode>
+-- atom counter = shared_create(0)
+-- atom next_val = shared_add(counter, 1) -- atomically increments to 1
+-- </eucode>
+--
+-- See Also:
+-- [[:shared_create]], [[:shared_get]], [[:shared_set]]
 public function shared_add(atom sv, atom delta)
 	return machine_func(M_SHARED_ADD, {sv, delta})
 end function
 
 --**
--- Destroy shared variable handle `sv`.
+-- Destroy shared variable handle ##sv## and release its resources.
+--
+-- Parameters:
+-- 		# ##sv## : an atom, shared variable handle returned by [[:shared_create]].
+--
+-- See Also:
+-- [[:shared_create]]
 public procedure shared_destroy(atom sv)
 	machine_proc(M_SHARED_DESTROY, sv)
 end procedure
 
 --****
--- === Go-Style Channels (`chan_*`)
+-- === Go-Style Channels
+--
 
 --**
--- Create a channel. `capacity = 0` creates an unbuffered synchronous rendezvous channel;
--- `capacity > 0` creates a buffered FIFO channel.
+-- Create a thread-safe Go-style channel.
+--
+-- Parameters:
+-- 		# ##capacity## : an integer buffer size (default ##0##).
+--
+-- Returns:
+-- An **atom**, the channel handle.
+--
+-- Comments:
+-- * ##capacity = 0## creates an **unbuffered** synchronous rendezvous channel where
+--   ##chan_send## blocks until another thread calls ##chan_recv##.
+-- * ##capacity > 0## creates a **buffered** FIFO channel that holds up to ##capacity##
+--   items before senders block.
+--
+-- See Also:
+-- [[:chan_send]], [[:chan_recv]], [[:chan_close]], [[:chan_select]], [[:chan_destroy]]
 public function chan_create(integer capacity = 0)
 	return machine_func(M_CHAN_CREATE, capacity)
 end function
 
 --**
--- Send `val` to channel `ch`, blocking if full (or until received if unbuffered).
--- Returns `CHAN_OK` (`1`) or `CHAN_CLOSED` (`-1`).
+-- Send ##val## to channel ##ch##, blocking if the channel is full (or until received if unbuffered).
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle returned by [[:chan_create]].
+-- 		# ##val## : any Euphoria object to send.
+--
+-- Returns:
+-- An **integer**, [[:CHAN_OK]] (##1##) on success or [[:CHAN_CLOSED]] (##-1##) if closed.
+--
+-- See Also:
+-- [[:chan_try_send]], [[:chan_recv]], [[:chan_close]]
 public function chan_send(atom ch, object val)
 	return machine_func(M_CHAN_SEND, {ch, val})
 end function
 
 --**
--- Non-blocking send on channel `ch`.
--- Returns `CHAN_OK` (`1`), `CHAN_FULL` (`0`), or `CHAN_CLOSED` (`-1`).
+-- Attempt a non-blocking send on channel ##ch##.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+-- 		# ##val## : any Euphoria object to send.
+--
+-- Returns:
+-- An **integer**: [[:CHAN_OK]] (##1##), [[:CHAN_FULL]] (##0##), or [[:CHAN_CLOSED]] (##-1##).
+--
+-- See Also:
+-- [[:chan_send]], [[:chan_try_recv]], [[:chan_select]]
 public function chan_try_send(atom ch, object val)
 	return machine_func(M_CHAN_TRY_SEND, {ch, val})
 end function
 
 --**
--- Receive from channel `ch`, blocking until a value is available or channel is closed.
--- Returns `{CHAN_OK, val}` or `{CHAN_CLOSED, 0}`.
+-- Receive the next value from channel ##ch##, blocking until an item is available or the channel is closed.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Returns:
+-- A 2-element **sequence**:
+-- * ##{CHAN_OK, val}## when a value is received.
+-- * ##{CHAN_CLOSED, 0}## when the channel is closed and all buffered items have been drained.
+--
+-- See Also:
+-- [[:chan_try_recv]], [[:chan_send]], [[:chan_select]]
 public function chan_recv(atom ch)
 	return machine_func(M_CHAN_RECV, ch)
 end function
 
 --**
--- Non-blocking receive on channel `ch`.
--- Returns `{CHAN_OK, val}`, `{CHAN_EMPTY, 0}`, or `{CHAN_CLOSED, 0}`.
+-- Attempt a non-blocking receive from channel ##ch##.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Returns:
+-- A 2-element **sequence**: ##{CHAN_OK, val}##, ##{CHAN_EMPTY, 0}##, or ##{CHAN_CLOSED, 0}##.
+--
+-- See Also:
+-- [[:chan_recv]], [[:chan_try_send]]
 public function chan_try_recv(atom ch)
 	return machine_func(M_CHAN_TRY_RECV, ch)
 end function
 
 --**
--- Close channel `ch` (idempotent) and wake all waiting senders/receivers.
+-- Close channel ##ch## (idempotent) and wake all blocked senders and receivers.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Comments:
+-- Any items already queued in a buffered channel remain readable via [[:chan_recv]]
+-- before ##{CHAN_CLOSED, 0}## is returned. Subsequent sends return [[:CHAN_CLOSED]].
+--
+-- See Also:
+-- [[:chan_is_closed]], [[:chan_destroy]]
 public procedure chan_close(atom ch)
 	machine_proc(M_CHAN_CLOSE, ch)
 end procedure
 
 --**
--- Return `1` if channel `ch` is closed (or invalid), `0` otherwise.
+-- Check whether channel ##ch## has been closed.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Returns:
+-- An **integer**, ##1## if closed (or invalid), ##0## if still open.
+--
+-- See Also:
+-- [[:chan_close]], [[:chan_len]]
 public function chan_is_closed(atom ch)
 	return machine_func(M_CHAN_IS_CLOSED, ch)
 end function
 
 --**
--- Return the number of elements currently queued in channel `ch`.
+-- Return the number of items currently queued inside channel ##ch##.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Returns:
+-- An **integer**, current queue length.
+--
+-- See Also:
+-- [[:chan_cap]]
 public function chan_len(atom ch)
 	return machine_func(M_CHAN_LEN, ch)
 end function
 
 --**
--- Return the buffer capacity of channel `ch` (`0` for unbuffered).
+-- Return the buffer capacity of channel ##ch##.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- Returns:
+-- An **integer**, capacity passed to [[:chan_create]] (##0## for unbuffered channels).
+--
+-- See Also:
+-- [[:chan_len]], [[:chan_create]]
 public function chan_cap(atom ch)
 	return machine_func(M_CHAN_CAP, ch)
 end function
 
 --**
--- Close and destroy channel handle `ch`.
+-- Close and destroy channel handle ##ch##, freeing its internal resources.
+--
+-- Parameters:
+-- 		# ##ch## : an atom, channel handle.
+--
+-- See Also:
+-- [[:chan_create]], [[:chan_close]]
 public procedure chan_destroy(atom ch)
 	machine_proc(M_CHAN_DESTROY, ch)
 end procedure
 
 --****
--- === Mutexes (`mutex_*`)
+-- === Mutexes
+--
 
 --**
--- Create a new mutex handle.
+-- Create a new mutual exclusion lock (mutex).
+--
+-- Returns:
+-- An **atom**, the mutex handle.
+--
+-- See Also:
+-- [[:mutex_lock]], [[:mutex_trylock]], [[:mutex_unlock]], [[:mutex_destroy]], [[:cond_wait]]
 public function mutex_create()
 	return machine_func(M_MUTEX_CREATE, 0)
 end function
 
 --**
--- Acquire mutex `mtx` (blocking until available).
+-- Acquire mutex ##mtx##, blocking until it becomes available.
+--
+-- Parameters:
+-- 		# ##mtx## : an atom, mutex handle returned by [[:mutex_create]].
+--
+-- Comments:
+-- Mutexes are non-recursive; locking the same mutex twice on the same thread
+-- without unlocking will deadlock.
+--
+-- See Also:
+-- [[:mutex_trylock]], [[:mutex_unlock]]
 public procedure mutex_lock(atom mtx)
 	machine_proc(M_MUTEX_LOCK, mtx)
 end procedure
 
 --**
--- Try to acquire mutex `mtx` without blocking.
--- Returns `1` if acquired, `0` if already locked.
+-- Try to acquire mutex ##mtx## without blocking.
+--
+-- Parameters:
+-- 		# ##mtx## : an atom, mutex handle.
+--
+-- Returns:
+-- An **integer**, ##1## if acquired, or ##0## if already held by another thread.
+--
+-- See Also:
+-- [[:mutex_lock]], [[:mutex_unlock]]
 public function mutex_trylock(atom mtx)
 	return machine_func(M_MUTEX_TRYLOCK, mtx)
 end function
 
 --**
--- Release mutex `mtx`.
+-- Release a previously acquired mutex ##mtx##.
+--
+-- Parameters:
+-- 		# ##mtx## : an atom, mutex handle currently held by the calling thread.
+--
+-- See Also:
+-- [[:mutex_lock]], [[:mutex_destroy]]
 public procedure mutex_unlock(atom mtx)
 	machine_proc(M_MUTEX_UNLOCK, mtx)
 end procedure
 
 --**
--- Destroy mutex handle `mtx`.
+-- Destroy mutex handle ##mtx## and release its OS synchronization primitive.
+--
+-- Parameters:
+-- 		# ##mtx## : an atom, mutex handle returned by [[:mutex_create]].
+--
+-- See Also:
+-- [[:mutex_create]]
 public procedure mutex_destroy(atom mtx)
 	machine_proc(M_MUTEX_DESTROY, mtx)
 end procedure
 
 --****
--- === Go-Style Channel Multiplexing (`chan_select`)
+-- === Channel Multiplexing
+--
 
 --**
--- Wait on multiple channel operations simultaneously with optional timeout.
+-- Wait on multiple channel receive and/or send operations simultaneously, with optional timeout.
 --
--- Each element of `cases` can be:
--- * `ch` (atom) — shorthand for receiving from channel `ch`
--- * `{ch}` — receive from channel `ch`
--- * `{SELECT_RECV, ch}` — receive from channel `ch`
--- * `{SELECT_SEND, ch, value}` — send `value` to channel `ch`
+-- Parameters:
+-- 		# ##cases## : a sequence of channel operation descriptors. Each element may be:
+-- 		  * ##ch## (atom) — shorthand for receiving from channel ##ch##.
+-- 		  * ##{ch}## — receive from channel ##ch##.
+-- 		  * ##{SELECT_RECV, ch}## — receive from channel ##ch##.
+-- 		  * ##{SELECT_SEND, ch, value}## — send ##value## to channel ##ch##.
+-- 		# ##timeout_sec## : an atom (default ##-1##):
+-- 		  * ##< 0## — block indefinitely until a case completes or a channel closes.
+-- 		  * ##= 0## — non-blocking poll (immediately returns ##{SELECT_TIMEOUT, 0, 0}## if none ready).
+-- 		  * ##> 0## — wait up to ##timeout_sec## seconds.
 --
--- `timeout_sec`:
--- * `< 0` (default `-1`): block indefinitely until a case completes or a channel closes
--- * `= 0`: non-blocking poll (immediately returns `{SELECT_TIMEOUT, 0, 0}` if none ready)
--- * `> 0`: wait up to `timeout_sec` seconds
+-- Returns:
+-- A 3-element **sequence**:
+-- * ##{SELECT_RECV, case_index, value}## — received ##value## from ##cases[case_index]##.
+-- * ##{SELECT_SEND, case_index, 0}## — sent value to ##cases[case_index]##.
+-- * ##{SELECT_CLOSED, case_index, 0}## — channel at ##cases[case_index]## is closed.
+-- * ##{SELECT_TIMEOUT, 0, 0}## — timed out (or no case ready on poll).
 --
--- Returns a 3-element sequence:
--- * `{SELECT_RECV, case_index, value}` — received `value` from `cases[case_index]`
--- * `{SELECT_SEND, case_index, 0}` — sent value to `cases[case_index]`
--- * `{SELECT_CLOSED, case_index, 0}` — channel at `cases[case_index]` is closed
--- * `{SELECT_TIMEOUT, 0, 0}` — timed out (or no case ready when `timeout_sec = 0`)
+-- Example 1:
+-- <eucode>
+-- sequence r = chan_select({{SELECT_RECV, ch1}, {SELECT_RECV, ch2}}, 0.25)
+-- if r[1] = SELECT_RECV then
+--     printf(1, "Case %d delivered %v\n", {r[2], r[3]})
+-- elsif r[1] = SELECT_TIMEOUT then
+--     puts(1, "Timed out waiting for channels\n")
+-- end if
+-- </eucode>
+--
+-- See Also:
+-- [[:chan_create]], [[:chan_recv]], [[:chan_send]], [[:SELECT_RECV]], [[:SELECT_SEND]], [[:SELECT_TIMEOUT]]
 public function chan_select(sequence cases, atom timeout_sec = -1)
 	return machine_func(M_CHAN_SELECT, {cases, timeout_sec})
 end function
 
 --****
--- === Condition Variables (`cond_*`)
+-- === Condition Variables
+--
 
 --**
 -- Create a new condition variable handle.
+--
+-- Returns:
+-- An **atom**, the condition variable handle.
+--
+-- See Also:
+-- [[:cond_wait]], [[:cond_timedwait]], [[:cond_signal]], [[:cond_broadcast]], [[:cond_destroy]]
 public function cond_create()
 	return machine_func(M_COND_CREATE, 0)
 end function
 
 --**
--- Atomically release `mtx`, wait until `cv` is signaled/broadcast, then reacquire `mtx`.
--- Always call inside a `while` loop checking your predicate to handle spurious wakeups.
+-- Atomically release ##mtx##, wait until ##cv## is signaled or broadcast, then reacquire ##mtx##.
+--
+-- Parameters:
+-- 		# ##cv## : an atom, condition variable handle.
+-- 		# ##mtx## : an atom, mutex handle currently locked by the calling thread.
+--
+-- Comments:
+-- Always invoke ##cond_wait## inside a ##while## loop checking your application
+-- predicate in order to handle spurious wakeups safely.
+--
+-- See Also:
+-- [[:cond_timedwait]], [[:cond_signal]], [[:cond_broadcast]], [[:mutex_lock]]
 public procedure cond_wait(atom cv, atom mtx)
 	machine_proc(M_COND_WAIT, {cv, mtx})
 end procedure
 
 --**
--- Same as `cond_wait`, but waits at most `timeout_sec` seconds.
--- Returns `1` if woken by signal/broadcast, or `0` if timed out.
+-- Wait on condition variable ##cv## for at most ##timeout_sec## seconds.
+--
+-- Parameters:
+-- 		# ##cv## : an atom, condition variable handle.
+-- 		# ##mtx## : an atom, mutex handle currently locked by the calling thread.
+-- 		# ##timeout_sec## : an atom, maximum wait duration in seconds.
+--
+-- Returns:
+-- An **integer**, ##1## if woken by signal/broadcast, or ##0## if the timeout elapsed.
+--
+-- Comments:
+-- Mutex ##mtx## is always reacquired before ##cond_timedwait## returns, regardless
+-- of whether it was signaled or timed out.
+--
+-- See Also:
+-- [[:cond_wait]], [[:cond_signal]], [[:cond_broadcast]]
 public function cond_timedwait(atom cv, atom mtx, atom timeout_sec)
 	return machine_func(M_COND_TIMEDWAIT, {cv, mtx, timeout_sec})
 end function
 
 --**
--- Wake one thread waiting on condition variable `cv`.
+-- Wake one thread currently waiting on condition variable ##cv##.
+--
+-- Parameters:
+-- 		# ##cv## : an atom, condition variable handle.
+--
+-- See Also:
+-- [[:cond_broadcast]], [[:cond_wait]]
 public procedure cond_signal(atom cv)
 	machine_proc(M_COND_SIGNAL, cv)
 end procedure
 
 --**
--- Wake all threads waiting on condition variable `cv`.
+-- Wake all threads currently waiting on condition variable ##cv##.
+--
+-- Parameters:
+-- 		# ##cv## : an atom, condition variable handle.
+--
+-- See Also:
+-- [[:cond_signal]], [[:cond_wait]]
 public procedure cond_broadcast(atom cv)
 	machine_proc(M_COND_BROADCAST, cv)
 end procedure
 
 --**
--- Destroy condition variable handle `cv`.
+-- Destroy condition variable handle ##cv##.
+--
+-- Parameters:
+-- 		# ##cv## : an atom, condition variable handle.
+--
+-- See Also:
+-- [[:cond_create]]
 public procedure cond_destroy(atom cv)
 	machine_proc(M_COND_DESTROY, cv)
 end procedure
 
 --****
--- === Zero-Copy Read-Only Shared Sequences (`shared_freeze` / `frozen_*`)
+-- === Zero-Copy Immutable Shared Sequences
+--
 
 --**
 -- Freeze any Euphoria sequence (or atom) into an immutable, read-only shared handle.
--- Multiple threads can concurrently read elements (`frozen_at`), lengths (`frozen_len`),
--- and slices (`frozen_slice`) with parallel lock-free reader scaling and zero full-sequence copies.
+--
+-- Parameters:
+-- 		# ##val## : any Euphoria object to freeze.
+--
+-- Returns:
+-- An **atom**, handle to the frozen shared structure.
+--
+-- Comments:
+-- Multiple threads can concurrently inspect lengths ([[:frozen_len]]), individual
+-- elements or nested paths ([[:frozen_at]]), and slices ([[:frozen_slice]]) with
+-- parallel reader scaling and zero full-sequence copies.
+--
+-- Example 1:
+-- <eucode>
+-- atom fz = shared_freeze({10, 20, {30, 31}, 40})
+-- integer v = frozen_at(fz, {3, 2}) -- 31
+-- frozen_destroy(fz)
+-- </eucode>
+--
+-- See Also:
+-- [[:frozen_len]], [[:frozen_at]], [[:frozen_slice]], [[:frozen_get]], [[:frozen_destroy]]
 public function shared_freeze(object val)
 	return machine_func(M_SHARED_FREEZE, val)
 end function
 
 --**
--- Return the top-level length of frozen sequence `fz` in O(1) without copying.
+-- Return the top-level length of frozen sequence ##fz## in O(1) without copying.
+--
+-- Parameters:
+-- 		# ##fz## : an atom, handle returned by [[:shared_freeze]].
+--
+-- Returns:
+-- An **integer**, number of top-level elements in ##fz##.
+--
+-- See Also:
+-- [[:shared_freeze]], [[:frozen_at]], [[:frozen_slice]]
 public function frozen_len(atom fz)
 	return machine_func(M_FROZEN_LEN, fz)
 end function
 
 --**
--- Read element at 1-based `index` (integer) or nested path sequence `{i, j, ...}` from `fz`
--- without copying the rest of the frozen sequence.
+-- Read a single element or nested path from frozen sequence ##fz## without copying the rest.
+--
+-- Parameters:
+-- 		# ##fz## : an atom, handle returned by [[:shared_freeze]].
+-- 		# ##index_or_path## : either a 1-based integer index or a sequence of 1-based
+-- 		  indices ##{i, j, ...}## for nested lookups.
+--
+-- Returns:
+-- An **object**, a thread-local copy of only the requested element.
+--
+-- See Also:
+-- [[:shared_freeze]], [[:frozen_len]], [[:frozen_slice]]
 public function frozen_at(atom fz, object index_or_path)
 	return machine_func(M_FROZEN_AT, {fz, index_or_path})
 end function
 
 --**
--- Read slice `start..stop` from frozen sequence `fz` without unpacking the whole sequence.
+-- Read slice ##start_idx..end_idx## from frozen sequence ##fz## without unpacking the whole sequence.
+--
+-- Parameters:
+-- 		# ##fz## : an atom, handle returned by [[:shared_freeze]].
+-- 		# ##start_idx## : an integer, 1-based start index.
+-- 		# ##end_idx## : an integer, 1-based inclusive end index.
+--
+-- Returns:
+-- A **sequence** containing only the requested slice.
+--
+-- See Also:
+-- [[:shared_freeze]], [[:frozen_at]], [[:frozen_get]]
 public function frozen_slice(atom fz, integer start_idx, integer end_idx)
 	return machine_func(M_FROZEN_SLICE, {fz, start_idx, end_idx})
 end function
 
 --**
--- Unpack a thread-local mutable copy of the entire frozen value `fz`.
+-- Unpack a thread-local mutable copy of the entire frozen value ##fz##.
+--
+-- Parameters:
+-- 		# ##fz## : an atom, handle returned by [[:shared_freeze]].
+--
+-- Returns:
+-- An **object**, full mutable copy in the calling thread's heap.
+--
+-- See Also:
+-- [[:shared_freeze]], [[:frozen_at]], [[:frozen_slice]]
 public function frozen_get(atom fz)
 	return machine_func(M_FROZEN_GET, fz)
 end function
 
 --**
--- Release and destroy frozen handle `fz`.
+-- Release and destroy frozen handle ##fz##.
+--
+-- Parameters:
+-- 		# ##fz## : an atom, handle returned by [[:shared_freeze]].
+--
+-- See Also:
+-- [[:shared_freeze]]
 public procedure frozen_destroy(atom fz)
 	machine_proc(M_FROZEN_DESTROY, fz)
 end procedure
 
 --****
--- === Thread Pool (`pool_*`)
+-- === Thread Pool
+--
 
 procedure pool_worker_loop(atom job_ch)
 	while 1 do
@@ -482,8 +973,32 @@ end procedure
 constant POOL_WORKER_RID = routine_id("pool_worker_loop")
 
 --**
--- Create a reusable pool of `num_workers` OS worker threads (defaults to `thread_cpu_count()`).
--- `queue_cap` sets the buffered job queue capacity (defaults to `num_workers * 4`).
+-- Create a reusable pool of OS worker threads.
+--
+-- Parameters:
+-- 		# ##num_workers## : an integer number of worker threads (default ##0## uses [[:thread_cpu_count]]).
+-- 		# ##queue_cap## : an integer capacity of the internal buffered job queue
+-- 		  (default ##0## uses ##num_workers * 4##).
+--
+-- Returns:
+-- A **sequence**, opaque thread pool handle to pass to ##pool_*## routines.
+--
+-- Comments:
+-- Always call [[:pool_shutdown]] when finished to drain remaining jobs and join all workers.
+--
+-- Example 1:
+-- <eucode>
+-- function triple(integer x)
+--     return x * 3
+-- end function
+--
+-- sequence p = pool_create(4)
+-- sequence out = pool_map(p, routine_id("triple"), {1, 2, 3, 4}) -- {3, 6, 9, 12}
+-- pool_shutdown(p)
+-- </eucode>
+--
+-- See Also:
+-- [[:pool_size]], [[:pool_submit]], [[:pool_submit_proc]], [[:pool_await]], [[:pool_map]], [[:pool_shutdown]]
 public function pool_create(integer num_workers = 0, integer queue_cap = 0)
 	if num_workers <= 0 then
 		num_workers = thread_cpu_count()
@@ -504,14 +1019,33 @@ public function pool_create(integer num_workers = 0, integer queue_cap = 0)
 end function
 
 --**
--- Return the number of worker threads in `pool`.
+-- Return the number of worker threads belonging to ##pool##.
+--
+-- Parameters:
+-- 		# ##pool## : a sequence handle returned by [[:pool_create]].
+--
+-- Returns:
+-- An **integer**, number of worker threads in the pool.
+--
+-- See Also:
+-- [[:pool_create]]
 public function pool_size(sequence pool)
 	return length(pool[2])
 end function
 
 --**
--- Submit a function `rid` with `args` to `pool`.
--- Returns a future handle to collect the result via `pool_await(future)`.
+-- Submit a function call to ##pool## and obtain a future handle for its return value.
+--
+-- Parameters:
+-- 		# ##pool## : a sequence handle returned by [[:pool_create]].
+-- 		# ##rid## : an integer, ##routine_id## of a Euphoria function.
+-- 		# ##args## : a sequence of arguments to pass to ##rid## (default ##{}##).
+--
+-- Returns:
+-- An **atom**, future handle to collect via [[:pool_await]].
+--
+-- See Also:
+-- [[:pool_await]], [[:pool_submit_proc]], [[:pool_map]]
 public function pool_submit(sequence pool, integer rid, sequence args = {})
 	atom fut = chan_create(1)
 	integer st = chan_send(pool[1], {1, rid, args, fut})
@@ -522,9 +1056,20 @@ public function pool_submit(sequence pool, integer rid, sequence args = {})
 end function
 
 --**
--- Submit a procedure `rid` with `args` to `pool`.
--- If `want_future = 1`, returns a future handle delivering `{JOIN_OK, 0}`;
--- otherwise runs fire-and-forget (returns `0`) and completes before `pool_shutdown`.
+-- Submit a procedure call to ##pool##.
+--
+-- Parameters:
+-- 		# ##pool## : a sequence handle returned by [[:pool_create]].
+-- 		# ##rid## : an integer, ##routine_id## of a Euphoria procedure.
+-- 		# ##args## : a sequence of arguments to pass to ##rid## (default ##{}##).
+-- 		# ##want_future## : an integer; pass ##1## to return a future handle delivering
+-- 		  ##{JOIN_OK, 0}##, or ##0## (default) for fire-and-forget execution completed before [[:pool_shutdown]].
+--
+-- Returns:
+-- An **atom**, a future handle if ##want_future = 1##, or ##0## otherwise.
+--
+-- See Also:
+-- [[:pool_submit]], [[:pool_await]], [[:pool_shutdown]]
 public function pool_submit_proc(sequence pool, integer rid, sequence args = {}, integer want_future = 0)
 	atom fut = 0
 	if want_future then
@@ -538,8 +1083,16 @@ public function pool_submit_proc(sequence pool, integer rid, sequence args = {},
 end function
 
 --**
--- Wait for a future returned by `pool_submit` / `pool_submit_proc`, destroy it,
--- and return `{JOIN_OK, value}` (or `{JOIN_ERROR, msg}` if closed).
+-- Wait for a future returned by [[:pool_submit]] or [[:pool_submit_proc]] and release it.
+--
+-- Parameters:
+-- 		# ##fut## : an atom, future handle.
+--
+-- Returns:
+-- A 2-element **sequence**, ##{JOIN_OK, value}## on completion or ##{JOIN_ERROR, msg}## if closed prematurely.
+--
+-- See Also:
+-- [[:pool_submit]], [[:pool_submit_proc]]
 public function pool_await(atom fut)
 	sequence r = chan_recv(fut)
 	chan_destroy(fut)
@@ -550,8 +1103,18 @@ public function pool_await(atom fut)
 end function
 
 --**
--- Parallel map: apply 1-argument function `rid` to every element of `items` across `pool`,
--- returning the sequence of results in the exact original order.
+-- Parallel map: apply 1-argument function ##rid## to every element of ##items## across ##pool##.
+--
+-- Parameters:
+-- 		# ##pool## : a sequence handle returned by [[:pool_create]].
+-- 		# ##rid## : an integer, ##routine_id## of a 1-argument function.
+-- 		# ##items## : a sequence of input items.
+--
+-- Returns:
+-- A **sequence** of results matching the exact original order of ##items##.
+--
+-- See Also:
+-- [[:pool_create]], [[:pool_submit]], [[:pool_shutdown]]
 public function pool_map(sequence pool, integer rid, sequence items)
 	integer n = length(items)
 	if n = 0 then
@@ -570,8 +1133,13 @@ public function pool_map(sequence pool, integer rid, sequence items)
 end function
 
 --**
--- Gracefully shut down `pool`: stop accepting new jobs, drain all queued jobs,
--- join every worker thread, and destroy the internal job channel.
+-- Gracefully shut down ##pool##, draining all queued jobs and joining every worker thread.
+--
+-- Parameters:
+-- 		# ##pool## : a sequence handle returned by [[:pool_create]].
+--
+-- See Also:
+-- [[:pool_create]]
 public procedure pool_shutdown(sequence pool)
 	atom job_ch = pool[1]
 	sequence workers = pool[2]

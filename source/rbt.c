@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include "rbt.h"
 
@@ -248,12 +249,12 @@ static void debug_tree(rbt_tree* tree_p, rbt_node* node_p)
 		if ( (next_node_l = node_p->left) != end_l) 
 			debug_tree(tree_p, next_node_l);
 		
-		printf("n=%08x ", node_p);
-		printf("p=%08x ", node_p->parent);
-		printf("l=%08x ", node_p->left);
-		printf("r=%08x ", node_p->right);
-		printf("k=%08x ", node_p->data.key);
-		printf("v=%08x ", node_p->data.value);
+		printf("n=%p ", (void *)node_p);
+		printf("p=%p ", (void *)node_p->parent);
+		printf("l=%p ", (void *)node_p->left);
+		printf("r=%p ", (void *)node_p->right);
+		printf("k=%p ", (void *)node_p->data.key);
+		printf("v=%p ", (void *)node_p->data.value);
 		printf("t=%d ",   node_p->type);
 		printf("\n");
 		
@@ -1010,10 +1011,10 @@ int RBT_Length(rbt_tree* tree)
 void RBT_Debug(rbt_tree* tree_p)
 {
 	printf("\n======== TREE ===========\n");
-    printf("t=%08x ", tree_p);
-	printf("e=%08x ", tree_p->end);
-	printf("r=%08x ", tree_p->root);
-	printf("f=%08x ", tree_p->root->left);
-	printf("c=%d\n",  tree_p->count);
+	printf("t=%p ", (void *)tree_p);
+	printf("e=%p ", (void *)tree_p->end);
+	printf("r=%p ", (void *)tree_p->root);
+	printf("f=%p ", (void *)tree_p->root->left);
+	printf("c=%u\n",  tree_p->count);
 	debug_tree(tree_p, tree_p->root->left);
 }

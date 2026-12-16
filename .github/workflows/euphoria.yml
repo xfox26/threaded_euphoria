@@ -2,15 +2,10 @@
 name: Euphoria
 
 on:
-  push:
-    branches:
-      - master
-    tags:
-      - 4.2*
-  pull_request:
-    branches:
-      - master
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 env:
   CCACHE_BASEDIR: ${{github.workspace}}

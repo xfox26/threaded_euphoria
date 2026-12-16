@@ -4,6 +4,21 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-15
+
+### Segurança & Qualidade — Correção dos 29 Alertas CodeQL (Code Scanning)
+- **Auditoria completa dos 29 alertas abertos no GitHub Code Scanning (CodeQL):** confirmado via `git blame` que 0 alertas vieram do código de multithreading (todos os 29 eram herdados do código legado upstream do OpenEuphoria).
+- **Bugs reais corrigidos no runtime C:**
+  - `source/be_execute.c`: corrigido `analyze_switch()` onde `size_t debug_space` não era inicializada e o retorno de `snprintf` podia causar underflow/stack buffer overflow em `debug_buffer[500]` (`#28`); adicionado argumento ausente `MAX_OPCODE` em `RTFatal("BAD IL OPCODE: ...")` (`#29`) e ajustados format specifiers `PRIdPTR` (`#8–#11`).
+  - `source/be_runtime.c`: substituída aritmética de overflow de ponteiro em `memcopy()` por checagem segura com `uintptr_t` preservando exatamente os códigos de retorno `-4`/`-5` (`#2–#3`); corrigidos format specifiers de `RTFatal` em `binary_op`, `CheckSlice` e `AssignSlice` (`#12–#15`).
+  - `source/be_machine.c`, `source/be_rterror.c`, `source/be_task.c`: alinhados format specifiers de `RTFatal` usando `PRIdPTR`/`PRIuPTR`/`%d` compatíveis com 32/64 bits em Linux e Windows (`#4–#7`, `#16–#17`).
+  - `source/rbt.c`: incluído `<stdio.h>` e trocado `%08x` por `%p` com `(void *)` nas rotinas de debug `debug_tree`/`RBT_Debug` (`#18–#27`).
+- **GitHub Actions (`#1`):**
+  - `.github/workflows/euphoria.yml`: adicionada permissão explícita `permissions: contents: read` e restringido o trigger para `on: workflow_dispatch:` (manual), evitando execução automática do workflow legado em `ubuntu-20.04`.
+- **Verificação:**
+  - `linux-x64`: recompilado (`library`, `shared-library`, `debug-library`, `debug-shared-library`, `backend`, `interpreter`) + `eutest` 20/20 (100% sucesso em `t_tasks`, `t_switch`, `t_sequence`, `t_threads`, `t_thread_errors`, `t_thread_tasks`, `t_thread_ffi`, `t_thread_pool`, `t_try`, `t_foreign_callback`) ✅
+  - `windows-x64`: recompilado (`library`, `backend`, `interpreter`) com zero warnings de formato + 9/9 testes passando em `eui.exe -batch` ✅
+
 ## 2026-12-14
 
 ### Fase 5C — Empacotamento & Release Oficial `v4.2.0-threaded.1` Publicado no GitHub!

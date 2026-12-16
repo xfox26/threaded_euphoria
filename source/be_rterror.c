@@ -1668,7 +1668,7 @@ void BadSubscript(object subs, int length)
 #endif
 	subs_buff[BadSubscript_bufflen - 1] = 0; // ensure NULL
 
-	RTFatal("subscript value %s is out of bounds, assigning to a sequence of length %ld",
+	RTFatal("subscript value %s is out of bounds, assigning to a sequence of length %d",
 			subs_buff, length);
 }
 
@@ -1697,7 +1697,7 @@ void RangeReading(object subs, int len)
 #endif
 	subs_buff[RangeReading_buflen - 1] = 0; // ensure NULL
 	
-	RTFatal("subscript value %s is out of bounds, reading from a sequence of length %ld",
+	RTFatal("subscript value %s is out of bounds, reading from a sequence of length %d",
 			subs_buff, len);
 }
 

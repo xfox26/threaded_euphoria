@@ -21,6 +21,7 @@
 #define __USE_MINGW_ANSI_STDIO 1
 #endif
 #include <stdio.h>
+#include <inttypes.h>
 #include <math.h>
 
 #include <be_ver.h>
@@ -2129,7 +2130,7 @@ object OpenDll(object x)
 			}
 			if (newlist == NULL) {
 				eu_os_mutex_unlock(&eu_ffi_mutex);
-				RTFatal("Cannot allocate RAM (%d bytes) for dll list to add %s", newsize, dll_string);
+				RTFatal("Cannot allocate RAM (%" PRIuPTR " bytes) for dll list to add %s", (uintptr_t)newsize, dll_string);
 			}
 			open_dll_list = newlist;
 		}
@@ -3563,7 +3564,7 @@ object machine(object opcode, object x)
 			default:
 				/* could be out-of-range int, or double, or sequence */
 				if (IS_ATOM_INT(opcode)) {
-					RTFatal("machine_proc/func(%d,...) not supported", opcode);
+					RTFatal("machine_proc/func(%" PRIdPTR ",...) not supported", (intptr_t)opcode);
 				}
 				else if (IS_ATOM(opcode)) {
 					d = DBL_PTR(opcode)->dbl;

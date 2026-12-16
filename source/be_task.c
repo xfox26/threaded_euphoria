@@ -15,6 +15,7 @@
 #define __USE_MINGW_ANSI_STDIO 1
 #endif
 #include <stdio.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -772,8 +773,8 @@ object task_create(object r_id, object args)
 	proc_args = sub->u.subp.num_args; 
 	
 	if (SEQ_PTR(args)->length != proc_args) {
-		RTFatal("Incorrect number of arguments (passing %d where %d are expected)",
-				SEQ_PTR(args)->length, proc_args);
+		RTFatal("Incorrect number of arguments (passing %" PRIdPTR " where %d are expected)",
+				(intptr_t)SEQ_PTR(args)->length, proc_args);
 	}
 	
 	recycle = -1;
@@ -909,8 +910,8 @@ object ctask_create(object r_id, object args)
 
 	
 	if (SEQ_PTR(args)->length != proc_args) {
-		RTFatal("Incorrect number of arguments (passing %d where %d are expected)",
-				SEQ_PTR(args)->length, proc_args);
+		RTFatal("Incorrect number of arguments (passing %" PRIdPTR " where %d are expected)",
+				(intptr_t)SEQ_PTR(args)->length, proc_args);
 	}
 	
 	recycle = -1;

@@ -2479,8 +2479,8 @@ object binary_op(int fn, object a, object b)
 		b = (object)SEQ_PTR(b);
 		length = ((s1_ptr)a)->length;
 		if (length != ((s1_ptr)b)->length) {
-			RTFatal("sequence lengths are not the same (%ld != %ld)",
-					length, ((s1_ptr)b)->length);
+			RTFatal("sequence lengths are not the same (%d != %" PRIdPTR ")",
+					length, (intptr_t)((s1_ptr)b)->length);
 		}
 		c = NewS1(length);
 		cp = c->base;
@@ -3404,11 +3404,11 @@ static void CheckSlice(object a, int startval, int endval, int length)
 	s = SEQ_PTR(a);
 	n = s->length;
 	if ((startval > n + 1 || length > 0) && startval > n) {
-		RTFatal("slice starts past end of sequence (%ld > %ld)",
+		RTFatal("slice starts past end of sequence (%d > %ld)",
 				startval, n);
 	}
 	if (endval > n) {
-		RTFatal("slice ends past end of sequence (%ld > %ld)", endval, n);
+		RTFatal("slice ends past end of sequence (%d > %ld)", endval, n);
 	}
 }
 #endif
@@ -3555,8 +3555,8 @@ void AssignSlice(object start, object end, object val)
 		val_seq = SEQ_PTR(val);
 		v_elem = val_seq->base+1;
 		if (val_seq->length != length) {
-			RTFatal("lengths do not match on assignment to slice (%d != %d)",
-					length, val_seq->length);
+			RTFatal("lengths do not match on assignment to slice (%d != %" PRIdPTR ")",
+					length, (intptr_t)val_seq->length);
 		}
 		while (TRUE) {
 			if (!IS_ATOM_INT(*v_elem)) {
@@ -6474,8 +6474,8 @@ int memcopy( void *dest, size_t avail, void *src, size_t len)
 	if (dest == 0) return -1; // No destination supplied
 	if (src == 0) return -2; // No source supplied
 	if (len > avail) return -3; // Source is too large;
-	if ((char *)dest + len <= (char *)dest) return -4; // Writing outside of RAM
-	if ((char *)src + len <= (char *)src) return -5; // Reading outside of RAM
+	if (len == 0 || (uintptr_t)dest > UINTPTR_MAX - len) return -4; // Writing outside of RAM
+	if ((uintptr_t)src > UINTPTR_MAX - len) return -5; // Reading outside of RAM
 	memcpy(dest, src, len);
 	return 0;
 }

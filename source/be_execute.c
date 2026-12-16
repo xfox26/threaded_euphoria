@@ -44,6 +44,7 @@
 #define __USE_MINGW_ANSI_STDIO 1
 #endif
 #include <stdio.h>
+#include <inttypes.h>
 #include <time.h>
 #if !defined(__WIN32)
 #	include <sys/times.h>
@@ -965,10 +966,10 @@ static int recover_rhs_subscript(object subscript, s1_ptr s)
 static void wrong_arg_count(symtab_ptr sub, object a)
 // report wrong arg count in call via routine id
 {
-	RTFatal("call to %s() via routine-id should pass %d argument%s, not %d",
-			sub->name, sub->u.subp.num_args,
+	RTFatal("call to %s() via routine-id should pass %d argument%s, not %" PRIdPTR,
+			sub->name, (int)sub->u.subp.num_args,
 			(sub->u.subp.num_args == 1) ? "" :"s",
-			((s1_ptr)a)->length);
+			(intptr_t)((s1_ptr)a)->length);
 }
 
 static int recover_lhs_subscript(object subscript, s1_ptr s)
@@ -1095,8 +1096,8 @@ void code_set_pointers(intptr_t **code)
 		word = (intptr_t)code[i];
 
 		if (word > MAX_OPCODE || word < 1) {
-			RTFatal("BAD IL OPCODE: i is %d, word is %d (max=%d), len is %d",
-					i, word, len);
+			RTFatal("BAD IL OPCODE: i is %" PRIdPTR ", word is %" PRIdPTR " (max=%d), len is %" PRIdPTR,
+					i, word, (int)MAX_OPCODE, len);
 		}
 
 		code[i] = (intptr_t *)opcode(word);
@@ -1614,13 +1615,14 @@ void analyze_switch()
 	s1_ptr lookup;
 	int i;
 	object top;
-#ifndef NDEBUG	
+#ifndef NDEBUG
 	char debug_buffer[500];
-	size_t debug_space;
-	size_t debug_used;
-	char*debug_string=debug_buffer;
-	size_t initial_top_ref;
-#endif	
+	size_t debug_space = sizeof(debug_buffer);
+	int debug_used;
+	char *debug_string = debug_buffer;
+	intptr_t initial_top_ref = 0;
+	debug_buffer[0] = '\0';
+#endif
 
 	for( i = 1; i <= values->length; ++i ){
 		negative = 0;
@@ -1674,12 +1676,19 @@ void analyze_switch()
 				all_ints = 0;
 			}
 		}
+#ifndef NDEBUG
 		if (!IS_ATOM_INT( top )) {
-		  initial_top_ref = DBL_PTR( top )->ref;
-		  debug_used = snprintf(debug_string, debug_space, "initial ref count of top is %ld\n", DBL_PTR(top)->ref);
-		  debug_string += debug_used;
-		  debug_space -= debug_used;				    		  
+			initial_top_ref = DBL_PTR( top )->ref;
+			if (debug_space > 0) {
+				debug_used = snprintf(debug_string, debug_space, "initial ref count of top is %" PRIdPTR "\n", (intptr_t)DBL_PTR(top)->ref);
+				if (debug_used > 0) {
+					size_t adv = ((size_t)debug_used < debug_space) ? (size_t)debug_used : (debug_space - 1);
+					debug_string += adv;
+					debug_space -= adv;
+				}
+			}
 		}
+#endif
 		Ref( top );
 		new_values->base[i] = top;
 		
@@ -1724,17 +1733,22 @@ void analyze_switch()
 
 	DeRefDS( MAKE_SEQ( values ) );
 #ifndef NDEBUG
-	if (!IS_ATOM_INT(top)) {
-	    debug_used = snprintf(debug_string, debug_space, "After dereference of containers, ref count of top is %ld\n", DBL_PTR(top)->ref);
-	    debug_string += debug_used;
-	    debug_space -= debug_used;
-	    if (DBL_PTR(top)->ref < 2 || DBL_PTR(top)->ref - initial_top_ref != 1) {	      
-	      // should be at least 1 and often exactly 1.  It must be one more than the initial value.
-	      // Not 2?
-	      printf("Memory Leak Report:\n%s", debug_buffer);
-	    }
+	if (new_values->length > 0 && !IS_ATOM_INT(top)) {
+		if (debug_space > 0) {
+			debug_used = snprintf(debug_string, debug_space, "After dereference of containers, ref count of top is %" PRIdPTR "\n", (intptr_t)DBL_PTR(top)->ref);
+			if (debug_used > 0) {
+				size_t adv = ((size_t)debug_used < debug_space) ? (size_t)debug_used : (debug_space - 1);
+				debug_string += adv;
+				debug_space -= adv;
+			}
+		}
+		if (DBL_PTR(top)->ref < 2 || DBL_PTR(top)->ref - initial_top_ref != 1) {
+			// should be at least 1 and often exactly 1.  It must be one more than the initial value.
+			// Not 2?
+			printf("Memory Leak Report:\n%s", debug_buffer);
+		}
 	}
-#endif	
+#endif
 	if( all_ints &&  max - min < 1024){
 		*tpc = (intptr_t)opcode( SWITCH_SPI );
 

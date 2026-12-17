@@ -245,20 +245,11 @@ void INT_Handler(int);
 /**********************/
 /* Exported variables */
 /**********************/
-EU_TLS object_ptr expr_stack = NULL;  // runtime call stack
-EU_TLS object_ptr expr_max = NULL;    // top limit of call stack
-EU_TLS object_ptr expr_limit = NULL;  // don't start a new routine above this
-EU_TLS int stack_size = 0;         // current size of call stack
-EU_TLS object_ptr expr_top = NULL;    // expression stack pointer
-EU_TLS int SymTabLen = 0;          // avoid > 3 args
+/* expr_stack/max/limit/top, stack_size, SymTabLen, Executing, tpc live in be_tls.h */
 int start_line;         // line number set by STARTLINE
 int TraceBeyond;        // continue tracing after this line
 int TraceStack;         // stack level when down-arrow was pressed
-EU_TLS int Executing = FALSE;  // TRUE if user program is executing
 int ProfileOn;          // TRUE if profile/profile_time is turned on
-
-/* Euphoria program counter needed for traceback */
-EU_TLS intptr_t *tpc = NULL;
 
 /*******************/
 /* Local variables */
@@ -999,14 +990,14 @@ static int recover_lhs_subscript(object subscript, s1_ptr s)
 void InitStack(int size, int toplevel)
 // called to create the initial call stack for a task
 {
-	stack_size = size;
-	expr_stack = (object_ptr) EMalloc(stack_size * sizeof(object));
-	expr_stack[toplevel] = (object)TopLevelSub;
-	expr_top = &expr_stack[toplevel+1];  /* next available place on expr stack */
+	EU_STACK_SIZE = size;
+	EU_EXPR_STACK = (object_ptr) EMalloc(EU_STACK_SIZE * sizeof(object));
+	EU_EXPR_STACK[toplevel] = (object)TopLevelSub;
+	EU_EXPR_TOP = &EU_EXPR_STACK[toplevel+1];  /* next available place on expr stack */
 
 	/* must allow for a few extra words */
-	expr_max = expr_stack + (stack_size - 5);
-	expr_limit = expr_max - 3; // we only push two items per call
+	EU_EXPR_MAX = EU_EXPR_STACK + (EU_STACK_SIZE - 5);
+	EU_EXPR_LIMIT = EU_EXPR_MAX - 3; // we only push two items per call
 }
 
 
@@ -1048,7 +1039,7 @@ void InitExecute()
 
 	// create first task (task 0)
 	InitTask();
-	TopLevelSub->u.subp.resident_task = current_task;
+	TopLevelSub->u.subp.resident_task = EU_CURRENT_TASK;
 
 	// Initialize random generator seeds.
 	setran();
@@ -1068,22 +1059,21 @@ extern intptr_t ** jumptab;
 #endif //not INT_CODES
 
 
-/* IL data passed from the front end */
-EU_TLS struct IL fe;
+/* IL data passed from the front end lives in eu_rt_tls_t (be_tls.h) */
 
 #ifndef ERUNTIME
 /* Immutable raw IL template captured once on main thread before symtab_set_pointers() */
 static struct IL eu_il_fe_base;
 static struct symtab_entry *eu_il_raw_st = NULL;
 static intptr_t eu_il_raw_st_len = 0;
-static EU_TLS intptr_t *eu_worker_call_code = NULL;
-static EU_TLS struct symtab_entry *eu_worker_arg_syms = NULL;
+#define eu_worker_call_code (eu_rt_tls_get()->f_eu_worker_call_code)
+#define eu_worker_arg_syms  (eu_rt_tls_get()->f_eu_worker_arg_syms)
 #endif
 
 #define SET_OPERAND(word) ((intptr_t *)(((word) == 0) ? 0 : (&fe.st[(intptr_t)(word)])))
 
 #define SET_JUMP(word) ((intptr_t *)(&code[(intptr_t)(word)]))
-#define JUMP_INDEX(word) (((intptr_t*)word) - ((symtab_ptr)expr_top[-1])->u.subp.code)
+#define JUMP_INDEX(word) (((intptr_t*)word) - ((symtab_ptr)EU_EXPR_TOP[-1])->u.subp.code)
 
 void code_set_pointers(intptr_t **code)
 /* adjust code pointers, changing some indexes into pointers */
@@ -1534,7 +1524,7 @@ void symtab_set_pointers()
 		else if (s->mode == M_CONSTANT ) {
 			if (s->obj) {
 				// namespaces, some constants and literal values only
-				string_ptr = (unsigned char *)s->obj;
+				EU_RT_PUB->f_string_ptr = (unsigned char *)s->obj;
 				s->obj = decompress(0);
 			}
 			else {
@@ -2024,7 +2014,7 @@ static void eu_interp_setup_tls_from_snapshot(const eu_interp_snapshot_t *snap)
 	/* Initialize per-thread interpreter stack, cooperative task scheduler, and PRNG */
 	InitStack(EXPR_SIZE, 1);
 	InitTask();
-	TopLevelSub->u.subp.resident_task = current_task;
+	TopLevelSub->u.subp.resident_task = EU_CURRENT_TASK;
 	setran();
 	tpc = NULL;
 }
@@ -2084,12 +2074,12 @@ object eu_interp_run_worker(eu_interp_snapshot_t *snap, object args_seq, int is_
 	}
 
 	tpc = NULL;
-	*expr_top++ = (object)tpc;
-	*expr_top++ = (object)NULL;
+	*EU_EXPR_TOP++ = (object)tpc;
+	*EU_EXPR_TOP++ = (object)NULL;
 
 	do_exec(eu_worker_call_code);
 
-	expr_top -= 2;
+	EU_EXPR_TOP -= 2;
 	Executing = FALSE;
 
 	free(eu_worker_arg_syms);
@@ -2150,14 +2140,14 @@ void eu_interp_cleanup_worker(void)
 		fe.argv = 0;
 	}
 
-	if (expr_stack != NULL) {
-		EFree((char *)expr_stack);
-		expr_stack = NULL;
+	if (EU_EXPR_STACK != NULL) {
+		EFree((char *)EU_EXPR_STACK);
+		EU_EXPR_STACK = NULL;
 	}
-	expr_max = NULL;
-	expr_limit = NULL;
-	expr_top = NULL;
-	stack_size = 0;
+	EU_EXPR_MAX = NULL;
+	EU_EXPR_LIMIT = NULL;
+	EU_EXPR_TOP = NULL;
+	EU_STACK_SIZE = 0;
 	tpc = NULL;
 	Executing = FALSE;
 
@@ -2245,7 +2235,7 @@ void restore_privates(symtab_ptr this_routine)
 	object *block;
 
 	if (this_routine != NULL &&
-		this_routine->u.subp.resident_task != current_task) {
+		this_routine->u.subp.resident_task != EU_CURRENT_TASK) {
 		// get new private data
 
 		if (this_routine->u.subp.resident_task != -1) {
@@ -2271,9 +2261,9 @@ void restore_privates(symtab_ptr this_routine)
 
 		// restore the current task's private data (will always be there)
 
-		load_private_block(this_routine, current_task);
+		load_private_block(this_routine, EU_CURRENT_TASK);
 
-		this_routine->u.subp.resident_task = current_task;
+		this_routine->u.subp.resident_task = EU_CURRENT_TASK;
 	}
 }
 
@@ -4370,9 +4360,9 @@ void do_exec(intptr_t *start_pc)
 			case L_CALL_PROC:
 			deprintf("case L_CALL_PROC:");
 				tpc = pc;
-				if (expr_top >= expr_limit) {
-					expr_max = BiggerStack();
-					expr_limit = expr_max - 3;
+				if (EU_EXPR_TOP >= EU_EXPR_LIMIT) {
+					EU_EXPR_MAX = BiggerStack();
+					EU_EXPR_LIMIT = EU_EXPR_MAX - 3;
 				}
 
 				// get the routine symtab_ptr:
@@ -4473,10 +4463,10 @@ void do_exec(intptr_t *start_pc)
 					   contain NOVALUE from the previous first-level return */
 				}
 
-				sub->u.subp.resident_task = current_task;
+				sub->u.subp.resident_task = EU_CURRENT_TASK;
 
-				*expr_top++ = (object)obj_ptr; // push return address
-				*expr_top++ = (object)sub;             // push sub symtab pointer
+				*EU_EXPR_TOP++ = (object)obj_ptr; // push return address
+				*EU_EXPR_TOP++ = (object)sub;             // push sub symtab pointer
 				pc = sub->u.subp.code;         // start executing the sub
 				thread();
 				BREAK;
@@ -4484,10 +4474,10 @@ void do_exec(intptr_t *start_pc)
 			case L_PROC:  // Normal subroutine call
 			deprintf("case L_PROC:");
 				/* make a procedure or function/type call */
-				if (expr_top >= expr_limit) {
+				if (EU_EXPR_TOP >= EU_EXPR_LIMIT) {
 					tpc = pc;
-					expr_max = BiggerStack();
-					expr_limit = expr_max - 3;
+					EU_EXPR_MAX = BiggerStack();
+					EU_EXPR_LIMIT = EU_EXPR_MAX - 3;
 				}
 				sub = (symtab_ptr)pc[1]; // subroutine
 				sym = sub->next;
@@ -4543,13 +4533,13 @@ void do_exec(intptr_t *start_pc)
 					   contain NOVALUE from the previous level-1 return */
 				}
 
-				sub->u.subp.resident_task = current_task;
+				sub->u.subp.resident_task = EU_CURRENT_TASK;
 
 				if (sub->token != PROC)
 					obj_ptr++; /* skip address for fn/type result */
 
-				*expr_top++ = (object)obj_ptr; // push return address
-				*expr_top++ = (object)sub;             // push sub symtab pointer
+				*EU_EXPR_TOP++ = (object)obj_ptr; // push return address
+				*EU_EXPR_TOP++ = (object)sub;             // push sub symtab pointer
 				pc = sub->u.subp.code;         // start executing the sub
 				thread();
 				BREAK;
@@ -4613,7 +4603,7 @@ void do_exec(intptr_t *start_pc)
 				Ref(result_val);
 
 				// record the place to put the return value
-				result_ptr = (object_ptr)*((intptr_t *)expr_top[-2] - 1);
+				result_ptr = (object_ptr)*((intptr_t *)EU_EXPR_TOP[-2] - 1);
 				goto return_p;
 
 			case L_RETURNP: /* return from procedure */
@@ -4640,11 +4630,11 @@ void do_exec(intptr_t *start_pc)
 
 				tpc = pc;
 
-				if (expr_top > expr_stack+3) {
+				if (EU_EXPR_TOP > EU_EXPR_STACK+3) {
 					// stack is not empty
-					pc = (intptr_t *)expr_top[-2];
-					expr_top -= 2;
-					top = expr_top[-1];
+					pc = (intptr_t *)EU_EXPR_TOP[-2];
+					EU_EXPR_TOP -= 2;
+					top = EU_EXPR_TOP[-1];
 					restore_privates((symtab_ptr)top);
 
 					if (result_ptr != NULL) {
@@ -4664,7 +4654,7 @@ void do_exec(intptr_t *start_pc)
 				}
 				else {
 					// stack is empty - this task is finished
-					terminate_task(current_task);
+					terminate_task(EU_CURRENT_TASK);
 					scheduler(current_time());
 					pc = tpc;
 				}
@@ -5813,7 +5803,7 @@ void do_exec(intptr_t *start_pc)
 			deprintf("case L_TASK_SELF:");
 				top = (object)pc[1];
 				DeRef(*(object_ptr)top);
-				*(object_ptr)top = NewDouble(tcb[current_task].tid);
+				*(object_ptr)top = NewDouble(EU_TCB[EU_CURRENT_TASK].tid);
 				pc += 2;
 				thread();
 				BREAK;
@@ -5911,7 +5901,7 @@ void do_exec(intptr_t *start_pc)
 					}
 					else {
 						/* stop after down-arrow pressed */
-						i = expr_top - expr_stack;
+						i = EU_EXPR_TOP - EU_EXPR_STACK;
 						b = (top > TraceBeyond && i == TraceStack) ||
 							i < TraceStack;
 					}

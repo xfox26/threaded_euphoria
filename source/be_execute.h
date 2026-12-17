@@ -3,20 +3,15 @@
 
 #include "execute.h"
 #include "be_os_thread.h"
+#include "be_tls.h"
 
 /**********************/
 /* Exported variables */
 /**********************/
-extern EU_TLS object_ptr expr_stack;  // runtime call stack
-extern EU_TLS object_ptr expr_max;    // top limit of call stack
-extern EU_TLS object_ptr expr_limit;  // don't start a new routine above this
-extern EU_TLS int stack_size;         // current size of call stack
-extern EU_TLS object_ptr expr_top;    // expression stack pointer
-extern EU_TLS int SymTabLen;          // avoid > 3 args
+/* expr_stack/max/limit/top, stack_size, SymTabLen, Executing, fe, tpc live in be_tls.h */
 extern int start_line;         // line number set by STARTLINE
 extern int TraceBeyond;        // continue tracing after this line
 extern int TraceStack;         // stack level when down-arrow was pressed
-extern EU_TLS int Executing;          // TRUE if user program is executing
 extern int ProfileOn;          // TRUE if profile/profile_time is turned on
 extern char **file_name;
 extern int max_stack_per_call;
@@ -25,13 +20,9 @@ extern int AnyStatementProfile;
 extern int sample_size;
 
 extern struct sline *slist;
-extern EU_TLS struct IL fe;
 
 extern int gline_number;  /* last global line number in program */
 extern int il_file;       /* we are processing a separate .il file */
-
-/* Euphoria program counter needed for traceback */
-extern EU_TLS intptr_t *tpc;
 
 #ifndef INT_CODES
 #if defined(__unix) || defined(EMINGW) || defined(EWATCOM)

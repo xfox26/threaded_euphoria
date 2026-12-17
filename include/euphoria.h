@@ -380,14 +380,70 @@ void eu_thread_register_tls_hooks(
 
 // be_runtime:
 extern void *xstdin;
-extern EU_TLS object *rhs_slice_target;
-extern EU_TLS s1_ptr *assign_slice_seq;
 #define IFILE FILE*
-extern EU_TLS object last_w_file_no;
-extern EU_TLS IFILE last_w_file_ptr;
-extern EU_TLS object last_r_file_no;
-extern EU_TLS IFILE last_r_file_ptr;
-extern EU_TLS int insert_pos;
+
+#ifndef EU_RT_TLS_PUBLIC_DEFINED
+#define EU_RT_TLS_PUBLIC_DEFINED 1
+typedef struct eu_rt_tls_public {
+	object *f_rhs_slice_target;
+	s1_ptr *f_assign_slice_seq;
+	object f_last_w_file_no;
+	IFILE f_last_w_file_ptr;
+	object f_last_r_file_no;
+	IFILE f_last_r_file_ptr;
+	int f_insert_pos;
+	unsigned char *f_string_ptr;
+	void *f_user_globals;
+} eu_rt_tls_public_t;
+#endif
+
+#ifdef _WIN32
+extern DWORD eu_rt_tls_slot;
+extern void *eu_rt_tls_get_slow(void);
+#ifndef EU_ALWAYS_INLINE
+#  if defined(__GNUC__) || defined(__clang__)
+#    define EU_ALWAYS_INLINE static __inline__ __attribute__((always_inline))
+#  else
+#    define EU_ALWAYS_INLINE static inline
+#  endif
+#endif
+EU_ALWAYS_INLINE eu_rt_tls_public_t *eu_rt_tls_public_get(void) {
+#if !defined(EU_WIN_NO_TEB_TLS) && defined(__x86_64__)
+	DWORD slot = eu_rt_tls_slot;
+	if (__builtin_expect(slot < 64, 1)) {
+		eu_rt_tls_public_t *val;
+		__asm__("movq %%gs:0x1480(,%1,8), %0"
+		        : "=r"(val) : "r"((unsigned long long)slot));
+		return val;
+	}
+#elif !defined(EU_WIN_NO_TEB_TLS) && defined(__i386__)
+	DWORD slot = eu_rt_tls_slot;
+	if (__builtin_expect(slot < 64, 1)) {
+		eu_rt_tls_public_t *val;
+		__asm__("movl %%fs:0xE10(,%1,4), %0"
+		        : "=r"(val) : "r"((unsigned long)slot));
+		return val;
+	}
+#endif
+	return (eu_rt_tls_public_t *)eu_rt_tls_get_slow();
+}
+#define EU_RT_PUB (eu_rt_tls_public_get())
+#else
+extern EU_TLS eu_rt_tls_public_t eu_rt_pub_tls;
+static inline eu_rt_tls_public_t *eu_rt_tls_public_get(void) {
+	return &eu_rt_pub_tls;
+}
+#define EU_RT_PUB (&eu_rt_pub_tls)
+#endif
+
+#define rhs_slice_target (EU_RT_PUB->f_rhs_slice_target)
+#define assign_slice_seq (EU_RT_PUB->f_assign_slice_seq)
+#define last_w_file_no   (EU_RT_PUB->f_last_w_file_no)
+#define last_w_file_ptr  (EU_RT_PUB->f_last_w_file_ptr)
+#define last_r_file_no   (EU_RT_PUB->f_last_r_file_no)
+#define last_r_file_ptr  (EU_RT_PUB->f_last_r_file_ptr)
+#define insert_pos       (EU_RT_PUB->f_insert_pos)
+
 extern int trace_lines;
 
 object find_from(object,object,object);
@@ -416,9 +472,8 @@ void Replace(replace_ptr rb);
 void UserCleanup(int);
 
 // from be_task.h
-extern EU_TLS int tcb_size;
-extern EU_TLS int current_task;
 extern double clock_period;
+double eu_task_self_tid(void);
 #ifdef _WIN32
 #include <windows.h>
 
@@ -472,8 +527,6 @@ struct tcb {
 	} impl;
 	
 };
-
-extern EU_TLS struct tcb *tcb;
 
 // TASK API:
 void task_yield();

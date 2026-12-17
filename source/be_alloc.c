@@ -72,8 +72,7 @@ int eu_dll_exists = FALSE; // a Euphoria .dll is being used
 int align4 = 0;
 #endif
 
-EU_TLS int low_on_space = FALSE;  // are we almost out of memory?
-EU_TLS unsigned cache_size = 0;
+/* low_on_space and cache_size live in eu_rt_tls_t (be_tls.h) */
 symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
 		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,
 		   call_back_arg9, call_back_result;
@@ -92,18 +91,13 @@ unsigned long bytes_allocated = 0;       /* current number of object blocks allo
 unsigned long max_bytes_allocated = 0;   /* high water mark */
 #endif
 
-EU_TLS d_ptr d_list = NULL;
-//static int dblcnt = 0;
-static EU_TLS struct block_list *pool_map[MAX_CACHED_SIZE/RESOLUTION+1]; /* maps size desired
-														  to appropriate list */
+/* d_list, pool_map, freeblk_list, tls_alloc_inited live in eu_rt_tls_t (be_tls.h) */
+#ifndef UNIX
+#define pool_map     (eu_rt_tls_get()->f_pool_map)
+#define freeblk_list (eu_rt_tls_get()->f_freeblk_list)
+#endif
+#define tls_alloc_inited (eu_rt_tls_get()->f_tls_alloc_inited)
 
-
-/*******************/
-/* Local variables */
-/*******************/
-static EU_TLS struct block_list freeblk_list[NUMBER_OF_FBL]; /* set of free block lists */
-						 /* elements not power of 2 - but not used much */
-static EU_TLS int tls_alloc_inited = 0;
 static eu_os_mutex_t eu_alloc_init_mutex = EU_OS_MUTEX_INIT;
 
 /**********************/
@@ -465,14 +459,16 @@ char *EMalloc(uintptr_t nbytes)
 	nbytes += align4; // allow for 4-aligned addresses that are not always 8-aligned.
 #endif
 
-	if (!tls_alloc_inited) {
+	eu_rt_tls_t * const tls = eu_rt_tls_get();
+
+	if (__builtin_expect(!tls->f_tls_alloc_inited, 0)) {
 		eu_alloc_thread_init();
 	}
 	if (nbytes <= MAX_CACHED_SIZE) {
 		/* See if we have a block of this size in our cache.
 		   Every block in the cache is 8-aligned. */
 
-		list = pool_map[((nbytes + RESOLUTION - 1) >> LOG_RESOLUTION)];
+		list = tls->f_pool_map[((nbytes + RESOLUTION - 1) >> LOG_RESOLUTION)];
 #ifdef HEAP_CHECK
 		if (list->size < nbytes) {
 			RTInternal("Alloc - size is %d, nbytes is %d", list->size, nbytes);
@@ -481,7 +477,7 @@ char *EMalloc(uintptr_t nbytes)
 		temp = list->first;
 
 		if (temp == NULL) {
-			last_FBL = &freeblk_list[NUMBER_OF_FBL-1];
+			last_FBL = &tls->f_freeblk_list[NUMBER_OF_FBL-1];
 			if (list < last_FBL) {
 				list++;
 				temp = list->first;
@@ -495,7 +491,7 @@ char *EMalloc(uintptr_t nbytes)
 			a_hit++;
 #endif
 			list->first = temp->next;
-			cache_size--;
+			tls->f_cache_size--;
 
 #ifdef HEAP_CHECK
 			if (cache_size > 100000000)
@@ -609,29 +605,32 @@ void EFree(char *p)
 	Trash(p, nbytes - (p - q));
 #endif // HEAP_CHECK
 
-	if (!tls_alloc_inited) {
-		eu_alloc_thread_init();
-	}
-	if (nbytes > MAX_CACHED_SIZE || (cache_size > CACHE_LIMIT)) {
-		free(q); /* too big to cache, or cache is full */
-	}
-	else {
-		list = pool_map[((nbytes + RESOLUTION - 1) >> LOG_RESOLUTION)];
-		if (list->size > nbytes) {
-			/* only happens with non-standard size (from realloc maybe) */
-			list--;
+	{
+		eu_rt_tls_t * const tls = eu_rt_tls_get();
+		if (__builtin_expect(!tls->f_tls_alloc_inited, 0)) {
+			eu_alloc_thread_init();
 		}
+		if (nbytes > MAX_CACHED_SIZE || (tls->f_cache_size > CACHE_LIMIT)) {
+			free(q); /* too big to cache, or cache is full */
+		}
+		else {
+			list = tls->f_pool_map[((nbytes + RESOLUTION - 1) >> LOG_RESOLUTION)];
+			if (list->size > nbytes) {
+				/* only happens with non-standard size (from realloc maybe) */
+				list--;
+			}
 #ifdef HEAP_CHECK
-		if (list->size > nbytes)
-			RTInternal("Free - list size greater than nbytes");
-		if (list->size * 3 / 2 < nbytes - 2)
-			RTInternal("Free - list size is small");
+			if (list->size > nbytes)
+				RTInternal("Free - list size greater than nbytes");
+			if (list->size * 3 / 2 < nbytes - 2)
+				RTInternal("Free - list size is small");
 
-		AlreadyFree(list->first, (free_block_ptr)p);  /* can be very slow */
+			AlreadyFree(list->first, (free_block_ptr)p);  /* can be very slow */
 #endif // HEAP_CHECK
-		((free_block_ptr)p)->next = list->first;
-		list->first = (free_block_ptr)p;
-		cache_size++;
+			((free_block_ptr)p)->next = list->first;
+			list->first = (free_block_ptr)p;
+			tls->f_cache_size++;
+		}
 	}
 
 }
@@ -997,8 +996,7 @@ long append_string(char *dest, char *src, size_t bufflen)
 	return 0;
 }
 
-EU_TLS free_block_ptr *double_blocks = 0;
-EU_TLS int double_blocks_allocated = 0;
+/* double_blocks and double_blocks_allocated live in eu_rt_tls_t (be_tls.h) */
 
 void eu_alloc_thread_cleanup(void)
 /* release thread-local double slabs and managed-memory free lists on thread exit */
@@ -1037,6 +1035,9 @@ void eu_alloc_thread_cleanup(void)
 	tls_alloc_inited = 0;
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, cold))
+#endif
 static void new_dbl_block(unsigned int cnt)
 {
 	free_block_ptr dbl_block;
@@ -1090,15 +1091,16 @@ static void new_dbl_block(unsigned int cnt)
 object NewDouble(eudouble d)
 /* allocate space for a new double value */
 {
+	eu_rt_tls_t * const tls = eu_rt_tls_get();
 	register d_ptr new_dbl;
 
-	if (d_list == NULL) {
+	if (__builtin_expect(tls->f_d_list == NULL, 0)) {
 		new_dbl_block(1024);
 	}
 
-	new_dbl = d_list;
+	new_dbl = tls->f_d_list;
 	assert(((uintptr_t)new_dbl & 7) == 0);
-	d_list = (d_ptr)((free_block_ptr)new_dbl)->next;
+	tls->f_d_list = (d_ptr)((free_block_ptr)new_dbl)->next;
 
 	new_dbl->ref = 1;
 	new_dbl->dbl = d;

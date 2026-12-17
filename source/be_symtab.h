@@ -3,14 +3,10 @@
 
 #include "symtab.h"
 #include "be_os_thread.h"
+#include "be_tls.h"
 #include <stdint.h>
 
-extern EU_TLS symtab_ptr TopLevelSub; /* symbol table pointer of top level procedure. */
-						/* All user-defined symbols come after this */
-
-extern EU_TLS symtab_ptr *e_routine;  /* array of symbol table pointers */
-extern EU_TLS cleanup_ptr *e_cleanup; /* array of cleanup_ptr pointers */ 
-extern EU_TLS intptr_t e_routine_next;     /* index of next available element */
+/* TopLevelSub, e_routine, e_cleanup, e_routine_next live in be_tls.h */
 symtab_ptr Locate(intptr_t *pc);
 symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int stlen, unsigned long current_line);
 int FindLine(intptr_t *pc, symtab_ptr proc);

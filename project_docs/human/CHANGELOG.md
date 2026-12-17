@@ -6,6 +6,34 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-16
 
+### Otimização de Performance — Passo 2: Consolidação do TLS de Runtime (`eu_rt_tls_t`) + Slot Inline no TEB do Windows (`ADR-010`)
+- **Motivação:** O MinGW-w64 `14-win32` do Debian compila cada variável `_Thread_local` como `call __emutls_get_address` (27.995 chamadas em `eui.exe`), causando *overhead* severo exclusivo do Windows (2x–4,6x em `NewDouble`, `EMalloc`, `EFree`, `do_exec` e `task_yield`) e *spills* x87 `fstpt`/`fldt` na pilha.
+- **Implementação:**
+  - `source/be_tls.h` e `source/be_tls.c` + `include/euphoria.h`: todas as **56 variáveis `EU_TLS`** do runtime C foram consolidadas em uma única struct `eu_rt_tls_t` (com prefixo público ABI `eu_rt_tls_public_t` no offset 0).
+  - **Linux/POSIX:** armazenamento nativo `_Thread_local` (`eu_rt_tls_storage` + `eu_rt_pub_tls`), zero indireção.
+  - **Windows (`windows-x64` / `windows-x86` — Opção A aprovada):** único slot `TlsAlloc()` (`eu_rt_tls_slot`) inicializado automaticamente via `__attribute__((constructor))` antes de `main`/`WinMain`, com leitura inline forçada (`EU_ALWAYS_INLINE`) direto de `TEB.TlsSlots` (`%gs:0x1480` no Win64, `%fs:0xE10` no Win86 quando `slot < 64`, *fallback* `noinline, cold` para `TlsGetValue` se `slot >= 64` ou `-DEU_WIN_NO_TEB_TLS`). Workers e *foreign C threads* alocam/liberam `eu_rt_tls_t` via CRT heap puro (`INS-023`).
+  - `source/be_alloc.c`: marcado `new_dbl_block()` como `noinline, cold` (evitando que o GCC `-Os` empilhe 5 registradores callee-saved no caminho rápido de `NewDouble`).
+  - `source/compile.e`: substituídos acessos diretos a `tcb[current_task].tid` por `eu_task_self_tid()` e `string_ptr` por `EU_RT_PUB->f_string_ptr`.
+  - Atualizados todos os 7 headers e 12 arquivos `.c` do runtime (`be_alloc`, `be_execute`, `be_task`, `be_runtime`, `be_machine`, `be_symtab`, `be_w`, `be_thread`, `be_rterror`, `be_debug`, `be_decompress`) e `source/Makefile.gnu`.
+- **Auditoria estática (`nm` / `objdump`):**
+  - `windows-x64/eu.a` e `windows-x86/eu.a`: **0** referências a `__emutls_get_address`!
+  - `eui.exe` (Win64 & Win86): **0** `emutls` e **0** `call eu_rt_tls_get` em `NewDouble`, `EMalloc`, `EFree`, `do_exec`, `run_task`, `task_yield` e `general_call_back` (100% leitura inline `%gs:0x1480` / `%fs:0xE10`).
+- **Resultados verificados (`ST-07` / `ST-05` / `ST-02` `--default`, Baseline → Passo 2, vs `OldBin` 4.1.0):**
+  - **`windows-x64 | eui` (TODOS os 6 probes do `ST-07` já são mais rápidos que o `OldBin 4.1.0` single-threaded!):**
+    - `double_alloc_free_churn`: `355.73 ms` → **`150.1 ms`** (**2.37x** vs baseline; **-13.5% mais rápido que `OldBin`** `173.43 ms`)
+    - `tight_int_loop_dispatch`: `65.63 ms` → **`33.7 ms`** (**1.95x**; **-5.4% mais rápido que `OldBin`** `35.61 ms`)
+    - `empty_call_frame_overhead`: `53.48 ms` → **`41.2 ms`** (**-20.6% mais rápido que `OldBin`** `51.90 ms`)
+    - `seq_inplace_mutate_256`: `92.29 ms` → **`63.2 ms`** (**-12.5% mais rápido que `OldBin`** `72.21 ms`)
+    - `fpu_sin_cos_sqrt_math`: `109.69 ms` → **`62.8 ms`** (**-10.7% mais rápido que `OldBin`** `70.29 ms`)
+    - `string_concat_append_120x`: `18.96 ms` → **`12.0 ms`** (**-5.7% mais rápido que `OldBin`** `12.72 ms`)
+  - **`linux-x64 | eui` (TODOS os 6 probes do `ST-07` já são mais rápidos que o `OldBin 4.1.0`!):**
+    - `double_alloc_free_churn`: `139.77 ms` → **`119.3 ms`** (**-9.6% vs `OldBin`** `131.99 ms`); `tight_int_loop`: `60.80 ms` → **`31.2 ms`** (**-5.2% vs `OldBin`**); `empty_call_frame`: `50.99 ms` → **`40.3 ms`** (**-14.3% vs `OldBin`**).
+  - **`windows-x86 | eui`:** `double_alloc_free_churn`: `310.03 ms` → **`118.7 ms`** (**2.61x**; mais rápido que `OldBin` `119.92 ms`!); `fpu_sin_cos_sqrt_math`: `88.14 ms` → **`52.5 ms`** (paridade/mais rápido que `OldBin` `52.75 ms`).
+  - **`windows-x64/x86 | euc` (`ST-07`):** `double_alloc_free_churn` caiu de `291.26 ms` → **`133.3 ms`** (Win64, **2.19x**) e `284.26 ms` → **`101.1 ms`** (Win86, **2.81x**); `tight_int_loop` / `empty_call_frame` / `seq_inplace_mutate` todos mais rápidos que `OldBin` nas 3 plataformas!
+  - **`ST-05` (`coop_8_tasks_yield` `eui`):** Win64 `1.36 ms` → **`0.50 ms`** (**2.72x**); Win86 `1.32 ms` → **`0.50 ms`** (**2.64x**).
+  - **`ST-02` (`windows-x64 | eui`):** `seq_alloc_append_nested` `41.16 ms` → **`30.5 ms`** (paridade `OldBin 30.07 ms`); `sprintf_tls_collect_storm` `93.89 ms` → **`76.3 ms`** (**10.8x mais rápido que `OldBin`** `827 ms`).
+- **Testes:** `linux-x64` `eutest` **24/24 (100%)**; `windows-x64` `eui.exe` **10/10** + `euc` **6/6**; `windows-x86` `eui.exe` **10/10** + `euc` **6/6** (incluindo `t_threads`, `t_thread_pool`, `t_thread_ffi`, `t_thread_errors`, `t_thread_tasks`, `t_foreign_callback`, `t_tasks`, `t_int_opt_safety`, `t_937`, `t_autoclose`) ✅.
+
 ### Otimização de Performance — Passo 1: Correção das Regressões Upstream 4.2.0 (`793ba705` e `eba00e97`)
 - **Diagnóstico (`thread-bench` `OldBin 4.1.0` vs `NewBin 4.2.0`):** comprovado via inspeção do C/IL gerado e disassembly que a lentidão de **9x–12x no `euc`** e **+57%–+89% no `eui`** não era causada pelo multithreading, mas por dois commits upstream do OpenEuphoria 4.2.0: `793ba705` (ticket:937, que desabilitou globalmente `TYPE_INTEGER` em `parser.e`/`compile.e` e `IsInteger()` em `emit.e`) e `eba00e97` (que desativou otimizações de operações binárias inteiras via `if 0 and` em `compile.e:2066`).
 - **Correções implementadas (100% compatíveis com `t_937.e`, `t_autoclose.e` e inteiros grandes 31/63-bit):**

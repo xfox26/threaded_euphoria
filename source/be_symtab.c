@@ -30,17 +30,8 @@
 /**********************/
 /* Exported variables */
 /**********************/
-EU_TLS symtab_ptr TopLevelSub = NULL;   /* symbol table pointer of top level procedure. */
-						  /* All user-defined symbols come after this */
-
-EU_TLS symtab_ptr *e_routine = NULL;  /* array of symbol table pointers */
-EU_TLS cleanup_ptr *e_cleanup = NULL; /* array of cleanup_ptr pointers */ 
-EU_TLS intptr_t e_routine_next = 0;       /* index of next available element */
-
-/*******************/
-/* Local variables */
-/*******************/
-static EU_TLS intptr_t e_routine_size = 0;   /* number of symbol table pointers allocated */
+/* TopLevelSub, e_routine, e_cleanup, e_routine_next, e_routine_size live in be_tls.h */
+#define e_routine_size (eu_rt_tls_get()->f_e_routine_size)
 
 /* Process-global routine_id -> symtab_index registry (keeps routine_id consistent across threads) */
 static eu_os_mutex_t eu_routine_id_mutex = EU_OS_MUTEX_INIT;
@@ -161,9 +152,7 @@ int FindLine(intptr_t *pc, symtab_ptr proc)
 	return proc->u.subp.firstline + code_line; 
 }
 
-EU_TLS symtab_ptr last_s = NULL;
-EU_TLS intptr_t *last_start = NULL;
-EU_TLS intptr_t *last_end = NULL;
+/* last_s, last_start, last_end live in eu_rt_tls_t (be_tls.h) */
 
 symtab_ptr Locate(intptr_t *pc)
 /* find out which routine pc is in */

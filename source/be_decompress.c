@@ -12,7 +12,8 @@
 #include "be_alloc.h"
 #include "be_runtime.h"
 
-EU_TLS unsigned char *string_ptr;
+#include "be_tls.h"
+#define string_ptr (EU_RT_PUB->f_string_ptr)
 
 // Compressed format of Euphoria objects
 //

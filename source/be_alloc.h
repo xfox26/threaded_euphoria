@@ -14,6 +14,7 @@
 #include "execute.h"
 #include "symtab.h"
 #include "be_os_thread.h"
+#include "be_tls.h"
 
 #ifndef MAX_SEQ_LEN
 #if INTPTR_MAX == INT32_MAX
@@ -46,6 +47,8 @@
    The free_block structure overlays an allocated memory area that instead of
    being released back to the heap, is kept in a cache pool for quick allocation
 */
+#ifndef EU_ALLOC_TYPES_DEFINED
+#define EU_ALLOC_TYPES_DEFINED 1
 struct free_block {                /* a free storage block */
 	struct free_block *next;       /* pointer to next free block */
 };
@@ -57,6 +60,7 @@ struct block_list {
 							 (or NULL if empty list) */
 };
 typedef struct block_list * block_list_ptr;
+#endif
 
 /*
 	There are two types of pool caches, one for doubles (d_list) and one
@@ -138,10 +142,11 @@ typedef struct block_list * block_list_ptr;
 	#define FreeD(p) freeD(p)
 	#define Trash(a,n) memset(a, (char)0x11, n)
 #else
-	extern EU_TLS d_ptr d_list;
-	#define FreeD(p){ ((free_block_ptr)p)->next = (free_block_ptr)d_list; \
-					  d_list = (d_ptr)p; \
-					}
+	#define FreeD(p) do { \
+		eu_rt_tls_t *_eu_tls = eu_rt_tls_get(); \
+		((free_block_ptr)(p))->next = (free_block_ptr)_eu_tls->f_d_list; \
+		_eu_tls->f_d_list = (d_ptr)(p); \
+	} while (0)
 #endif
 
 // Size of the usable space in an allocated block
@@ -194,7 +199,7 @@ char *malloc_options;
 extern long pagesize;  // needed for Linux only, not FreeBSD
 
 extern int eu_dll_exists; // a Euphoria .dll is being used
-extern EU_TLS int low_on_space;  // are we almost out of memory?
+/* low_on_space is provided via be_tls.h */
 extern symtab_ptr call_back_arg1, call_back_arg2, call_back_arg3, call_back_arg4,
  		   call_back_arg5, call_back_arg6, call_back_arg7, call_back_arg8,
  		   call_back_arg9, call_back_result;

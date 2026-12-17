@@ -877,7 +877,7 @@ static void DebugCommand()
 		else if (c == DOWN_ARROW) {
 			TraceOn = FALSE;
 			TraceBeyond = start_line;
-			TraceStack = expr_top - expr_stack;
+			TraceStack = EU_EXPR_TOP - EU_EXPR_STACK;
 			break;
 		}
 		else if (c == '?') {
@@ -1325,16 +1325,16 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 	while (TRUE) {
 		// do full traceback for the next task
 		
-		if (tcb_size > 1) {
+		if (EU_TCB_SIZE > 1) {
 			// multiple tasks were used - label them
-			if (current_task == 0) {
+			if (EU_CURRENT_TASK == 0) {
 				routine_name = "initial task";
 			}
 			else {
-				routine_name = e_routine[tcb[current_task].rid]->name;
+				routine_name = e_routine[EU_TCB[EU_CURRENT_TASK].rid]->name;
 			}
 			snprintf(TPTempBuff, TPTEMP_BUFF_SIZE, " TASK ID %.0f %s ",
-					 tcb[current_task].tid, routine_name);
+					 EU_TCB[EU_CURRENT_TASK].tid, routine_name);
 			TPTempBuff[TPTEMP_BUFF_SIZE-1] = 0; // ensure NULL
 			dash_count = 60;
 			if ((int)strlen(TPTempBuff) < dash_count) {
@@ -1387,11 +1387,11 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 		levels = 0;
 		skipping = 0;
 		
-		while (expr_top > expr_stack+3) {
+		while (EU_EXPR_TOP > EU_EXPR_STACK+3) {
 			// unwind the stack for this task
 			
-			expr_top -= 2;
-			new_pc = (intptr_t *)*expr_top;
+			EU_EXPR_TOP -= 2;
+			new_pc = (intptr_t *)*EU_EXPR_TOP;
 			
 			if (current_proc->u.subp.saved_privates != NULL) {
 				// called recursively or multiple tasks - restore privates
@@ -1412,10 +1412,10 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 #endif          
 				}
 				sf_output(TempBuff);
-				if (expr_top <= expr_stack+3)
+				if (EU_EXPR_TOP <= EU_EXPR_STACK+3)
 					break;
-				expr_top -= 2;
-				new_pc = (intptr_t *)*expr_top;
+				EU_EXPR_TOP -= 2;
+				new_pc = (intptr_t *)*EU_EXPR_TOP;
 			}
 
 			current_proc = Locate(new_pc - 1);
@@ -1442,22 +1442,22 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 	
 		iflush(TempErrFile); // in case we crash later
 	
-		tcb[current_task].status = ST_DEAD;  // mark as "deleted"
+		EU_TCB[EU_CURRENT_TASK].status = ST_DEAD;  // mark as "deleted"
 		
 		// choose next task to display
-		task = current_task;
-		for (i = 0; i < tcb_size; i++) {
-			if (tcb[i].status != ST_DEAD && 
-				tcb[i].impl.interpreted.expr_top > tcb[i].impl.interpreted.expr_stack+2-(tcb[i].tid == 0.0)) {
-				current_task = i;
-				expr_stack = tcb[i].impl.interpreted.expr_stack;
-				expr_top = tcb[i].impl.interpreted.expr_top;
-				tpc = tcb[i].impl.interpreted.pc;
+		task = EU_CURRENT_TASK;
+		for (i = 0; i < EU_TCB_SIZE; i++) {
+			if (EU_TCB[i].status != ST_DEAD && 
+				EU_TCB[i].impl.interpreted.expr_top > EU_TCB[i].impl.interpreted.expr_stack+2-(EU_TCB[i].tid == 0.0)) {
+				EU_CURRENT_TASK = i;
+				EU_EXPR_STACK = EU_TCB[i].impl.interpreted.expr_stack;
+				EU_EXPR_TOP = EU_TCB[i].impl.interpreted.expr_top;
+				tpc = EU_TCB[i].impl.interpreted.pc;
 				screen_err_out = FALSE; // only show offending task on screen
 				break;
 			}
 		} 
-		if (task == current_task) {
+		if (task == EU_CURRENT_TASK) {
 			break;  // no more non-killed tasks
 		}  
 		sf_output("\n");
@@ -1645,11 +1645,11 @@ object_ptr BiggerStack()
 {
 	int top;
 
-	top = expr_top - expr_stack;
-	stack_size = stack_size + stack_size + max_stack_per_call;
-	expr_stack = (object_ptr)ERealloc((char *)expr_stack, stack_size * sizeof(object));
-	expr_top = expr_stack + top;
-	return expr_stack + stack_size - 5; /* new expr_max */
+	top = EU_EXPR_TOP - EU_EXPR_STACK;
+	EU_STACK_SIZE = EU_STACK_SIZE + EU_STACK_SIZE + max_stack_per_call;
+	EU_EXPR_STACK = (object_ptr)ERealloc((char *)EU_EXPR_STACK, EU_STACK_SIZE * sizeof(object));
+	EU_EXPR_TOP = EU_EXPR_STACK + top;
+	return EU_EXPR_STACK + EU_STACK_SIZE - 5; /* new expr_max */
 }
 
 void BadSubscript(object subs, int length)

@@ -64,22 +64,22 @@ struct eu_posix_fiber {
 };
 #endif
 
-static EU_TLS struct eu_task_sched *eu_sched = NULL;
-
-/**********************/
-/* Exported variables */
-/**********************/
-EU_TLS struct tcb *tcb = NULL;
-EU_TLS int tcb_size = 0;
-EU_TLS int current_task = 0;
+/* eu_sched, tcb, tcb_size, current_task live in eu_rt_tls_t (be_tls.h) */
 // Windows/Linux/FreeBSD
 double clock_period = 0.01;  // should check this at run-time
 
+double eu_task_self_tid(void) {
+	eu_rt_tls_t *tls = eu_rt_tls_get();
+	return tls->f_tcb[tls->f_current_task].tid;
+}
+
 static inline void sync_task_tls(void) {
-	if (eu_sched) {
-		tcb = eu_sched->tcb;
-		tcb_size = eu_sched->tcb_size;
-		current_task = eu_sched->current_task;
+	eu_rt_tls_t *tls = eu_rt_tls_get();
+	struct eu_task_sched *sched = tls->f_eu_sched;
+	if (sched) {
+		tls->f_tcb = sched->tcb;
+		tls->f_tcb_size = sched->tcb_size;
+		tls->f_current_task = sched->current_task;
 	}
 }
 
@@ -119,43 +119,43 @@ void InitTask()
 	earliest_task = 0;
 	
 	eu_sched->tcb = (struct tcb *)EMalloc(sizeof(struct tcb)); // allocate one entry
-	tcb = eu_sched->tcb;
-	tcb[0].rid = -1;
-	tcb[0].tid = 0.0;
-	tcb[0].type = T_TIME_SHARE;
-	tcb[0].status = ST_ACTIVE;
-	tcb[0].start = 0.0;
-	tcb[0].min_inc = 0.0;
-	tcb[0].max_inc = 0.0;
-	tcb[0].min_time = 1.0;
-	tcb[0].max_time = 1.0;
-	tcb[0].runs_left = 1;
-	tcb[0].runs_max = 1;
-	tcb[0].next = -1; // end marker
-	tcb[0].args = 0;
+	EU_TCB = eu_sched->tcb;
+	EU_TCB[0].rid = -1;
+	EU_TCB[0].tid = 0.0;
+	EU_TCB[0].type = T_TIME_SHARE;
+	EU_TCB[0].status = ST_ACTIVE;
+	EU_TCB[0].start = 0.0;
+	EU_TCB[0].min_inc = 0.0;
+	EU_TCB[0].max_inc = 0.0;
+	EU_TCB[0].min_time = 1.0;
+	EU_TCB[0].max_time = 1.0;
+	EU_TCB[0].runs_left = 1;
+	EU_TCB[0].runs_max = 1;
+	EU_TCB[0].next = -1; // end marker
+	EU_TCB[0].args = 0;
 	
 #ifdef ERUNTIME 
-	tcb[0].mode = TRANSLATED_TASK;
+	EU_TCB[0].mode = TRANSLATED_TASK;
 #ifdef _WIN32
-	tcb[0].impl.translated.task = ConvertThreadToFiber( 0 );
+	EU_TCB[0].impl.translated.task = ConvertThreadToFiber( 0 );
 #else
 	{
 		struct eu_posix_fiber *main_f = (struct eu_posix_fiber *)malloc(sizeof(struct eu_posix_fiber));
 		memset(main_f, 0, sizeof(*main_f));
 		main_f->is_main = 1;
 		getcontext(&main_f->ctx);
-		tcb[0].impl.translated.task = main_f;
+		EU_TCB[0].impl.translated.task = main_f;
 	}
 #endif
 #else
-	tcb[0].mode = INTERPRETED_TASK;
+	EU_TCB[0].mode = INTERPRETED_TASK;
 	// these things will be set when task 0 yields for the first time
-	tcb[0].impl.interpreted.pc = (intptr_t *)1; 
-	tcb[0].impl.interpreted.expr_max = NULL;
-	tcb[0].impl.interpreted.expr_limit = NULL;
-	tcb[0].impl.interpreted.expr_top = NULL;
-	tcb[0].impl.interpreted.expr_stack = NULL;
-	tcb[0].impl.interpreted.stack_size = 0; 
+	EU_TCB[0].impl.interpreted.pc = (intptr_t *)1; 
+	EU_TCB[0].impl.interpreted.expr_max = NULL;
+	EU_TCB[0].impl.interpreted.expr_limit = NULL;
+	EU_TCB[0].impl.interpreted.expr_top = NULL;
+	EU_TCB[0].impl.interpreted.expr_stack = NULL;
+	EU_TCB[0].impl.interpreted.stack_size = 0; 
 #endif  
 
 	eu_sched->tcb_size = 1;
@@ -206,9 +206,9 @@ void eu_task_thread_cleanup(void)
 	}
 	free(eu_sched);
 	eu_sched = NULL;
-	tcb = NULL;
-	tcb_size = 0;
-	current_task = 0;
+	EU_TCB = NULL;
+	EU_TCB_SIZE = 0;
+	EU_CURRENT_TASK = 0;
 }
 
 static int task_delete(int first, int task)
@@ -223,16 +223,16 @@ static int task_delete(int first, int task)
 		if (p == task) {
 			if (prev_p == -1) {
 				// it was first on list
-				return tcb[p].next;
+				return EU_TCB[p].next;
 			}
 			else {
 				// skip around it
-				tcb[prev_p].next = tcb[p].next;
+				EU_TCB[prev_p].next = EU_TCB[p].next;
 				return first;
 			}
 		}
 		prev_p = p;
-		p = tcb[p].next;
+		p = EU_TCB[p].next;
 	}
 	// couldn't find it
 	return first;
@@ -241,20 +241,20 @@ static int task_delete(int first, int task)
 void terminate_task(int task)
 // mark a task for deletion (task is the internal task number)
 {
-	if (tcb[task].type == T_REAL_TIME) {
+	if (EU_TCB[task].type == T_REAL_TIME) {
 		rt_first = task_delete(rt_first, task);
 	}
 	else {    
 		ts_first = task_delete(ts_first, task);
 	}
-	tcb[task].status = ST_DEAD; // its tcb entry will be recycled later
-	if( tcb[task].mode == TRANSLATED_TASK ){
+	EU_TCB[task].status = ST_DEAD; // its tcb entry will be recycled later
+	if( EU_TCB[task].mode == TRANSLATED_TASK ){
 #ifndef _WIN32
-		if (tcb[task].impl.translated.task != (TASK_HANDLE)0) {
-			release_task_later(tcb[task].impl.translated.task);
+		if (EU_TCB[task].impl.translated.task != (TASK_HANDLE)0) {
+			release_task_later(EU_TCB[task].impl.translated.task);
 		}
 #endif
-		tcb[task].impl.translated.task = (TASK_HANDLE) 0;
+		EU_TCB[task].impl.translated.task = (TASK_HANDLE) 0;
 	}
 }
 
@@ -456,7 +456,7 @@ static void call_task(int rid, object args)
 	}
 	
 	// task returns (i.e. it's finished and should now be terminated)
-	terminate_task(current_task);
+	terminate_task(EU_CURRENT_TASK);
 	
 	scheduler(current_time()); // this call stack is going to die soon
 }
@@ -468,37 +468,37 @@ void task_yield()
 	double now;
 	
 	now = current_time();
-	if (tcb[current_task].status == ST_ACTIVE) {
-		if (tcb[current_task].runs_left > 0) {
-			tcb[current_task].runs_left -= 1;
+	if (EU_TCB[EU_CURRENT_TASK].status == ST_ACTIVE) {
+		if (EU_TCB[EU_CURRENT_TASK].runs_left > 0) {
+			EU_TCB[EU_CURRENT_TASK].runs_left -= 1;
 		}
 		
-		if (tcb[current_task].type == T_REAL_TIME) {
-			if (tcb[current_task].runs_max > 1 && 
-				fabs(tcb[current_task].start - now) < 1e-6) {
+		if (EU_TCB[EU_CURRENT_TASK].type == T_REAL_TIME) {
+			if (EU_TCB[EU_CURRENT_TASK].runs_max > 1 && 
+				fabs(EU_TCB[EU_CURRENT_TASK].start - now) < 1e-6) {
 				// Quick run of rapid-cycling task - clock hasn't even ticked.
 				// N.B. due to f.p. fuzz, "equal" numbers might differ
 				// in the 15th or so decimal digit.
 				
-				if (tcb[current_task].runs_left == 0) {
+				if (EU_TCB[EU_CURRENT_TASK].runs_left == 0) {
 					// avoid excessive number of runs per clock period
 					
-					tcb[current_task].runs_left = tcb[current_task].runs_max;
+					EU_TCB[EU_CURRENT_TASK].runs_left = EU_TCB[EU_CURRENT_TASK].runs_max;
 					
-					tcb[current_task].min_time = now + 
-												 tcb[current_task].min_inc;
-					tcb[current_task].max_time = now + 
-												 tcb[current_task].max_inc;
+					EU_TCB[EU_CURRENT_TASK].min_time = now + 
+												 EU_TCB[EU_CURRENT_TASK].min_inc;
+					EU_TCB[EU_CURRENT_TASK].max_time = now + 
+												 EU_TCB[EU_CURRENT_TASK].max_inc;
 				}
 				else {
 					// let it run multiple times per tick
 				}
 			}
 			else {
-				tcb[current_task].min_time = now + 
-											 tcb[current_task].min_inc;
-				tcb[current_task].max_time = now + 
-											 tcb[current_task].max_inc;
+				EU_TCB[EU_CURRENT_TASK].min_time = now + 
+											 EU_TCB[EU_CURRENT_TASK].min_inc;
+				EU_TCB[EU_CURRENT_TASK].max_time = now + 
+											 EU_TCB[EU_CURRENT_TASK].max_inc;
 			}
 		}
 	}
@@ -508,7 +508,7 @@ void task_yield()
 static int task_insert(int first, int task)
 // add a task to the appropriate list of tasks
 {   
-	tcb[task].next = first;
+	EU_TCB[task].next = first;
 	return task;
 }
 
@@ -518,8 +518,8 @@ static int which_task(double tid)
 	int i;
 
 	
-	for (i = 0; i < tcb_size; i++) {
-		if (tcb[i].tid == tid) {
+	for (i = 0; i < EU_TCB_SIZE; i++) {
+		if (EU_TCB[i].tid == tid) {
 			return i;
 		}
 	}
@@ -565,15 +565,15 @@ void task_schedule(object task, object sparams)
 		}
 			
 		//tcb[task].runs_left = repeats;  // current execution count
-		tcb[task].runs_max = repeats;   // max execution count
-		if (tcb[task].type == T_REAL_TIME) {
+		EU_TCB[task].runs_max = repeats;   // max execution count
+		if (EU_TCB[task].type == T_REAL_TIME) {
 			rt_first = task_delete(rt_first, task);
 		}
-		if (tcb[task].type == T_REAL_TIME ||
-			tcb[task].status == ST_SUSPENDED) {
+		if (EU_TCB[task].type == T_REAL_TIME ||
+			EU_TCB[task].status == ST_SUSPENDED) {
 			ts_first = task_insert(ts_first, task);
 		}
-		tcb[task].type = T_TIME_SHARE;
+		EU_TCB[task].type = T_TIME_SHARE;
 	}
 	else {
 		// real-time
@@ -601,38 +601,38 @@ void task_schedule(object task, object sparams)
 		if (min_dbl > max_dbl) {
 			RTFatal("task min time must be <= task max time");
 		}
-		tcb[task].min_inc = min_dbl;
+		EU_TCB[task].min_inc = min_dbl;
 		
 		if (min_dbl < clock_period / 2.0) {
 			// allow multiple runs per clock period
 			if (min_dbl > 1.0e-9) {
-				tcb[task].runs_max =  EUFLOOR(clock_period / min_dbl);
+				EU_TCB[task].runs_max =  EUFLOOR(clock_period / min_dbl);
 			}
 			else {
 				// avoid divide by zero or almost zero
-				tcb[task].runs_max = 1000000000;  // arbitrary, large
+				EU_TCB[task].runs_max = 1000000000;  // arbitrary, large
 			}
 		}
 		else {
-			tcb[task].runs_max = 1;
+			EU_TCB[task].runs_max = 1;
 		}
-		tcb[task].max_inc = max_dbl;
+		EU_TCB[task].max_inc = max_dbl;
 			
 		now = current_time();
-		tcb[task].min_time = now + min_dbl;
-		tcb[task].max_time = now + max_dbl;
-		tcb[task].start = now; // not exact
+		EU_TCB[task].min_time = now + min_dbl;
+		EU_TCB[task].max_time = now + max_dbl;
+		EU_TCB[task].start = now; // not exact
 			
-		if (tcb[task].type == T_TIME_SHARE) {
+		if (EU_TCB[task].type == T_TIME_SHARE) {
 			ts_first = task_delete(ts_first, task);
 		}
-		if (tcb[task].type == T_TIME_SHARE ||
-			   tcb[task].status == ST_SUSPENDED) {
+		if (EU_TCB[task].type == T_TIME_SHARE ||
+			   EU_TCB[task].status == ST_SUSPENDED) {
 			rt_first = task_insert(rt_first, task);
 		}
-		tcb[task].type = T_REAL_TIME;
+		EU_TCB[task].type = T_REAL_TIME;
 	}
-	tcb[task].status = ST_ACTIVE;
+	EU_TCB[task].status = ST_ACTIVE;
 }
 
 void task_suspend(object a)
@@ -653,10 +653,10 @@ void task_suspend(object a)
 
 	task = which_task(tid);
 	
-	tcb[task].status = ST_SUSPENDED;
-	tcb[task].max_time = TASK_NEVER;
+	EU_TCB[task].status = ST_SUSPENDED;
+	EU_TCB[task].max_time = TASK_NEVER;
 	
-	if (tcb[task].type == T_REAL_TIME) {
+	if (EU_TCB[task].type == T_REAL_TIME) {
 		rt_first = task_delete(rt_first, task);
 	}    
 	else {  
@@ -675,9 +675,9 @@ object task_list()
 	s = (s1_ptr)NewS1(0);  // start with empty sequence
 	ss = MAKE_SEQ(s);
 	
-	for (i = 0; i < tcb_size; i++) {
-		if (tcb[i].status != ST_DEAD) {
-			Append((object_ptr)&ss, ss, NewDouble(tcb[i].tid));
+	for (i = 0; i < EU_TCB_SIZE; i++) {
+		if (EU_TCB[i].status != ST_DEAD) {
+			Append((object_ptr)&ss, ss, NewDouble(EU_TCB[i].tid));
 		}
 	}
 	
@@ -700,12 +700,12 @@ object task_status(object a)
 	}
 	r = -1;
 	
-	for (t = 0; t < tcb_size; t++) {
-		if (tcb[t].tid == tid) {
-			if (tcb[t].status == ST_ACTIVE) {
+	for (t = 0; t < EU_TCB_SIZE; t++) {
+		if (EU_TCB[t].tid == tid) {
+			if (EU_TCB[t].status == ST_ACTIVE) {
 				r = 1;
 			}
-			else if (tcb[t].status == ST_SUSPENDED) {
+			else if (EU_TCB[t].status == ST_SUSPENDED) {
 				r = 0;
 			}
 			break;
@@ -733,9 +733,9 @@ void task_clock_start()
 	if (clock_stopped) {
 		if (save_clock >= 0 && save_clock < current_time()) {
 			shift = current_time() - save_clock;
-			for (i = 0; i < tcb_size; i++) {
-				tcb[i].min_time += shift;
-				tcb[i].max_time += shift;
+			for (i = 0; i < EU_TCB_SIZE; i++) {
+				EU_TCB[i].min_time += shift;
+				EU_TCB[i].max_time += shift;
 			}
 		}
 		clock_stopped = FALSE;
@@ -780,14 +780,14 @@ object task_create(object r_id, object args)
 	recycle = -1;
 	recycle_size = -1;
  
-	for (i = 0; i < tcb_size; i++) {  
-		if (tcb[i].status == ST_DEAD) {
+	for (i = 0; i < EU_TCB_SIZE; i++) {  
+		if (EU_TCB[i].status == ST_DEAD) {
 			// this task is dead, can recycle its entry 
 			// (but not its external task id)
 			// try to pick ST_DEAD task with biggest stack space
 			// (this mainly helps translated code, but also helps interpeter)
-			if (tcb[i].impl.interpreted.stack_size > recycle_size) {
-				recycle_size = tcb[i].impl.interpreted.stack_size;
+			if (EU_TCB[i].impl.interpreted.stack_size > recycle_size) {
+				recycle_size = EU_TCB[i].impl.interpreted.stack_size;
 				recycle = i;
 			}
 		}
@@ -799,16 +799,16 @@ object task_create(object r_id, object args)
 		// n.b. tcb could get moved because of this:
 		eu_sched->tcb = (struct tcb *)ERealloc((char *)eu_sched->tcb, sizeof(struct tcb) * eu_sched->tcb_size);
 		sync_task_tls();
-		new_entry = &tcb[tcb_size-1];
+		new_entry = &EU_TCB[EU_TCB_SIZE-1];
 	}
 	else {
 		// found a ST_DEAD task
 		// release the call stack 
-		if (tcb[recycle].impl.interpreted.expr_stack != NULL) {
-			EFree((char *)tcb[recycle].impl.interpreted.expr_stack);
+		if (EU_TCB[recycle].impl.interpreted.expr_stack != NULL) {
+			EFree((char *)EU_TCB[recycle].impl.interpreted.expr_stack);
 		}
-		DeRef(tcb[recycle].args);
-		new_entry = &tcb[recycle];
+		DeRef(EU_TCB[recycle].args);
+		new_entry = &EU_TCB[recycle];
 	}
 	
 	// initially it's suspended
@@ -851,8 +851,8 @@ object task_create(object r_id, object args)
 		id_wrap = TRUE;  // id's have wrapped
 		for (t = 1.0; t <= TASK_ID_MAX; t += 1.0) { 
 			next_task_id = t;
-			for (j = 0; j < tcb_size; j++) {
-				if (next_task_id == tcb[j].tid) {
+			for (j = 0; j < EU_TCB_SIZE; j++) {
+				if (next_task_id == EU_TCB[j].tid) {
 					next_task_id = 0.0;
 					break;  // this id is still in use
 				}
@@ -916,9 +916,9 @@ object ctask_create(object r_id, object args)
 	
 	recycle = -1;
 
-	for (i = 0; i < tcb_size; i++) { 
+	for (i = 0; i < EU_TCB_SIZE; i++) { 
     
-		if (tcb[i].status == ST_DEAD) {
+		if (EU_TCB[i].status == ST_DEAD) {
 			// this task is dead, can recycle its entry 
 			// (but not its external task id)
 			recycle = i;
@@ -932,15 +932,15 @@ object ctask_create(object r_id, object args)
 		// n.b. tcb could get moved because of this:
 		eu_sched->tcb = (struct tcb *)ERealloc((char *)eu_sched->tcb, sizeof(struct tcb) * eu_sched->tcb_size);
 		sync_task_tls();
-		new_entry = &tcb[tcb_size-1];
-		recycle = tcb_size-1;
+		new_entry = &EU_TCB[EU_TCB_SIZE-1];
+		recycle = EU_TCB_SIZE-1;
 	}
 	else {
 		// found a ST_DEAD task
-		DeRef(tcb[recycle].args);
-		new_entry = &tcb[recycle];
+		DeRef(EU_TCB[recycle].args);
+		new_entry = &EU_TCB[recycle];
 		if( new_entry->mode == TRANSLATED_TASK && new_entry->impl.translated.task != 0 ){
-			if( recycle == current_task ){
+			if( recycle == EU_CURRENT_TASK ){
 				// we can't release it from itself, or the entire proces would die
 				release_task_later( new_entry->impl.translated.task );
 			}
@@ -983,8 +983,8 @@ object ctask_create(object r_id, object args)
 		id_wrap = TRUE;  // id's have wrapped
 		for (t = 1.0; t <= TASK_ID_MAX; t += 1.0) { 
 			next_task_id = t;
-			for (j = 0; j < tcb_size; j++) {
-				if (next_task_id == tcb[j].tid) {
+			for (j = 0; j < EU_TCB_SIZE; j++) {
+				if (next_task_id == EU_TCB[j].tid) {
 					next_task_id = 0.0;
 					break;  // this id is still in use
 				}
@@ -1001,25 +1001,25 @@ object ctask_create(object r_id, object args)
 
 void run_task( int tx ){
 #ifndef ERUNTIME
-	static EU_TLS intptr_t **code[3];
-	if( tcb[tx].mode == INTERPRETED_TASK ){
+	intptr_t ***code = eu_rt_tls_get()->f_task_code;
+	if( EU_TCB[tx].mode == INTERPRETED_TASK ){
 		struct tcb *tp;
 		
 		// save current stack info
-		tp = &tcb[current_task];
+		tp = &EU_TCB[EU_CURRENT_TASK];
 		tp->impl.interpreted.pc = tpc; 
-		tp->impl.interpreted.expr_stack = expr_stack;
-		tp->impl.interpreted.expr_max   = expr_max; 
-		tp->impl.interpreted.expr_limit = expr_limit;
-		tp->impl.interpreted.expr_top   = expr_top;   
-		tp->impl.interpreted.stack_size = stack_size;
+		tp->impl.interpreted.expr_stack = EU_EXPR_STACK;
+		tp->impl.interpreted.expr_max   = EU_EXPR_MAX; 
+		tp->impl.interpreted.expr_limit = EU_EXPR_LIMIT;
+		tp->impl.interpreted.expr_top   = EU_EXPR_TOP;   
+		tp->impl.interpreted.stack_size = EU_STACK_SIZE;
 		
 		// load new task 
 		
 		eu_sched->current_task = earliest_task;
 		sync_task_tls();
 	
-		if (tcb[current_task].impl.interpreted.pc == NULL) {
+		if (EU_TCB[EU_CURRENT_TASK].impl.interpreted.pc == NULL) {
 			// first time we are running this task - no stack to restore
 			// call its procedure, passing the args from task_create
 
@@ -1028,22 +1028,22 @@ void run_task( int tx ){
 			// re-entrant? - ok, we use code right away
 			// infinite calls to scheduler?
 			code[0] = (intptr_t **)opcode(CALL_PROC);
-			code[1] = (intptr_t **)&tcb[current_task].rid;
-			code[2] = (intptr_t **)&tcb[current_task].args;
-			tpc = (intptr_t *)&code;
+			code[1] = (intptr_t **)&EU_TCB[EU_CURRENT_TASK].rid;
+			code[2] = (intptr_t **)&EU_TCB[EU_CURRENT_TASK].args;
+			tpc = (intptr_t *)code;
 		}
 		else {
 			// Resuming an already-started task after a task_yield().
 			// Must restore its stack.
 			// set up stack
-			tp = &tcb[earliest_task];
+			tp = &EU_TCB[earliest_task];
 			tpc = tp->impl.interpreted.pc;
-			expr_stack = tp->impl.interpreted.expr_stack;
-			expr_max = tp->impl.interpreted.expr_max;
-			expr_limit = tp->impl.interpreted.expr_limit;
-			expr_top = tp->impl.interpreted.expr_top;
-			stack_size = tp->impl.interpreted.stack_size;
-			restore_privates((symtab_ptr)expr_top[-1]);
+			EU_EXPR_STACK = tp->impl.interpreted.expr_stack;
+			EU_EXPR_MAX = tp->impl.interpreted.expr_max;
+			EU_EXPR_LIMIT = tp->impl.interpreted.expr_limit;
+			EU_EXPR_TOP = tp->impl.interpreted.expr_top;
+			EU_STACK_SIZE = tp->impl.interpreted.stack_size;
+			restore_privates((symtab_ptr)EU_EXPR_TOP[-1]);
 			tpc += 1;    
 		}
 	}
@@ -1051,7 +1051,7 @@ void run_task( int tx ){
 #endif // !ERUNTIME 
 	{ // TRANSLATED_TASK
 		
-		if ( (tcb[earliest_task].impl.translated.task == (TASK_HANDLE)NULL) ){
+		if ( (EU_TCB[earliest_task].impl.translated.task == (TASK_HANDLE)NULL) ){
 			// first time we are running this task
 			init_task( earliest_task );
 			
@@ -1068,18 +1068,18 @@ void run_task( int tx ){
 static void run_current_task( int task ){
 	eu_sched->current_task = task;
 	sync_task_tls();
-	SwitchToFiber( tcb[current_task].impl.translated.task );
+	SwitchToFiber( EU_TCB[EU_CURRENT_TASK].impl.translated.task );
 }
 
 void WINAPI exec_task( void *task ){
-	struct tcb *t = &tcb[(intptr_t)task];
+	struct tcb *t = &EU_TCB[(intptr_t)task];
 
 	call_task( t->rid, t->args );
 }
 
 static void init_task( intptr_t tx ){
 	// fibers...
-	tcb[tx].impl.translated.task = (TASK_HANDLE) CreateFiber( 0, exec_task, (void *)tx );
+	EU_TCB[tx].impl.translated.task = (TASK_HANDLE) CreateFiber( 0, exec_task, (void *)tx );
 }
 
 #else
@@ -1088,7 +1088,7 @@ static void eu_posix_fiber_entry(void)
 {
 	int tx = eu_sched->current_task;
 	sync_task_tls();
-	call_task(tcb[tx].rid, tcb[tx].args);
+	call_task(EU_TCB[tx].rid, EU_TCB[tx].args);
 }
 
 static void init_task( intptr_t tx ){
@@ -1101,13 +1101,13 @@ static void init_task( intptr_t tx ){
 	f->ctx.uc_stack.ss_size = f->stack_size;
 	f->ctx.uc_link = NULL;
 	makecontext(&f->ctx, eu_posix_fiber_entry, 0);
-	tcb[tx].impl.translated.task = f;
+	EU_TCB[tx].impl.translated.task = f;
 }
 
 static void run_current_task( int task ){
 	int prev_task = eu_sched->current_task;
-	struct eu_posix_fiber *prev_f = tcb[prev_task].impl.translated.task;
-	struct eu_posix_fiber *next_f = tcb[task].impl.translated.task;
+	struct eu_posix_fiber *prev_f = EU_TCB[prev_task].impl.translated.task;
+	struct eu_posix_fiber *next_f = EU_TCB[task].impl.translated.task;
 	eu_sched->current_task = task;
 	sync_task_tls();
 	if (prev_f != NULL) {
@@ -1137,11 +1137,11 @@ void scheduler(double now)
 	}
 	else {
 		// choose a real-time task
-		earliest_time = tcb[earliest_task].max_time;
+		earliest_time = EU_TCB[earliest_task].max_time;
 		
-		p = tcb[rt_first].next;
+		p = EU_TCB[rt_first].next;
 		while (p != -1) {
-			tp = &tcb[p];
+			tp = &EU_TCB[p];
 			if (tp->max_time < earliest_time) {
 				earliest_task = p;
 				earliest_time = tp->max_time;
@@ -1150,17 +1150,17 @@ void scheduler(double now)
 		}
 		
 		// when can we start? how many runs?
-		start_time = tcb[earliest_task].min_time;
+		start_time = EU_TCB[earliest_task].min_time;
 		
-		if (earliest_task == current_task && 
-			tcb[current_task].runs_left > 0) {
+		if (earliest_task == EU_CURRENT_TASK && 
+			EU_TCB[EU_CURRENT_TASK].runs_left > 0) {
 			// runs left - continue with the current task
 		}
 		else {
-			if (tcb[current_task].type == T_REAL_TIME) {
-				tcb[current_task].runs_left = 0;
+			if (EU_TCB[EU_CURRENT_TASK].type == T_REAL_TIME) {
+				EU_TCB[EU_CURRENT_TASK].runs_left = 0;
 			}
-			tcb[earliest_task].runs_left = tcb[earliest_task].runs_max;
+			EU_TCB[earliest_task].runs_left = EU_TCB[earliest_task].runs_max;
 		}
 	}
 
@@ -1172,7 +1172,7 @@ void scheduler(double now)
 		p = ts_first;
 
 		while (p != -1) {
-			tp = &tcb[p];
+			tp = &EU_TCB[p];
 			if (tp->runs_left > 0) {
 				  earliest_task = p;
 				  ts_found = TRUE;
@@ -1186,9 +1186,9 @@ void scheduler(double now)
 			// and choose one to run
 			p = ts_first;
 			while (p != -1) {
-				tp = &tcb[p];
+				tp = &EU_TCB[p];
 				earliest_task = p;
-				tcb[p].runs_left = tp->runs_max;
+				EU_TCB[p].runs_left = tp->runs_max;
 				p = tp->next;
 			}
 		}
@@ -1199,7 +1199,7 @@ void scheduler(double now)
 			Cleanup(0);
 		}
 			
-		if (tcb[earliest_task].type == T_REAL_TIME) {
+		if (EU_TCB[earliest_task].type == T_REAL_TIME) {
 			// no time-sharing tasks, Wait and run this real-time task
 			now = Wait(start_time - now);
 		}
@@ -1207,9 +1207,9 @@ void scheduler(double now)
 
 	/* we've chosen the task - now switch to it */
 
-	tcb[earliest_task].start = now; //current_time(); 
+	EU_TCB[earliest_task].start = now; //current_time(); 
 	
-	if (earliest_task == current_task) {
+	if (earliest_task == EU_CURRENT_TASK) {
 #ifndef ERUNTIME         
 		 tpc += 1;  // continue with current task
 #endif  

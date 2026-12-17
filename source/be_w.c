@@ -70,7 +70,7 @@ int screen_col = 1;      /* column on screen, needed by expand_tabs below
                          initialized in InitGraphics, then again in InitOutput */
 int wrap_around = 1;
 int in_from_keyb;        /* stdin appears to be from keyboard */
-EU_TLS char *collect = NULL;    /* to collect sprintf/sprint output */
+/* collect lives in eu_rt_tls_t (be_tls.h) */
 int have_console = FALSE;  // is there a console window yet?
 int already_had_console = -1; /* were we created with a console window or did we have to allocate our own? */
 
@@ -296,9 +296,10 @@ static SMALL_RECT screen_loc;
 static char *expanded_string = 0;
 static char *expanded_ptr;
 static char *expanded_end;
-static EU_TLS int must_flush = TRUE; /* flush output to screen or not */
-static EU_TLS int collect_next;   /* place to store next collect output */
-static EU_TLS int collect_free;   /* number of chars of empty space remaining */
+/* must_flush, collect_next, collect_free live in eu_rt_tls_t (be_tls.h) */
+#define must_flush   (eu_rt_tls_get()->f_must_flush)
+#define collect_next (eu_rt_tls_get()->f_collect_next)
+#define collect_free (eu_rt_tls_get()->f_collect_free)
 static eu_os_mutex_t eu_console_mutex = EU_OS_MUTEX_INIT;
 #ifdef EWINDOWS
 static eu_os_mutex_t eu_console_init_mutex = EU_OS_MUTEX_INIT;

@@ -6616,7 +6616,7 @@ end procedure
 procedure opTASK_SELF()
 	dll_tasking()
 	CDeRef(Code[pc+1]) -- Code[pc+1] not used in next expression
-	c_stmt("@ = NewDouble(tcb[current_task].tid);\n", {Code[pc+1]})
+	c_stmt("@ = NewDouble(eu_task_self_tid());\n", {Code[pc+1]})
 	SetBBType(Code[pc+1], TYPE_DOUBLE, novalue, TYPE_OBJECT, 0) -- always TYPE_DOUBLE
 	create_temp( Code[pc+1], NEW_REFERENCE )
 	pc += 2
@@ -7354,7 +7354,7 @@ procedure init_string( symtab_index tp )
 	if decompress then
 		-- it's a more complex object, so we'll compress
 		string = compress( string )
-		c_stmt0("string_ptr = \"")
+		c_stmt0("EU_RT_PUB->f_string_ptr = (unsigned char *)\"")
 	else
 		c_stmt0("_")
 		c_printf("%d = NewString(\"", SymTab[tp][S_TEMP_NAME])
@@ -7853,7 +7853,6 @@ procedure BackEnd(atom ignore)
 	DeclareTlsHooks()
 
 	c_stmt0("void init_literal()\n{\n")
-	c_stmt0("extern EU_TLS char *string_ptr;\n")
 	c_stmt0("extern double sqrt();\n")
 	c_stmt0("setran(); /* initialize random generator seeds */\n")
 
@@ -7877,7 +7876,6 @@ procedure BackEnd(atom ignore)
 			c_printf("%d()\n", init_name_num)
 			c_stmt0("{\n")
 			c_stmt0("extern double sqrt();\n")
-			c_stmt0("extern EU_TLS char *string_ptr;\n")
 			init_name_num += 1
 			tp_count = 0
 		end if
@@ -7914,7 +7912,6 @@ procedure BackEnd(atom ignore)
 				c_printf("%d()\n", init_name_num)
 				c_stmt0("{\n")
 				c_stmt0("extern double sqrt();\n")
-				c_stmt0("extern EU_TLS char *string_ptr;\n")
 				init_name_num += 1
 				tp_count = 0
 			end if
@@ -7927,7 +7924,7 @@ procedure BackEnd(atom ignore)
 				if decompress then
 					-- it's a more complex object, so we'll compress
 					string = compress( string )
-					c_stmt0("string_ptr = \"")
+					c_stmt0("EU_RT_PUB->f_string_ptr = (unsigned char *)\"")
 				else
 					c_printf( "\t_%d", SymTab[csym][S_FILE_NO] )
 					c_puts( SymTab[csym][S_NAME] )

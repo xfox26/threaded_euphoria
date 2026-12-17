@@ -117,7 +117,7 @@ int crash_count = 0; /* number of crashes so far */
 int clocks_per_sec;
 int clk_tck;
 int gameover = FALSE;           /* Are we shutting down? */
-EU_TLS int insert_pos = 0;
+/* insert_pos lives in EU_RT_PUB (be_tls.h) */
 IFILE TempErrFile;
 char *TempErrName; // "ex.err" - but must be on the heap
 char *TempWarningName;
@@ -347,27 +347,20 @@ struct op_info optable[MAX_OPCODE+1] = {
 };
 
 int TraceOn = FALSE;
-EU_TLS object *rhs_slice_target = NULL;
-EU_TLS s1_ptr *assign_slice_seq = NULL;
-EU_TLS object last_w_file_no = NOVALUE;
-EU_TLS IFILE last_w_file_ptr = NULL;
-EU_TLS object last_r_file_no = NOVALUE;
-EU_TLS IFILE last_r_file_ptr = NULL;
+/* rhs_slice_target, assign_slice_seq, last_w/r_file_no/ptr, tls_file_epoch, seed1/2, rand_was_set live in be_tls.h */
 struct file_info user_file[MAX_USER_FILE];
 static eu_os_mutex_t eu_file_mutex = EU_OS_MUTEX_INIT;
 static _Atomic uint64_t eu_file_epoch = 0;
-static EU_TLS uint64_t tls_file_epoch = 0;
 static inline void eu_sync_file_cache(void) {
 	uint64_t cur_epoch = atomic_load_explicit(&eu_file_epoch, memory_order_acquire);
-	if (tls_file_epoch != cur_epoch) {
+	eu_rt_tls_t *tls = eu_rt_tls_get();
+	if (tls->f_tls_file_epoch != cur_epoch) {
 		last_r_file_no = NOVALUE;
 		last_w_file_no = NOVALUE;
-		tls_file_epoch = cur_epoch;
+		tls->f_tls_file_epoch = cur_epoch;
 	}
 }
 static eu_os_mutex_t eu_delete_routine_mutex = EU_OS_MUTEX_INIT;
-EU_TLS int32_t seed1, seed2;  /* current value of first and second random generators */
-EU_TLS int rand_was_set = FALSE;   /* TRUE if user has called set_rand() */
 int con_was_opened = FALSE; /* TRUE if CON device was ever opened */
 int current_screen = MAIN_SCREEN;
 
@@ -533,9 +526,9 @@ void call_crash_routines()
 
 #ifndef ERUNTIME
 	// clear the interpreter call stack
-	if ( expr_stack != NULL ) {
-		expr_stack[1] = 0;
-		expr_top = &expr_stack[2];
+	if ( EU_EXPR_STACK != NULL ) {
+		EU_EXPR_STACK[1] = 0;
+		EU_EXPR_TOP = &EU_EXPR_STACK[2];
 	}
 	tpc = 0;
 #endif
@@ -1421,20 +1414,20 @@ void udt_clean( object o, uintptr_t rid ){
 	code[1] = (object)&rid;
 	code[2] = (object)&args;
 	code[3] = (object)opcode(CALL_BACK_RETURN);
-	if (expr_top >= expr_limit) {
-		expr_max = BiggerStack();
-		expr_limit = expr_max - 3;
+	if (EU_EXPR_TOP >= EU_EXPR_LIMIT) {
+		EU_EXPR_MAX = BiggerStack();
+		EU_EXPR_LIMIT = EU_EXPR_MAX - 3;
 	}
-	*expr_top++ = (object)tpc;    // needed for traceback
-	*expr_top = *(expr_top-2);  // prevents restore_privates()
-	++expr_top;
+	*EU_EXPR_TOP++ = (object)tpc;    // needed for traceback
+	*EU_EXPR_TOP = *(EU_EXPR_TOP-2);  // prevents restore_privates()
+	++EU_EXPR_TOP;
 
 	save_tpc = tpc;
 	do_exec(code);  // execute routine without setting up new stack
 	EFree((char *)code);
 
 	tpc = save_tpc;
-	expr_top -= 2;
+	EU_EXPR_TOP -= 2;
 	if( pre_ref == 0 ){
 		SEQ_PTR(o)->ref -= 2;
 	}
@@ -2234,18 +2227,18 @@ void setran()
 #if !defined( _WIN32 )
 	object garbage;
 #endif
-	static EU_TLS int32_t src = prim1 ^ prim2;
+	eu_rt_tls_t *tls = eu_rt_tls_get();
 
 	time_of_day = time(NULL);
 	local = eu_os_localtime(&time_of_day, &local_buf);
-	seed2 = local->tm_yday * 86400 + local->tm_hour * 3600 +
+	tls->f_seed2 = local->tm_yday * 86400 + local->tm_hour * 3600 +
 			local->tm_min * 60 +     local->tm_sec;
 #ifdef _WIN32
-	seed1 = GetTickCount() + src;  // milliseconds since Windows started
+	tls->f_seed1 = GetTickCount() + tls->f_rand_src;  // milliseconds since Windows started
 #else
-	seed1 = (int32_t)(0xffffffff & (uintptr_t)&garbage) + random() + src;
+	tls->f_seed1 = (int32_t)(0xffffffff & (uintptr_t)&garbage) + random() + tls->f_rand_src;
 #endif
-	src += 1;
+	tls->f_rand_src += 1;
 	good_rand();  // skip first one, second will be more random-looking
 }
 
@@ -2750,8 +2743,7 @@ static unsigned int hsieh32(char *data, int len, unsigned int starthash)
     return hash;
 }
 
-EU_TLS char *hsieh_tempstr  = 0;
-EU_TLS int   hsieh_tempsize = 0;
+/* hsieh_tempstr and hsieh_tempsize live in eu_rt_tls_t (be_tls.h) */
 static uint32_t calc_hsieh32(object a)
 {
 
@@ -3997,22 +3989,21 @@ void set_text_color(int c)
 	}
 }
 
-/* print variables */
-EU_TLS int print_chars;  // value can be checked by caller
-static EU_TLS int print_lines;
-static EU_TLS int print_width;
-static EU_TLS int print_start;
-static EU_TLS int print_pretty;
-static EU_TLS int print_level;
-static EU_TLS IFILE print_file;
-static EU_TLS int show_ascii;
+/* print variables live in eu_rt_tls_t (be_tls.h) */
+#define print_lines  (eu_rt_tls_get()->f_print_lines)
+#define print_width  (eu_rt_tls_get()->f_print_width)
+#define print_start  (eu_rt_tls_get()->f_print_start)
+#define print_pretty (eu_rt_tls_get()->f_print_pretty)
+#define print_level  (eu_rt_tls_get()->f_print_level)
+#define print_file   (eu_rt_tls_get()->f_print_file)
+#define show_ascii   (eu_rt_tls_get()->f_show_ascii)
 
-int show_ascii_char(IFILE print_file, int iv)
+int show_ascii_char(IFILE pf, int iv)
 /* display corresponding ascii char */
 {
 	char sbuff[4];
 
-	if (print_file == NULL && color_trace && COLOR_DISPLAY) {
+	if (pf == NULL && color_trace && COLOR_DISPLAY) {
 		/* show ascii char in different color on color trace screen */
 		flush_screen();
 		set_text_color(13);
@@ -4020,7 +4011,7 @@ int show_ascii_char(IFILE print_file, int iv)
 			iv = 254; /* half block character */
 		sbuff[0] = iv;
 		sbuff[1] = '\0';
-		screen_output(print_file, sbuff);
+		screen_output(pf, sbuff);
 		set_text_color(15);
 		buffer_screen();
 		return 1;
@@ -4032,7 +4023,7 @@ int show_ascii_char(IFILE print_file, int iv)
 		sbuff[1] = iv;
 		sbuff[2] = '\'';
 		sbuff[3] = '\0';
-		screen_output(print_file, sbuff);
+		screen_output(pf, sbuff);
 		return 3;
 	}
 }
@@ -5477,15 +5468,15 @@ uintptr_t general_call_back(
 		code[num_args+2] = (object *)&call_back_sym;
 		code[num_args+3] = (object *)opcode(CALL_BACK_RETURN);
 
-		*expr_top++ = (object)tpc;    // needed for traceback
-		*expr_top++ = (object)NULL;   // prevents restore_privates()
+		*EU_EXPR_TOP++ = (object)tpc;    // needed for traceback
+		*EU_EXPR_TOP++ = (object)NULL;   // prevents restore_privates()
 
 		save_tpc = tpc;
 
 		do_exec((intptr_t *)code);  // execute routine without setting up new stack
 
 		tpc = save_tpc;
-		expr_top -= 2;
+		EU_EXPR_TOP -= 2;
 
 		for (i = 0; i < num_args && i < 9; i++) {
 			DeRef(cb_arg_syms[i].obj);

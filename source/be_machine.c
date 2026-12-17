@@ -139,7 +139,7 @@ HINSTANCE winInstance;
 
 int is_batch = 0; /* batch mode? 1=no, 0=yes */
 int is_test  = 0; /* test mode? 1=no, 0=yes */
-EU_TLS char TempBuff[TEMP_SIZE]; /* buffer for error messages */
+/* TempBuff lives in eu_rt_tls_t (be_tls.h) */
 
 int c_routine_next = 0;       /* index of next available element */
 int c_routine_size = 0;       /* number of c_routine structs allocated */
@@ -2871,7 +2871,7 @@ void Machine_Handler(int sig_no)
 }
 
 #ifndef ERUNTIME
-extern EU_TLS struct IL fe;
+/* fe lives in eu_rt_tls_t (be_tls.h) */
 int in_backend = 0;
 object start_backend(object x)
 /* called by Euphoria-written front-end to run the back-end

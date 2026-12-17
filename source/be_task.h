@@ -3,10 +3,10 @@
 
 #include "execute.h"
 #include "be_os_thread.h"
+#include "be_tls.h"
 
-extern EU_TLS int tcb_size;
-extern EU_TLS int current_task;
 extern double clock_period;
+double eu_task_self_tid(void);
 
 enum task_mode {
 	INTERPRETED_TASK,
@@ -72,8 +72,6 @@ struct tcb {
 	} impl;
 	
 };
-
-extern EU_TLS struct tcb *tcb;
 
 // TASK API:
 void task_yield();

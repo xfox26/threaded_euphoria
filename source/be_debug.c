@@ -69,7 +69,7 @@ void ExternalUpdateGlobals(){
 }
 
 void ExternalDebugScreen(){
-	current_stack_depth = expr_top - expr_stack;
+	current_stack_depth = EU_EXPR_TOP - EU_EXPR_STACK;
 	((void (*)())UserDebugScreen)();
 }
 
@@ -292,8 +292,8 @@ object eu_call_stack( int debugger ){
 	s1_ptr stack_s1;
 	object stack_seq;
 	
-	stack_top = expr_top;
-	stack     = expr_stack;
+	stack_top = EU_EXPR_TOP;
+	stack     = EU_EXPR_STACK;
 	
 	stack_s1 = NewS1(0);
 	stack_seq = MAKE_SEQ( stack_s1 );

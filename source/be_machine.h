@@ -5,6 +5,7 @@
 #include "execute.h"
 #include "symtab.h"
 #include "be_os_thread.h"
+#include "be_tls.h"
 #include <stdint.h>
 
 #ifndef ERUNTIME
@@ -40,7 +41,7 @@ static inline struct arg_info *eu_c_routine_get(uintptr_t idx) {
 	return &c_routine_chunks[idx >> EU_C_ROUTINE_CHUNK_SHIFT][idx & (EU_C_ROUTINE_CHUNK_SIZE - 1)];
 }
 
-extern EU_TLS char TempBuff[TEMP_SIZE]; /* buffer for error messages */
+/* TempBuff is provided via be_tls.h */
 
 extern struct videoconfig config;
 extern struct videoconfigEx configEx;

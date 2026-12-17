@@ -2070,14 +2070,7 @@ static eu_foreign_snap_box_t *eu_foreign_snap_box = NULL;
 static eu_os_tls_key_t eu_foreign_tls_key;
 static int eu_foreign_tls_key_ready = 0;
 
-/* Per-thread TLS identity & error-capture context */
-static EU_TLS int eu_tls_attached = 0;
-static EU_TLS int eu_tls_is_worker = 0;
-static EU_TLS int eu_tls_is_foreign = 0;
-static EU_TLS intptr_t eu_tls_tid = 0;
-static EU_TLS eu_thread_entry_t *eu_tls_entry = NULL;
-static EU_TLS jmp_buf *eu_tls_err_jmp = NULL;
-static EU_TLS char eu_tls_err_buf[512];
+/* Per-thread TLS identity & error-capture live in eu_rt_tls_t (be_tls.h) */
 
 /* Translator (ERUNTIME) TLS global hooks */
 static eu_tls_init_lit_fn eu_g_tls_init_lit = NULL;
@@ -2111,10 +2104,14 @@ static void eu_foreign_snap_box_release(eu_foreign_snap_box_t *box)
 static void eu_foreign_tls_destructor(void *raw)
 {
 	eu_thread_entry_t *entry = (eu_thread_entry_t *)raw;
+	eu_rt_tls_t *tls;
 	if (entry == NULL) {
 		return;
 	}
-	eu_tls_err_jmp = NULL;
+	tls = eu_rt_tls_get_raw();
+	if (tls != NULL) {
+		tls->f_err_jmp = NULL;
+	}
 #ifdef ERUNTIME
 	if (eu_g_tls_cleanup != NULL) {
 		eu_g_tls_cleanup();
@@ -2127,11 +2124,7 @@ static void eu_foreign_tls_destructor(void *raw)
 	eu_mailbox_destroy(&entry->mailbox);
 	free(entry);
 
-	eu_tls_attached = 0;
-	eu_tls_is_worker = 0;
-	eu_tls_is_foreign = 0;
-	eu_tls_tid = 0;
-	eu_tls_entry = NULL;
+	eu_rt_tls_detach_and_free();
 }
 
 void eu_thread_register_tls_hooks(
@@ -2149,6 +2142,10 @@ void eu_thread_register_tls_hooks(
 
 void eu_thread_runtime_init(void)
 {
+	eu_rt_tls_t *tls;
+	eu_rt_tls_init_main();
+	tls = eu_rt_tls_get_raw();
+
 	eu_os_mutex_lock(&eu_threads_mutex);
 	if (!atomic_load(&eu_main_inited)) {
 		memset(&eu_main_entry, 0, sizeof(eu_main_entry));
@@ -2163,7 +2160,7 @@ void eu_thread_runtime_init(void)
 			}
 		}
 #if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))
-		if (!eu_tls_is_worker) {
+		if (tls == NULL || !(tls->f_thread_flags & EU_TF_WORKER)) {
 			uint16_t fcw = 0x037F;
 			__asm__ __volatile__ ("fnstcw %0" : "=m" (fcw));
 			eu_main_x87_fcw = fcw;
@@ -2173,46 +2170,55 @@ void eu_thread_runtime_init(void)
 	}
 	eu_os_mutex_unlock(&eu_threads_mutex);
 
-	if (!eu_tls_is_worker) {
-		eu_tls_attached = 1;
-		eu_tls_tid = 0;
-		eu_tls_entry = &eu_main_entry;
+	if (tls != NULL && !(tls->f_thread_flags & EU_TF_WORKER)) {
+		tls->f_thread_flags |= EU_TF_ATTACHED;
+		tls->f_tid = 0;
+		tls->f_thread_entry = &eu_main_entry;
 	}
 }
 
 static eu_thread_entry_t *eu_current_entry(void)
 {
-	if (eu_tls_entry == NULL && !eu_tls_is_worker) {
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	if (tls == NULL || (tls->f_thread_entry == NULL && !(tls->f_thread_flags & EU_TF_WORKER))) {
 		eu_thread_runtime_init();
+		tls = eu_rt_tls_get_raw();
 	}
-	return eu_tls_entry;
+	return tls != NULL ? (eu_thread_entry_t *)tls->f_thread_entry : NULL;
 }
 
 int eu_thread_is_attached(void)
 {
-	if (eu_tls_attached) {
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	if (tls == NULL) {
+		return 0;
+	}
+	if (tls->f_thread_flags & EU_TF_ATTACHED) {
 		return 1;
 	}
 	/* Main thread may enter callbacks before calling any std/thread.e function */
-	if (!eu_tls_is_worker && atomic_load(&eu_main_inited) == 0) {
+	if (!(tls->f_thread_flags & EU_TF_WORKER) && atomic_load(&eu_main_inited) == 0) {
 		return 1;
 	}
-	return eu_tls_attached;
+	return 0;
 }
 
 int eu_thread_is_worker_thread(void)
 {
-	return eu_tls_is_worker;
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	return (tls != NULL && (tls->f_thread_flags & EU_TF_WORKER)) ? 1 : 0;
 }
 
 int eu_thread_is_foreign_thread(void)
 {
-	return eu_tls_is_foreign;
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	return (tls != NULL && (tls->f_thread_flags & EU_TF_FOREIGN)) ? 1 : 0;
 }
 
 intptr_t eu_thread_self_id(void)
 {
-	return eu_tls_tid;
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	return tls != NULL ? tls->f_tid : 0;
 }
 
 void eu_thread_snapshot_for_foreign(void)
@@ -2250,13 +2256,19 @@ int eu_thread_attach_foreign(void)
 {
 	eu_foreign_snap_box_t *box = NULL;
 	eu_thread_entry_t *entry;
+	eu_rt_tls_t *tls;
 
-	if (eu_tls_attached) {
+	tls = eu_rt_tls_alloc_and_attach();
+	if (tls == NULL) {
+		return 0;
+	}
+	if (tls->f_thread_flags & EU_TF_ATTACHED) {
 		return 1;
 	}
 
 	entry = (eu_thread_entry_t *)calloc(1, sizeof(eu_thread_entry_t));
 	if (entry == NULL) {
+		eu_rt_tls_detach_and_free();
 		return 0;
 	}
 	eu_os_mutex_lock(&eu_threads_mutex);
@@ -2267,12 +2279,10 @@ int eu_thread_attach_foreign(void)
 	entry->start_wall = time(NULL);
 	eu_mailbox_init(&entry->mailbox);
 
-	eu_tls_attached = 1;
-	eu_tls_is_worker = 1;
-	eu_tls_is_foreign = 1;
-	eu_tls_tid = entry->tid;
-	eu_tls_entry = entry;
-	eu_tls_err_buf[0] = '\0';
+	tls->f_thread_flags = EU_TF_ATTACHED | EU_TF_WORKER | EU_TF_FOREIGN;
+	tls->f_tid = entry->tid;
+	tls->f_thread_entry = entry;
+	tls->f_err_buf[0] = '\0';
 
 	eu_alloc_thread_init();
 
@@ -2307,20 +2317,21 @@ int eu_thread_attach_foreign(void)
 
 jmp_buf *eu_thread_enter_foreign_cb(jmp_buf *jb)
 {
-	jmp_buf *prev = eu_tls_err_jmp;
-	eu_tls_err_buf[0] = '\0';
-	eu_tls_err_jmp = jb;
+	eu_rt_tls_t *tls = eu_rt_tls_get();
+	jmp_buf *prev = tls->f_err_jmp;
+	tls->f_err_buf[0] = '\0';
+	tls->f_err_jmp = jb;
 	return prev;
 }
 
 void eu_thread_leave_foreign_cb(jmp_buf *prev_jb)
 {
-	eu_tls_err_jmp = prev_jb;
+	eu_rt_tls_get()->f_err_jmp = prev_jb;
 }
 
 const char *eu_thread_last_err_buf(void)
 {
-	return eu_tls_err_buf;
+	return eu_rt_tls_get()->f_err_buf;
 }
 
 void eu_thread_crash_lock(void)
@@ -2335,29 +2346,31 @@ void eu_thread_crash_unlock(void)
 
 int eu_thread_try_catch_error(const char *msg, const char *location)
 {
-	if (eu_tls_is_worker && eu_tls_err_jmp != NULL &&
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	if (tls != NULL && (tls->f_thread_flags & EU_TF_WORKER) && tls->f_err_jmp != NULL &&
 	    atomic_load(&eu_crash_policy) == EU_THREAD_CRASH_ISOLATE) {
 		const char *m = (msg != NULL && msg[0] != '\0') ? msg : "runtime error in worker thread";
 		if (location != NULL && location[0] != '\0') {
-			snprintf(eu_tls_err_buf, sizeof(eu_tls_err_buf), "%s: %s", location, m);
+			snprintf(tls->f_err_buf, sizeof(tls->f_err_buf), "%s: %s", location, m);
 		} else {
-			snprintf(eu_tls_err_buf, sizeof(eu_tls_err_buf), "%s", m);
+			snprintf(tls->f_err_buf, sizeof(tls->f_err_buf), "%s", m);
 		}
-		eu_tls_err_buf[sizeof(eu_tls_err_buf) - 1] = '\0';
-		longjmp(*eu_tls_err_jmp, 1);
+		tls->f_err_buf[sizeof(tls->f_err_buf) - 1] = '\0';
+		longjmp(*tls->f_err_jmp, 1);
 	}
 	return 0;
 }
 
 void eu_thread_check_pending_on_exit(int status)
 {
-	/* If a worker thread calls abort()/Cleanup(), isolate it under ISLOATE policy */
-	if (eu_tls_is_worker) {
-		if (eu_tls_err_jmp != NULL &&
+	eu_rt_tls_t *tls = eu_rt_tls_get_raw();
+	/* If a worker thread calls abort()/Cleanup(), isolate it under ISOLATE policy */
+	if (tls != NULL && (tls->f_thread_flags & EU_TF_WORKER)) {
+		if (tls->f_err_jmp != NULL &&
 		    atomic_load(&eu_crash_policy) == EU_THREAD_CRASH_ISOLATE) {
-			snprintf(eu_tls_err_buf, sizeof(eu_tls_err_buf),
+			snprintf(tls->f_err_buf, sizeof(tls->f_err_buf),
 			         "worker thread called abort(%d)", status);
-			longjmp(*eu_tls_err_jmp, 1);
+			longjmp(*tls->f_err_jmp, 1);
 		}
 		return;
 	}
@@ -2499,6 +2512,7 @@ static object eu_call_translated_routine(int rid, object args_seq, int is_func)
 static void eu_worker_trampoline(void *arg)
 {
 	eu_thread_entry_t *entry = (eu_thread_entry_t *)arg;
+	eu_rt_tls_t *tls;
 	jmp_buf err_jmp;
 	object args_seq = NOVALUE;
 	object ret_val = 0;
@@ -2510,12 +2524,20 @@ static void eu_worker_trampoline(void *arg)
 	}
 #endif
 
-	eu_tls_attached = 1;
-	eu_tls_is_worker = 1;
-	eu_tls_tid = entry->tid;
-	eu_tls_entry = entry;
-	eu_tls_err_buf[0] = '\0';
-	eu_tls_err_jmp = &err_jmp;
+	tls = eu_rt_tls_alloc_and_attach();
+	if (tls == NULL) {
+		strncpy(entry->error_msg, "out of memory allocating thread TLS", sizeof(entry->error_msg) - 1);
+		entry->error_msg[sizeof(entry->error_msg) - 1] = '\0';
+		eu_mailbox_close_and_drain(&entry->mailbox);
+		atomic_store(&entry->status, EU_THREAD_ERROR);
+		return;
+	}
+
+	tls->f_thread_flags = EU_TF_ATTACHED | EU_TF_WORKER;
+	tls->f_tid = entry->tid;
+	tls->f_thread_entry = entry;
+	tls->f_err_buf[0] = '\0';
+	tls->f_err_jmp = &err_jmp;
 
 	eu_alloc_thread_init();
 
@@ -2561,13 +2583,13 @@ static void eu_worker_trampoline(void *arg)
 		atomic_store(&entry->status, EU_THREAD_FINISHED);
 	} else {
 		/* Caught fatal error via longjmp (THREAD_CRASH_ISOLATE) */
-		strncpy(entry->error_msg, eu_tls_err_buf, sizeof(entry->error_msg) - 1);
+		strncpy(entry->error_msg, tls->f_err_buf, sizeof(entry->error_msg) - 1);
 		entry->error_msg[sizeof(entry->error_msg) - 1] = '\0';
 		eu_mailbox_close_and_drain(&entry->mailbox);
 		atomic_store(&entry->status, EU_THREAD_ERROR);
 	}
 
-	eu_tls_err_jmp = NULL;
+	tls->f_err_jmp = NULL;
 
 	/* Free any remaining packed startup payloads on error path */
 	if (entry->args_msg != NULL) {
@@ -2596,8 +2618,7 @@ static void eu_worker_trampoline(void *arg)
 #endif
 	eu_task_thread_cleanup();
 	eu_alloc_thread_cleanup();
-	eu_tls_attached = 0;
-	eu_tls_entry = NULL;
+	eu_rt_tls_detach_and_free();
 }
 
 static void eu_free_thread_entry(eu_thread_entry_t *entry)
@@ -2786,7 +2807,7 @@ object eu_m_thread_join(object x)
 	if (!eu_obj_to_intptr(x, &tid)) {
 		return eu_make_pair(EU_JOIN_ERROR, NewString("thread_join: invalid thread id"));
 	}
-	if (tid == 0 || tid == eu_tls_tid) {
+	if (tid == 0 || tid == eu_thread_self_id()) {
 		return eu_make_pair(EU_JOIN_ERROR, NewString("thread_join: cannot join main or current thread"));
 	}
 
@@ -2847,7 +2868,7 @@ void eu_m_thread_join_all(void)
 		eu_os_mutex_lock(&eu_threads_mutex);
 		for (cur = eu_thread_list; cur != NULL; cur = cur->next) {
 			int st = atomic_load(&cur->status);
-			if (cur->tid != 0 && cur->tid != eu_tls_tid && !cur->joining &&
+			if (cur->tid != 0 && cur->tid != eu_thread_self_id() && !cur->joining &&
 			    (st == EU_THREAD_RUNNING || st == EU_THREAD_FINISHED || st == EU_THREAD_ERROR)) {
 				target = cur;
 				target->joining = 1;
@@ -2881,7 +2902,7 @@ void eu_m_thread_join_all(void)
 object eu_m_thread_self(void)
 {
 	eu_thread_runtime_init();
-	return eu_intptr_to_obj(eu_tls_tid);
+	return eu_intptr_to_obj(eu_thread_self_id());
 }
 
 object eu_m_thread_status(object x)

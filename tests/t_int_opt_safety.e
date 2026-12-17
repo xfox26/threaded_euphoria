@@ -1,0 +1,139 @@
+--****
+-- Regression & safety tests for integer type-inference & opcode optimizations
+-- (ticket:937 delete_routine on integer variables + large-integer boundaries)
+--
+
+include std/unittest.e
+include std/types.e
+include std/thread.e
+
+integer dtor_count = 0
+integer dtor_last_val = -999
+
+procedure on_int_dtor(integer v)
+	if v > 0 then
+		dtor_count += 1
+		dtor_last_val = v
+	end if
+end procedure
+
+function make_dtor_int(integer v)
+	return delete_routine(v, routine_id("on_int_dtor"))
+end function
+
+function read_dtor_param(integer x)
+	integer acc = 0
+	if x > 0 then
+		for i = 1 to x do
+			acc += i
+		end for
+	end if
+	return acc
+end function
+
+procedure test_local_dtor_scope()
+	integer x = make_dtor_int(5)
+	test_equal("dtor param loop sum", 15, read_dtor_param(x))
+	test_equal("dtor not fired while live", 0, dtor_count)
+end procedure
+
+-- 1. Scope exit destructor on local integer
+dtor_count = 0
+dtor_last_val = -999
+test_local_dtor_scope()
+test_equal("local integer dtor fired on scope exit", 1, dtor_count)
+test_equal("local integer dtor received value 5", 5, dtor_last_val)
+
+-- 2. Reassignment with constant integer (tests ASSIGN_I / opASSIGN)
+dtor_count = 0
+dtor_last_val = -999
+integer g_d = make_dtor_int(7)
+test_equal("dtor integer > 5", 1, g_d > 5)
+test_equal("dtor integer == 7", 1, g_d = 7)
+g_d = 1
+test_equal("dtor fired on constant reassignment", 1, dtor_count)
+test_equal("dtor received value 7", 7, dtor_last_val)
+
+-- 3. In-place += 1 and += b (tests PLUS1_I / PLUS_I / MINUS_I)
+dtor_count = 0
+dtor_last_val = -999
+g_d = make_dtor_int(11)
+g_d += 1
+test_equal("dtor fired on += 1", 1, dtor_count)
+test_equal("dtor received value 11", 11, dtor_last_val)
+test_equal("value after += 1", 12, g_d)
+
+dtor_count = 0
+dtor_last_val = -999
+g_d = make_dtor_int(20)
+integer step = 3
+g_d -= step
+test_equal("dtor fired on -= step", 1, dtor_count)
+test_equal("dtor received value 20", 20, dtor_last_val)
+test_equal("value after -= step", 17, g_d)
+
+-- 4. Sequence subscript holding dtor integer -> integer var (tests RHS_SUBS_I / ASSIGN_SUBS_I)
+dtor_count = 0
+dtor_last_val = -999
+procedure test_seq_dtor_int()
+	sequence s = {delete_routine(33, routine_id("on_int_dtor"))}
+	integer y = s[1]
+	test_equal("y value matches 33", 33, y)
+	s[1] = 0
+	test_equal("dtor fired when sequence element replaced", 1, dtor_count)
+	test_equal("dtor received value 33", 33, dtor_last_val)
+end procedure
+test_seq_dtor_int()
+test_equal("dtor total count remains 1 after scope exit", 1, dtor_count)
+
+-- 5. Large-integer boundary arithmetic (ensures eba00e97 fix does not corrupt 31-bit/63-bit edges)
+integer big = 1000000000
+atom sum_big = big + big
+test_equal("1e9 + 1e9 exact", 2000000000, sum_big)
+
+atom mul_big = big * 2
+test_equal("1e9 * 2 exact", 2000000000, mul_big)
+
+atom pow_30 = power(2, 30)
+test_equal("power(2, 30) exact", 1073741824, pow_30)
+
+ifdef BITS64 then
+	atom max63 = 4611686018427387903 -- 2^62 - 1 (MAXINT on 64-bit)
+	atom near_max = 4611686018427387000
+	integer i_near = 4611686018427387000
+	atom over = i_near + 2000
+	test_true("64-bit integer overflow promotes cleanly > MAXINT", over > max63)
+	test_equal("64-bit near_max - 1000", 4611686018427386000, i_near - 1000)
+	atom big_sq = 1000000000 * 1000000000
+	test_equal("1e9 * 1e9 exact on 64-bit", 1000000000000000000, big_sq)
+elsedef
+	integer max31 = 1073741823 -- 2^30 - 1 (MAXINT on 32-bit)
+	atom over32 = max31 + 10
+	test_equal("32-bit MAXINT + 10 promotes cleanly", 1073741833, over32)
+	integer min31 = -1073741824
+	atom under32 = min31 - 10
+	test_equal("32-bit MININT - 10 promotes cleanly", -1073741834, under32)
+end ifdef
+
+-- 6. Threaded worker using integer dtor + tight integer loop simultaneously
+function worker_dtor_and_loop(integer n)
+	integer local_acc = 0
+	for i = 1 to n do
+		local_acc += i
+	end for
+	integer d = delete_routine(42, routine_id("on_int_dtor"))
+	d = 0
+	return {local_acc, dtor_count, dtor_last_val}
+end function
+
+dtor_count = 0
+dtor_last_val = -999
+atom th = thread_create(routine_id("worker_dtor_and_loop"), {1000}, 1)
+sequence wres = thread_join(th)
+test_equal("worker status ok", 1, wres[1])
+test_equal("worker loop sum", 500500, wres[2][1])
+test_equal("worker dtor fired once", 1, wres[2][2])
+test_equal("worker dtor value 42", 42, wres[2][3])
+test_equal("main dtor_count isolated", 0, dtor_count)
+
+test_report()

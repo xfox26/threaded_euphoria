@@ -23,3 +23,22 @@
 
 - **Modelo Híbrido (ADR-004):** Threads OS 1:1 (`pthreads` + Win32 `_beginthreadex`/`SRWLOCK`/`CONDITION_VARIABLE`) com **heaps e globais isolados via `_Thread_local`**, snapshot/clone de globais na criação da thread (preservando `std/*.e`), **Canais estilo Go (`chan_*`)** com deep-copy rápido em C, primitivas seguras (`shared_var`, `mutex`, `cond`, `atomic`), e **`task_*` cooperativas independentes por thread**.
 - **Validação empírica já realizada (ADR-005):** `_Thread_local` + `SRWLOCK` + `CONDITION_VARIABLE` + `_beginthreadex` validados em `linux-x64`, `windows-x64` (`-static`) e `windows-x86` (`-static`) com zero dependências de DLL externas.
+
+
+---
+
+## Notas de Diagnóstico de Performance & Bugs Upstream Catalogados (2026-12-16)
+
+Durante a investigação de performance com o `thread-bench` (`OldBin 4.1.0` vs `NewBin 4.2.0`), foram mapeadas 5 frentes de otimização e catalogados os seguintes bugs upstream herdados do OpenEuphoria 4.2.0 para acompanhamento:
+
+1. **Corrigidos no Passo 1 (`INS-038` / `INS-039`):**
+   - Regressões `793ba705` (desativação global de `TYPE_INTEGER` e `emit.e:IsInteger()`) e `eba00e97` (`if 0 and` em `compile.e:2066`) substituídas por rastreamento seletivo de `S_HAS_DELETE` no `euc`, bounds do target (`TMININT`/`TMAXINT`) em `FoldInteger()`, e guardas `unlikely` nos 13 opcodes `*_I` do `be_execute.c`.
+   - `source/keylist.e:166-167`: `delete_routine` (`E_PURE`) e `delete` (`E_OTHER_EFFECT`) corrigidos para `E_ALL_EFFECT`, evitando *constant propagation* incorreto sobre globais alteradas por destructors.
+2. **Backlog de bugs upstream catalogados para análise/correção futura (`INS-039`):**
+   - **`inline.e` + `compile.e` (inlining de retorno com `delete_routine` em construtor `{...}`):** quando uma função que retorna `delete_routine(...)` é inlined diretamente em `{fn()}`, a variável privada sintetizada (`_fn_inlined_...`) recebe `RefDS` sem um `DeRef` correspondente na saída da rotina hospedeira (vazando 1 referência até o encerramento do processo).
+   - **`compile.e:opFOR` + `FinalDeRef` (limite `for` com `d_ptr` destructor):** quando o limite do loop `for` permanece um `d_ptr` com `cleanup != 0`, o temporário de limite recebe `Ref`, mas `FinalDeRef()` ignora símbolos `is_temp(sym)`, vazando 1 referência.
+3. **Próximos passos planejados de otimização (aprovados para execução incremental):**
+   - **Passo 2:** Consolidação de variáveis quentes `EU_TLS` em `eu_rt_tls_t` + slot `TlsAlloc()` com leitura inline do TEB no Windows (`%gs:0x1480` Win64 / `%fs:0xE10` Win86, fallback `TlsGetValue` se `slot >= 64`), eliminando as 27.995 chamadas `__emutls_get_address` do MinGW-w64 `14-win32`.
+   - **Passo 3:** `do_exec` com ponteiro `tls` em registrador + troca de `-Os` para `-O2 -DNDEBUG` (e `-O2 -fno-gcse -fno-crossjumping -DNDEBUG` em `be_execute.c` para destravar *computed goto* e superar o `OldBin`).
+   - **Passo 4:** Agrupamento das globais de módulo do `euc` em `struct eu_globals_t` + eliminação das 12 *scratch globals* `EU_TLS` (`peek*_addr`, `poke*_addr`, `temp_d`, `temp_dbl`).
+   - **Passo 5:** Micro-otimizações em `general_call_back`, `call_c`, `be_task` + scripts de auditoria estática e sondas extras em `/home/doug/thread-bench`.

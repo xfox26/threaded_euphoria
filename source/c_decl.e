@@ -416,6 +416,12 @@ export procedure SetBBType(symtab_index s, integer t, sequence val, integer etyp
 	if has_delete then
 		p_has_delete = 1
 		g_has_delete = 1
+		if t = TYPE_INTEGER then
+			-- A value with a delete_routine is always boxed as a d_ptr (TYPE_DOUBLE),
+			-- never an unboxed immediate integer.
+			t = TYPE_DOUBLE
+			val = novalue
+		end if
 	end if
 
 	sym = SymTab[s]
@@ -476,6 +482,9 @@ export procedure SetBBType(symtab_index s, integer t, sequence val, integer etyp
 				i += 1
 			end while
 		 else   -- M_NORMAL
+			if has_delete and length(sym) >= S_HAS_DELETE then
+				sym[S_HAS_DELETE] = 1
+			end if
 			if t != TYPE_NULL then
 				if not Initializing then
 					sym[S_GTYPE_NEW] = or_type(sym[S_GTYPE_NEW], t)
@@ -901,7 +910,11 @@ export function PromoteTypeInfo()
 		else
 			-- variables: promote gtype_new only if it's better than gtype
 			-- user may have declared it better than we can determine.
-			if sym[S_GTYPE] != TYPE_INTEGER and
+			-- Exception (ticket:937): if a declared integer variable may hold a
+			-- delete_routine (boxed d_ptr), demote it to TYPE_ATOM so DeRef/checks run.
+			if length(sym) >= S_HAS_DELETE and sym[S_HAS_DELETE] and sym[S_GTYPE] = TYPE_INTEGER then
+				sym[S_GTYPE] = TYPE_ATOM
+			elsif sym[S_GTYPE] != TYPE_INTEGER and
 				sym[S_GTYPE_NEW] != TYPE_OBJECT and
 				sym[S_GTYPE_NEW] != TYPE_NULL then
 				if sym[S_GTYPE_NEW] = TYPE_INTEGER or

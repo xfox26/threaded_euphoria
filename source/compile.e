@@ -1334,10 +1334,26 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 	right_val = ObjMinMax(right)
 	result = {NOVALUE, NOVALUE}
 
+	-- Use target architecture integer bounds (TMININT..TMAXINT) clamped to
+	-- exact 52-bit IEEE-754 mantissa range so cross-translation (e.g. 64->32)
+	-- and non-x87 targets never fold overflowing or imprecise large integers.
+	atom fold_min = TMININT
+	atom fold_max = TMAXINT
+	if fold_max > 4503599627370495 then
+		fold_max = 4503599627370495
+	end if
+	if fold_min < -4503599627370495 then
+		fold_min = -4503599627370495
+	end if
+
 	if op = PLUS or op = PLUS_I then
+		if left_val[MIN] < fold_min or left_val[MAX] > fold_max or
+		   right_val[MIN] < fold_min or right_val[MAX] > fold_max then
+			return result
+		end if
 		intres = left_val[MIN] + right_val[MIN]
 
-		if intres >= MININT and intres <= MAXINT then
+		if intres >= fold_min and intres <= fold_max then
 			result[MIN] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1345,7 +1361,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 
 		intres = left_val[MAX] + right_val[MAX]
 
-		if intres >= MININT and intres <= MAXINT then
+		if intres >= fold_min and intres <= fold_max then
 			result[MAX] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1357,10 +1373,14 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 		end if
 
 	elsif op = MINUS or op = MINUS_I then
+		if left_val[MIN] < fold_min or left_val[MAX] > fold_max or
+		   right_val[MIN] < fold_min or right_val[MAX] > fold_max then
+			return result
+		end if
 
 		intres = left_val[MIN] - right_val[MAX]
 
-		if intres >= MININT and intres <= MAXINT then
+		if intres >= fold_min and intres <= fold_max then
 			result[MIN] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1368,7 +1388,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 
 		intres = left_val[MAX] - right_val[MIN]
 
-		if intres >= MININT and intres <= MAXINT then
+		if intres >= fold_min and intres <= fold_max then
 			result[MAX] = intres
 		else
 			result[MIN] = NOVALUE
@@ -1380,16 +1400,20 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 		end if
 
 	elsif op = rw:MULTIPLY then
+		if left_val[MIN] < fold_min or left_val[MAX] > fold_max or
+		   right_val[MIN] < fold_min or right_val[MAX] > fold_max then
+			return result
+		end if
 
 		d1 = left_val[MIN] * right_val[MIN]
 		d2 = left_val[MIN] * right_val[MAX]
 		d3 = left_val[MAX] * right_val[MIN]
 		d4 = left_val[MAX] * right_val[MAX]
 
-		if d1 <= MAXINT_DBL and d1 >= MININT_DBL and
-		   d2 <= MAXINT_DBL and d2 >= MININT_DBL and
-		   d3 <= MAXINT_DBL and d3 >= MININT_DBL and
-		   d4 <= MAXINT_DBL and d4 >= MININT_DBL then
+		if d1 <= fold_max and d1 >= fold_min and
+		   d2 <= fold_max and d2 >= fold_min and
+		   d3 <= fold_max and d3 >= fold_min and
+		   d4 <= fold_max and d4 >= fold_min then
 
 			p1 = d1
 			p2 = d2
@@ -1438,7 +1462,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 			-- try it
 			p1 = power(left_val[MIN], right_val[MIN])
 
-			if is_integer(p1) then
+			if is_integer(p1) and p1 >= fold_min and p1 <= fold_max then
 				result[MIN] = p1
 				result[MAX] = result[MIN]
 				c_stmt("@ = ", target)
@@ -1452,8 +1476,8 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 			if right_val[MAX] <= 4 and right_val[MIN] >= 0 and
 				left_val[MAX] < 177 and left_val[MIN] > -177 then
 				-- should get integer result
-				result[MIN] = MININT
-				result[MAX] = MAXINT
+				result[MIN] = TMININT
+				result[MAX] = TMAXINT
 			end if
 
 		end if
@@ -1464,7 +1488,9 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 		-- watch out for MININT / -1 */
 
 		if left_val[MIN] = left_val[MAX] and
-		   right_val[MIN] = right_val[MAX] and right_val[MIN] != 0 then
+		   right_val[MIN] = right_val[MAX] and right_val[MIN] != 0 and
+		   left_val[MIN] >= fold_min and left_val[MAX] <= fold_max and
+		   right_val[MIN] >= fold_min and right_val[MAX] <= fold_max then
 			-- try to constant fold
 --          if right_val[MIN] > 0 and left_val[MIN] >= 0 then
 --              intres = left_val[MIN] / right_val[MIN]
@@ -1472,7 +1498,7 @@ function FoldInteger(integer op, integer target, integer left, integer right)
 				intres = floor(left_val[MIN] / right_val[MIN])
 --          end if
 
-			if intres >= MININT and intres <= MAXINT then
+			if intres >= fold_min and intres <= fold_max then
 				c_stmt("@ = ", target)
 				c_print_int_scln(intres)
 				result[MIN] = intres
@@ -2063,7 +2089,7 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 	   TypeIs(rhs2, TYPE_INTEGER) then
 		-- uncertain about neither
 
-		if 0 and find(Code[pc], {PLUS, PLUS_I, MINUS, MINUS_I,
+		if not HasDelete(lhs) and find(Code[pc], {PLUS, PLUS_I, MINUS, MINUS_I,
 						   rw:MULTIPLY, FLOOR_DIV, POWER}) then
 
 			np = pc + 4 + 2 * (Code[pc+4] = INTEGER_CHECK)
@@ -2077,10 +2103,10 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 				dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 				return np
 
-			elsif SymTab[lhs][S_GTYPE] = TYPE_INTEGER or
-				  IntegerSize(np, lhs) or
+			elsif ((SymTab[lhs][S_GTYPE] = TYPE_INTEGER or IntegerSize(np, lhs))
+			       and Code[pc] != rw:MULTIPLY and Code[pc] != POWER) or
 				  target[MIN] != NOVALUE then
-				-- result will be an integer
+				-- result will be an integer (safe from large-integer overflow)
 				c_stmt(intcode2, {lhs, rhs1, rhs2}, lhs)
 				CDeRefStr("_0")
 				if target[MIN] = NOVALUE then
@@ -2499,6 +2525,9 @@ procedure opPROC()
 			stnext[S_ARG_MIN_NEW] = NOVALUE
 
 		end if
+		if HasDelete(t) and length(stnext) >= S_HAS_DELETE then
+			stnext[S_HAS_DELETE] = 1
+		end if
 		SymTab[p] = stnext
 		p = SymTab[p][S_NEXT]
 	end for
@@ -2637,7 +2666,7 @@ procedure opRHS_SUBS()
 						 TYPE_OBJECT,    -- we don't know the element type
 						 novalue, TYPE_OBJECT, 0)
 	else
-		if op = RHS_SUBS_I then
+		if op = RHS_SUBS_I and not HasDelete( source ) then
 			-- target is integer var - convert doubles to ints
 			if SeqElem( source ) != TYPE_INTEGER then
 				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
@@ -2648,7 +2677,7 @@ procedure opRHS_SUBS()
 			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT,
 				HasDelete( target ) )
 
-		elsif Code[pc+4] = INTEGER_CHECK and Code[pc+5] = Code[pc+3] then
+		elsif Code[pc+4] = INTEGER_CHECK and Code[pc+5] = Code[pc+3] and not HasDelete( source ) then
 			-- INTEGER_CHECK coming next
 			if SeqElem( source ) != TYPE_INTEGER then
 				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT,
@@ -2980,20 +3009,40 @@ end procedure
 procedure opINTEGER_CHECK()
 -- INTEGER_CHECK
 	symtab_index sym = Code[pc+1]
+	integer sym_has_dtor = HasDelete(sym)
+	if not sym_has_dtor and SymTab[sym][S_MODE] = M_NORMAL and
+	   length(SymTab[sym]) >= S_HAS_DELETE and SymTab[sym][S_HAS_DELETE] then
+		sym_has_dtor = 1
+	end if
 	if SymTab[sym][S_MODE] = M_CONSTANT and is_integer( SymTab[sym][S_OBJ] ) then
 		-- do nothing: an inlined routine could cause this situation
+
+	elsif sym_has_dtor then
+		-- ticket:937: preserve boxed d_ptr when unique and carrying a destructor
+		if BB_var_type(sym) != TYPE_INTEGER then
+			c_stmt("if (!IS_ATOM_INT(@)) {\n", sym)
+			LeftSym = TRUE
+			c_stmt("_1 = (object)(DBL_PTR(@)->dbl);\n", sym)
+			LeftSym = TRUE
+			c_stmt( "if (!UNIQUE(DBL_PTR(@)) || (DBL_PTR(@)->cleanup == 0)) {\n", {sym, sym})
+			c_stmt(	"DeRefDS(@);\n", {sym})
+			c_stmt( "@ = _1;\n", {sym})
+			c_stmt0("}\n")
+			c_stmt0("}\n")
+			SetBBType(sym, TYPE_ATOM, novalue, TYPE_OBJECT, 1)
+		end if
 
 	elsif BB_var_type(sym) != TYPE_INTEGER then
 		c_stmt("if (!IS_ATOM_INT(@)) {\n", sym)
 		LeftSym = TRUE
 		c_stmt("_1 = (object)(DBL_PTR(@)->dbl);\n", sym)
 		LeftSym = TRUE
-		-- The BB_var_type may still be a Dptr structure after an integer check.
-		c_stmt( "if (!UNIQUE(DBL_PTR(@)) || (DBL_PTR(@)->cleanup == 0)) {\n", {sym, sym})
-		c_stmt(	"DeRefDS(@);\n", {sym})
-		c_stmt( "@ = _1;\n", {sym})
+		c_stmt("if (!UNIQUE(DBL_PTR(@)) || (DBL_PTR(@)->cleanup == 0)) {\n", {sym, sym})
+		c_stmt("DeRefDS(@);\n", {sym})
+		c_stmt("@ = _1;\n", {sym})
 		c_stmt0("}\n")
-		c_stmt0("}\n")		
+		c_stmt0("}\n")
+		SetBBType(sym, TYPE_INTEGER, novalue, TYPE_OBJECT, 0)
 	end if
 	pc += 2
 end procedure
@@ -3244,9 +3293,18 @@ procedure opASSIGN()
 end procedure
 
 procedure opASSIGN_I()
--- source & destination are known to be integers */
-	c_stmt("@ = @;\n", {Code[pc+2], Code[pc+1]})
-	SetBBType(Code[pc+2], TYPE_INTEGER, ObjMinMax(Code[pc+1]), TYPE_OBJECT, 0)
+-- source & destination are normally integers, but ticket:937 allows an integer
+-- variable to hold a boxed d_ptr with a destructor (HasDelete / TYPE_ATOM).
+	symtab_index src = Code[pc+1], dst = Code[pc+2]
+	if HasDelete(src) or HasDelete(dst)
+	   or (SymTab[src][S_MODE] = M_NORMAL and length(SymTab[src]) >= S_HAS_DELETE and SymTab[src][S_HAS_DELETE])
+	   or (SymTab[dst][S_MODE] = M_NORMAL and length(SymTab[dst]) >= S_HAS_DELETE and SymTab[dst][S_HAS_DELETE])
+	   or not TypeIs(src, TYPE_INTEGER) then
+		opASSIGN()
+		return
+	end if
+	c_stmt("@ = @;\n", {dst, src})
+	SetBBType(dst, TYPE_INTEGER, ObjMinMax(src), TYPE_OBJECT, 0)
 	pc += 3
 end procedure
 
@@ -3991,27 +4049,27 @@ end procedure
 -- relops part of if or while with integers condition
 
 procedure opLESS_IFW_I()
-	pc = ifwi(pc, ">=")
+	pc = ifw(pc, "GREATEREQ", ">=")
 end procedure
 
 procedure opGREATER_IFW_I()
-	pc = ifwi(pc, "<=")
+	pc = ifw(pc, "LESSEQ", "<=")
 end procedure
 
 procedure opEQUALS_IFW_I()
-	pc = ifwi(pc, "!=")
+	pc = ifw(pc, "NOTEQ", "!=")
 end procedure
 
 procedure opNOTEQ_IFW_I()
-	pc = ifwi(pc, "==")
+	pc = ifw(pc, "EQUALS", "==")
 end procedure
 
 procedure opLESSEQ_IFW_I()
-	pc = ifwi(pc, ">")
+	pc = ifw(pc, "GREATER", ">")
 end procedure
 
 procedure opGREATEREQ_IFW_I()
-	pc = ifwi(pc, "<")
+	pc = ifw(pc, "LESS", "<")
 end procedure
 
 -- other binary ops
@@ -4748,6 +4806,9 @@ procedure opRETURNF()
 
 	-- update function return type, and sequence element type
 	stsub = SymTab[sub]
+	if HasDelete(ret) and length(stsub) >= S_HAS_DELETE then
+		stsub[S_HAS_DELETE] = 1
+	end if
 	stsub[S_GTYPE_NEW] = or_type(stsub[S_GTYPE_NEW],
 									   GType(Code[pc+2]))
 	eltype = SeqElem(Code[pc+2])
@@ -6327,6 +6388,8 @@ procedure assign_delete_target( symtab_index target, symtab_index obj )
 
 	if TypeIsIn( obj, TYPES_SO) then
 		SetBBType(target, GType(obj), {SeqLen(Code[pc+1]), 0}, SeqElem(obj), 1)
+	elsif TypeIs( obj, TYPE_INTEGER ) then
+		SetBBType(target, TYPE_DOUBLE, novalue, TYPE_OBJECT, 1)
 	else
 		SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
 	end if
@@ -6368,7 +6431,7 @@ procedure opDELETE_ROUTINE()
 				c_stmt( "_2 = NewDouble( DBL_PTR(@)->dbl );\n", obj )
 			end if
 			c_stmt0("DBL_PTR(_2)->cleanup = (cleanup_ptr)_1;\n")
-			SetBBType(target, GType(obj), ObjMinMax(obj), TYPE_OBJECT, 1)
+			SetBBType(target, TYPE_DOUBLE, novalue, TYPE_OBJECT, 1)
 		else
 			c_stmt("RefDS(@);\n", obj )
 			c_stmt("_2 = MAKE_SEQ(SequenceCopy( SEQ_PTR(@) ));\n", obj )

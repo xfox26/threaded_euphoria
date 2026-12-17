@@ -2498,8 +2498,7 @@ void do_exec(intptr_t *start_pc)
 
 			case L_RHS_SUBS_I: /* rhs subscript of a known-to-be sequence */
 			deprintf("case L_RHS_SUBS_I:");
-				/* the target is an integer variable - no DeRef,
-				   TypeCheck failure if assigned non-integer */
+				/* the target is an integer variable - fast path with dtor guard */
 				top = *(object_ptr)pc[2];  /* the subscript */
 				obj_ptr = (object_ptr)SEQ_PTR(*(object_ptr)pc[1]);/* the sequence */
 				if ((uintptr_t)(top-1) >= (uintptr_t)((s1_ptr)obj_ptr)->length) {
@@ -2510,19 +2509,39 @@ void do_exec(intptr_t *start_pc)
 				top = (object)*(top + ((s1_ptr)obj_ptr)->base);
 				a = pc[3];
 				pc += 4;
-				*(object_ptr)a = top;
-				if (IS_ATOM_INT(top)) {
+				b = *(object_ptr)a;
+				if (__builtin_expect(IS_ATOM_INT(top) && IS_ATOM_INT_NV(b), 1)) {
+					*(object_ptr)a = top;
 					thread();
 					BREAK;
 				}
 				else {
+					if (IS_ATOM_INT(top)) {
+						*(object_ptr)a = top;
+						DeRefDSx(b);
+						thread();
+						BREAK;
+					}
 					if (IS_ATOM_DBL(top)) {
 						tpc = pc;
-						top = DoubleToInt(top);
-						if (IS_ATOM_INT(top)) {
-							*(object_ptr)a = top;
+						c = DoubleToInt(top);
+						if (IS_ATOM_INT(c)) {
+							if (UNIQUE(DBL_PTR(top)) && DBL_PTR(top)->cleanup != 0) {
+								RefDS(top);
+								*(object_ptr)a = top;
+							} else {
+								*(object_ptr)a = c;
+							}
+							if (!IS_ATOM_INT_NV(b)) {
+								DeRefDSx(b);
+							}
+							thread();
 							BREAK;
 						}
+					}
+					*(object_ptr)a = top;
+					if (!IS_ATOM_INT_NV(b)) {
+						DeRefDSx(b);
 					}
 					RTFatalType(pc-1);
 					BREAK;
@@ -2661,7 +2680,11 @@ void do_exec(intptr_t *start_pc)
 				obj_ptr = top + ((s1_ptr)obj_ptr)->base;
 				top = *obj_ptr;   // the previous value
 				pc += 4;
-				*obj_ptr = *(object_ptr)pc[-1]; // the RHS value
+				a = *(object_ptr)pc[-1]; // the RHS value
+				if (__builtin_expect(!IS_ATOM_INT(a), 0)) {
+					RefDS(a);
+				}
+				*obj_ptr = a;
 				if (IS_ATOM_INT_NV(top)) {
 					thread();
 					BREAK;
@@ -2751,20 +2774,28 @@ void do_exec(intptr_t *start_pc)
 
 			case L_PLUS1_I:
 			deprintf("case L_PLUS1_I:");
-				/* target must be integer var - type check */
+				/* target must be integer var - type check (ticket:937 dtor safe) */
 				top = *(object_ptr)pc[1];
 				a = (object)pc[3];
 				pc += 4;
-				if (IS_ATOM_INT(top)) {
+				if (__builtin_expect(IS_ATOM_INT(top), 1)) {
 					top++;
 					if (top <= MAXINT) {
+						b = *(object_ptr)a;
 						*(object_ptr)a = top;
+						if (__builtin_expect(!IS_ATOM_INT_NV(b), 0)) {
+							DeRefDSx(b);
+						}
 						thread();   /* common case */
 						BREAK;
 					}
 					b = top;
 					tpc = pc - 4;
+					c = *(object_ptr)a;
 					*(object_ptr)a = NewDouble((eudouble)(INT_VAL(b)));
+					if (!IS_ATOM_INT_NV(c)) {
+						DeRefDSx(c);
+					}
 				}
 				else {
 					tpc = pc - 4;
@@ -2773,11 +2804,20 @@ void do_exec(intptr_t *start_pc)
 						b = DoubleToInt(top);
 						if (IS_ATOM_INT(b)) {
 							DeRefDS(top);
+							c = *(object_ptr)a;
 							*(object_ptr)a = b;
+							if (!IS_ATOM_INT_NV(c)) {
+								DeRefDSx(c);
+							}
+							thread();
 							BREAK;
 						}
 					}
+					c = *(object_ptr)a;
 					*(object_ptr)a = top;
+					if (!IS_ATOM_INT_NV(c)) {
+						DeRefDSx(c);
+					}
 				}
 				RTFatalType(pc-1); /* point at dest var */
 				BREAK;
@@ -2921,7 +2961,7 @@ void do_exec(intptr_t *start_pc)
 
 			case L_ASSIGN_I:
 			deprintf("case L_ASSIGN_I:");
-				/* source & destination are known to be integers */
+				/* source & destination are integer vars (guard boxed d_ptr destructors) */
 #if DEBUG_OPCODE_TRACE
 				deprintf("(");
 				SHOW_PARAM(pc[2]);
@@ -2929,12 +2969,19 @@ void do_exec(intptr_t *start_pc)
 				SHOW_PARAM((*(intptr_t*)pc[1]));
 				deprintf(")");
 #endif
-				*(object_ptr)pc[2] = *(object_ptr)pc[1];
+				a = *(object_ptr)pc[1];
+				obj_ptr = (object_ptr)pc[2];
+				top = *obj_ptr;
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT_NV(top), 0)) {
+					goto assign_generic;
+				}
+				*obj_ptr = a;
 				inc3pc();
 				thread();
 				BREAK;
 
 			case L_ASSIGN:
+			assign_generic:
 			deprintf("case L_ASSIGN:");
 				obj_ptr = (object_ptr)pc[2];
 #if DEBUG_OPCODE_TRACE
@@ -3161,6 +3208,11 @@ void do_exec(intptr_t *start_pc)
 					tpc = pc;
 					a = DoubleToInt(top);
 					if (IS_ATOM_INT(a)) {
+						if (!UNIQUE(DBL_PTR(top)) || DBL_PTR(top)->cleanup == 0) {
+							DeRefDS(top);
+							*(object_ptr)pc[-1] = a;
+						}
+						thread();
 						BREAK;
 					}
 				}
@@ -3468,8 +3520,33 @@ void do_exec(intptr_t *start_pc)
 
 			case L_PLUS_I:
 			deprintf("case L_PLUS_I:");
-				/* we know that the inputs and the output must be integers */
+				/* inputs and output are integer vars (guard boxed d_ptr destructors) */
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top) || !IS_ATOM_INT_NV(*obj_ptr), 0)) {
+					tpc = pc;
+					top = binary_op(PLUS, a, top);
+					if (IS_ATOM_DBL(top)) {
+						b = DoubleToInt(top);
+						if (IS_ATOM_INT(b)) {
+							DeRefDS(top);
+							top = b;
+						}
+						else {
+							a = *obj_ptr;
+							*obj_ptr = top;
+							pc += 4;
+							if (!IS_ATOM_INT_NV(a)) DeRefDS(a);
+							RTFatalType(pc - 1);
+							BREAK;
+						}
+					}
+					a = *obj_ptr;
+					*obj_ptr = top;
+					pc += 4;
+					if (!IS_ATOM_INT_NV(a)) DeRefDS(a);
+					thread();
+					BREAK;
+				}
 				top = INT_VAL(a) + INT_VAL(top);
 				if ((intptr_t)((uintptr_t)top + (uintptr_t)HIGH_BITS) >= 0) {
 					goto dblplus_i;
@@ -3521,6 +3598,31 @@ void do_exec(intptr_t *start_pc)
 			case L_MINUS_I:
 			deprintf("case L_MINUS_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top) || !IS_ATOM_INT_NV(*obj_ptr), 0)) {
+					tpc = pc;
+					top = binary_op(MINUS, a, top);
+					if (IS_ATOM_DBL(top)) {
+						b = DoubleToInt(top);
+						if (IS_ATOM_INT(b)) {
+							DeRefDS(top);
+							top = b;
+						}
+						else {
+							a = *obj_ptr;
+							*obj_ptr = top;
+							pc += 4;
+							if (!IS_ATOM_INT_NV(a)) DeRefDS(a);
+							RTFatalType(pc - 1);
+							BREAK;
+						}
+					}
+					a = *obj_ptr;
+					*obj_ptr = top;
+					pc += 4;
+					if (!IS_ATOM_INT_NV(a)) DeRefDS(a);
+					thread();
+					BREAK;
+				}
 				top = a - top;
 				if ((intptr_t)((uintptr_t)top + (uintptr_t)HIGH_BITS) >= 0) {
 					tpc = pc;
@@ -3752,6 +3854,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_EQUALS_IFW:
+			equals_ifw_generic:
 			deprintf("case L_EQUALS_IFW:");
 				START_BIN_OP
 				if (a == top)
@@ -3761,6 +3864,8 @@ void do_exec(intptr_t *start_pc)
 			case L_EQUALS_IFW_I:
 			deprintf("case L_EQUALS_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto equals_ifw_generic;
 				if (a == top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -3776,6 +3881,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_LESS_IFW:
+			less_ifw_generic:
 			deprintf("case L_LESS_IFW:");
 				START_BIN_OP
 				if (a < top)
@@ -3785,6 +3891,8 @@ void do_exec(intptr_t *start_pc)
 			case L_LESS_IFW_I:
 			deprintf("case L_LESS_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto less_ifw_generic;
 				if (a < top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -3800,6 +3908,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_GREATER_IFW:
+			greater_ifw_generic:
 			deprintf("case L_GREATER_IFW:");
 				START_BIN_OP
 				if (a > top)
@@ -3809,6 +3918,8 @@ void do_exec(intptr_t *start_pc)
 			case L_GREATER_IFW_I:
 			deprintf("case L_GREATER_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto greater_ifw_generic;
 				if (a > top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -3824,6 +3935,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_NOTEQ_IFW:
+			noteq_ifw_generic:
 			deprintf("case L_NOTEQ_IFW:");
 				START_BIN_OP
 				if (a != top)
@@ -3833,6 +3945,8 @@ void do_exec(intptr_t *start_pc)
 			case L_NOTEQ_IFW_I:
 			deprintf("case L_NOTEQ_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto noteq_ifw_generic;
 				if (a != top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -3848,6 +3962,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_LESSEQ_IFW:
+			lesseq_ifw_generic:
 			deprintf("case L_LESSEQ_IFW:");
 				START_BIN_OP
 				if (a <= top)
@@ -3857,6 +3972,8 @@ void do_exec(intptr_t *start_pc)
 			case L_LESSEQ_IFW_I:
 			deprintf("case L_LESSEQ_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto lesseq_ifw_generic;
 				if (a <= top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -3872,6 +3989,7 @@ void do_exec(intptr_t *start_pc)
 				BREAK;
 
 			case L_GREATEREQ_IFW:
+			greatereq_ifw_generic:
 			deprintf("case L_GREATEREQ_IFW:");
 				START_BIN_OP
 				if (a >= top)
@@ -3881,6 +3999,8 @@ void do_exec(intptr_t *start_pc)
 			case L_GREATEREQ_IFW_I:
 			deprintf("case L_GREATEREQ_IFW_I:");
 				START_BIN_OP_I
+				if (__builtin_expect(!IS_ATOM_INT(a) || !IS_ATOM_INT(top), 0))
+					goto greatereq_ifw_generic;
 				if (a >= top)
 				END_BIN_OP_IFW_I
 				BREAK;
@@ -4052,6 +4172,7 @@ void do_exec(intptr_t *start_pc)
 			/* Note: we *must* always patch the endfor op, because it might
 			   actually be wrong as determined by the front-end */
 			case L_FOR:
+			for_generic:
 			deprintf("case L_FOR:");
 				obj_ptr = (object_ptr)pc[5]; /* loop var */
 				top = *obj_ptr;
@@ -4070,12 +4191,15 @@ void do_exec(intptr_t *start_pc)
 
 			case L_FOR_I:
 			deprintf("case L_FOR_I:");
-				/* integer loop */
+				/* integer loop (guard boxed d_ptr destructors) */
+				c = *(object_ptr)pc[3];   /* initial value */
+				top = *(object_ptr)pc[1]; /* inc */
+				a = *(object_ptr)pc[2];   /* limit */
+				if (__builtin_expect(!IS_ATOM_INT(c) || !IS_ATOM_INT(top) || !IS_ATOM_INT(a), 0)) {
+					goto for_generic;
+				}
 				obj_ptr = (object_ptr)pc[5]; /* loop var */
-				c = *(object_ptr)pc[3]; /* initial value */
 				*obj_ptr = c;
-				top = *(object_ptr)pc[1];    /* inc */
-				a = *(object_ptr)pc[2];      /* limit */
 			  intloop:
 				if ((intptr_t)((uintptr_t)a + (uintptr_t)top + (uintptr_t)HIGH_BITS) < 0) {
 					/* purely integer loop */

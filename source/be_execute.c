@@ -2323,6 +2323,11 @@ void do_exec(intptr_t *start_pc)
 	s1_ptr s1,s2;
 	object *block;
 	uintptr_t tuint;
+#ifdef _WIN32
+	/* Cache per-thread runtime TLS pointer once for the entire VM loop */
+	eu_rt_tls_t * const _eu_tls = eu_rt_tls_get();
+#define eu_rt_tls_get() (_eu_tls)
+#endif
 
 #if defined(__unix) || defined(EMINGW)
 #ifndef INT_CODES
@@ -6067,6 +6072,9 @@ dblplus_i:
 	inc3pc();
 	RTFatalType(pc);
 	goto contplus_i;
+#ifdef _WIN32
+#undef eu_rt_tls_get
+#endif
 }
 
 void AfterExecute()

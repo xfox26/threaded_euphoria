@@ -135,7 +135,7 @@ ifeq "$(EMINGW)" "1"
 			LIBRARY_NAME=eudbg.a
 		endif
 	else
-		EOSMING=-ffast-math -Os
+		EOSMING=-ffast-math -O2 -DNDEBUG
 		ifdef FPIC
 			LIBRARY_NAME=euso.a
 		else
@@ -178,7 +178,7 @@ else
 			LIBRARY_NAME=eudbg.a
 		endif
 	else
-		EOSMING=-ffast-math $(OPT) -Os
+		EOSMING=-ffast-math -O2 -DNDEBUG
 		ifdef FPIC
 			LIBRARY_NAME=euso.a
 		else
@@ -208,8 +208,10 @@ ifdef EDEBUG
   CALLC_DEBUG=-g3
   EC_DEBUG=-D DEBUG
   EUC_DEBUG_FLAG=-debug
+  BE_EXEC_OPT_FLAGS=
 else
   DEBUG_FLAGS=-fomit-frame-pointer $(EOSMING)
+  BE_EXEC_OPT_FLAGS=-fno-gcse -fno-crossjumping
 endif
 
 ifdef EPROFILE
@@ -1166,6 +1168,9 @@ endif
 ifneq "$(OBJDIR)" ""
 $(BUILDDIR)/$(OBJDIR)/back/%.o : $(TRUNKDIR)/source/%.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) $(BE_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/$*.c -o$(BUILDDIR)/$(OBJDIR)/back/$*.o
+
+$(BUILDDIR)/$(OBJDIR)/back/be_execute.o : $(TRUNKDIR)/source/be_execute.c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
+	$(CC) $(BE_FLAGS) $(BE_EXEC_OPT_FLAGS) $(EBSDFLAG) -I $(BUILDDIR)/$(OBJDIR)/back -I $(BUILDDIR)/include $(TRUNKDIR)/source/be_execute.c -o$(BUILDDIR)/$(OBJDIR)/back/be_execute.o
 
 $(BUILDDIR)/$(OBJDIR)/back/be_callc.o : $(TRUNKDIR)/source/$(BE_CALLC).c $(CONFIG_FILE) | $(BUILDDIR)/$(OBJDIR)/back/
 	$(CC) -c -Wall $(EOSTYPE) $(ARCH_FLAG) $(FPIC) $(EOSFLAGS) $(EBSDFLAG) $(MSIZE) -DARCH=$(ARCH) -fsigned-char $(OPT) -fno-omit-frame-pointer -ffast-math -fno-defer-pop $(CALLC_DEBUG) $(TRUNKDIR)/source/$(BE_CALLC).c -o$(BUILDDIR)/$(OBJDIR)/back/be_callc.o

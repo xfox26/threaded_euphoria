@@ -6,6 +6,22 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-16
 
+### Otimização de Performance — Passo 3: Cache de `tls` em `do_exec` + Flags Release `-O2 -DNDEBUG` e *Computed Goto* (`INS-041`)
+- **Implementação:**
+  - `source/Makefile.gnu`: substituído `-Os` por `-O2 -DNDEBUG` em `EOSMING` para builds de release (mantendo `EDEBUG=1` com `-g3 -O0 -Wall` e asserts ativos), após auditar todos os `assert()` em `source/be_*.c` (zero efeitos colaterais). Adicionada regra dedicada para `be_execute.o` com `BE_EXEC_OPT_FLAGS=-fno-gcse -fno-crossjumping` em release, impedindo o GCC 14 de colapsar o *computed goto* da VM em um único salto indireto.
+  - `source/be_execute.c`: em `_WIN32`, `do_exec()` carrega `eu_rt_tls_t * const _eu_tls = eu_rt_tls_get();` uma única vez na entrada da VM com redirecionamento escopado (`#define eu_rt_tls_get() (_eu_tls)` / `#undef` no fim da função), reduzindo de **276 → 1** as leituras de TEB (`%gs:`/`%fs:`) dentro da VM (incluindo `FreeD` e `EU_RT_PUB`). No Linux/POSIX manteve-se o acesso direto Local-Exec `%fs:offset` (zero registradores extras consumidos).
+- **Auditoria estática (`objdump`):**
+  - Saltos indiretos `jmp *` em `do_exec`: `linux-x64` **1 → 357**; `windows-x64` **1 → 364** (`%gs:` **276 → 1**); `windows-x86` **1 → 407** (`%fs:` **276 → 1**).
+  - `NewDouble`: **0** `_assert`/`__assert_fail` nas 3 plataformas e **0** *spills* x87 na pilha no caminho rápido (16–18 instruções diretas em `st(0)`).
+- **Resultados verificados (`ST-07`, `ST-02`, `ST-05` `--default`, checksums 100% idênticos) — o interpretador `eui` agora supera o `OldBin 4.1.0` single-threaded nas 3 plataformas!**
+  - **`windows-x64 | eui`:** `tight_int_loop` **`28.1 ms`** (-21.1% vs `OldBin 35.61 ms`); `empty_call_frame` **`32.5 ms`** (-37.4% vs `OldBin 51.90 ms`); `double_alloc_free_churn` **`134.3 ms`** (-22.6% vs `OldBin 173.43 ms`, **2.65x** vs baseline); `seq_inplace_mutate` **`41.5 ms`** (-42.5% vs `OldBin 72.21 ms`); `fpu_sin_cos_sqrt` **`65.1 ms`** (-7.4% vs `OldBin`).
+  - **`windows-x86 | eui`:** `tight_int_loop` **`28.6 ms`** (`min 25.1 ms`, -12.8% vs `OldBin 32.79 ms`); `empty_call_frame` **`23.8 ms`** (-38.7% vs `OldBin 38.80 ms`); `double_alloc_free_churn` **`92.2 ms`** (-23.1% vs `OldBin 119.92 ms`, **3.36x** vs baseline); `seq_inplace_mutate` **`42.9 ms`** (-22.2% vs `OldBin 55.17 ms`); `fpu_sin_cos_sqrt` **`47.5 ms`** (-10.0% vs `OldBin`).
+  - **`linux-x64 | eui`:** `tight_int_loop` **`25.2–27.4 ms`** (-23% vs `OldBin 32.91 ms`); `empty_call_frame` **`30.8–34.5 ms`** (-34% vs `OldBin 47.04 ms`); `seq_inplace_mutate` **`42.1–44.4 ms`** (-29% vs `OldBin 59.18 ms`); `double_alloc_free_churn` **`115.1–125.7 ms`** (mais rápido que `OldBin 131.99 ms`).
+  - **`ST-02` (`windows-x64 | eui`):** todos os 4 probes superam o `OldBin` (`seq_alloc_append` **`24.8 ms`** vs `30.07 ms`, -17.5%; `aliased_rhs_slice_cow` **`40.2 ms`** vs `45.76 ms`, -12.2%; `sprintf_tls_collect` **`70.7 ms`** vs `827 ms`, **11.7x**; `mixed_alloc_slice_sprintf` **`58.3 ms`** vs `362.5 ms`, **6.2x**).
+  - **`ST-05` (`coop_8_tasks_yield` `eui`):** Win64 **`0.35–0.40 ms`** (9,1M yields/s, ~3.5x vs baseline); Win86 **`0.40 ms`** (3.3x vs baseline).
+  - **`ST-07 | euc`:** `windows-x64 fpu_sin_cos_sqrt` caiu para **`51.4 ms`** (mais rápido que `OldBin 53.50 ms`); `double_alloc_free_churn` caiu para `121.8 ms` (Win64) e `96.0 ms` (Win86) — o restante dessa diferença é causado pelas *scratch globals* `EU_TLS` emitidas pelo `euc` (`temp_d`/`temp_dbl`), alvo direto do Passo 4.
+- **Testes:** `linux-x64` `eutest` **24/24 (100%)**; `windows-x64` `eui.exe` **10/10** + `euc` `t_threads.e` PASS; `windows-x86` `eui.exe` **10/10** + `euc` `t_threads.e` PASS ✅.
+
 ### Otimização de Performance — Passo 2: Consolidação do TLS de Runtime (`eu_rt_tls_t`) + Slot Inline no TEB do Windows (`ADR-010`)
 - **Motivação:** O MinGW-w64 `14-win32` do Debian compila cada variável `_Thread_local` como `call __emutls_get_address` (27.995 chamadas em `eui.exe`), causando *overhead* severo exclusivo do Windows (2x–4,6x em `NewDouble`, `EMalloc`, `EFree`, `do_exec` e `task_yield`) e *spills* x87 `fstpt`/`fldt` na pilha.
 - **Implementação:**

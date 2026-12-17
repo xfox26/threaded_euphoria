@@ -161,3 +161,19 @@
     - `ST-03 seq_loop_module_globals`: Win64 `23.38 ms → 8.2 ms` (**2.85x**); Win86 `51.33 ms → 16.4 ms` (**3.13x**); Linux `11.30 ms → 5.3 ms` (**0.993x** vs locals — zero overhead!).
     - `ST-02` (`windows-x64 euc`): all 4 probes beat OldBin (`seq_alloc_append` `-8.6%`, `aliased_rhs_slice` `-6.2%`, `sprintf_tls_collect` `-20.8%`, `mixed` `-7.7%`); `windows-x86 euc` beats OldBin on `aliased_rhs_slice` (`-21.2%`), `sprintf` (`-20.0%`), `mixed` (`-26.8%`).
     - `ST-05 coop_8_tasks_yield` (`euc`): Win64 `0.796 ms → 0.27–0.30 ms` (11.75M yields/s, beating OldBin `0.347 ms`!); Win86 `1.120 ms → 0.22–0.24 ms` (13.36M yields/s, **4.7x** vs baseline).
+
+- **[INS-043] (2026-12-17) Step 5 — FFI/Callback/Task Micro-Optimizations, Static Audit (`audit_perf_symbols.sh`), `ST-08`, and Final Official Verification:**
+  - `source/be_runtime.c` (`general_call_back`): replaced 2 cross-TU calls (`eu_thread_is_attached`, `eu_thread_is_foreign_thread`), stack-allocated 200B `jmp_buf`, and `cb_args[9] = {0}` zero-fill with a single inline TLS flags check (`eu_rt_tls_get_raw()`) delegating unattached/foreign C threads to `EU_NOINLINE_COLD general_call_back_foreign()`.
+  - `source/be_machine.h` & `source/be_machine.c`: exposed `eu_c_routine_count_atomic` and inlined `eu_c_routine_count()` (`memory_order_acquire`), eliminating the cross-TU function call inside `call_c()`.
+  - `source/be_task.c`: cached `eu_rt_tls_t * const _tls` in `task_yield()`, `scheduler()`, `run_task()`, and `run_current_task()`, and marked `init_task()` `noinline, cold` on Windows (collapsing TEB reads from `26–36` down to `1–2`).
+  - Added `/home/doug/thread-bench/audit_perf_symbols.sh` (**30/30 PASS** across `linux-x64`, `windows-x64`, `windows-x86`) and `/home/doug/thread-bench/single/08_st_codegen_and_tls_probes.ex`, updated `/home/doug/thread-bench/NewBin/{linux-x64,windows-x64,windows-x86}` (+ `include/euphoria.h`), and documented all changes + AI handoff notes in `/home/doug/thread-bench/README.md` & `AI_DIAGNOSTIC_HANDOFF.md`.
+  - **Final Verification:**
+    - `linux-x64` `eutest` **24/24 (100%)**; **TSan 5/5 (0 races)** & **ASan 5/5 (0 errors)** (`t_threads`, `t_thread_ffi`, `t_foreign_callback`, `t_thread_tasks`, `t_int_opt_safety`).
+    - `windows-x64` & `windows-x86` `eui.exe` **20/20 PASS**; `thread-bench` `parallel --quick` PASS & `runtime --quick` PASS.
+    - Official `thread-bench` single-thread matrix (`results_20261217_195051`, `ST-01`..`ST-08`, `--default`, `OldBin 4.1.0` vs final `NewBin`):
+      - `windows-x64 | eui`: **`-29.6%`** mean delta (faster than OldBin on 28/29 cases!)
+      - `linux-x64 | eui`: **`-19.8%`** mean delta (28/29 cases!)
+      - `windows-x86 | eui`: **`-11.8%`** mean delta (26/29 cases!)
+      - `linux-x64 | euc`: **`-4.3%`** mean delta (25/28 cases!)
+      - `windows-x86 | euc`: **`+4.1%`**, `windows-x64 | euc`: **`+6.9%`** (0 original CRITICALs remaining; `ST-06 c_qsort_with_callback` beats OldBin by `-55.9%` Linux eui, `-16.0%` Linux euc, `-10.1%` Win64 eui, `-6.0%` Win86 euc, `-2.4%` Win64 euc; `ST-05 coop_8_tasks_yield` beats OldBin by `-30.7%` Win86 euc and `-30.9%` Linux eui).
+  - **[BACKLOG — Future Optimization Discovered by `ST-08`]:** `ST-08 multi_global_rw_hotloop` in `euc` (`6` module globals mutated in a tight loop with `xor_bits`/`and_bits`) showed `2.30x–3.32x` vs `OldBin` (while `eui` was `-23%..-59%` faster) — candidate for future function-prologue `_0eu_globals_t * const _0g = _0G;` hoisting and alias/codegen analysis in `compile.e`.

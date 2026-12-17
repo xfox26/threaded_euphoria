@@ -6,6 +6,25 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-17
 
+### Otimização de Performance — Passo 5 (Final): Hotpaths FFI/Callback/Tasks, Auditoria Estática e Validação Completa (`INS-043`)
+- **Micro-otimizações no runtime C:**
+  - `source/be_runtime.c`: `general_call_back()` agora realiza uma única checagem inline de flags TLS (`eu_rt_tls_get_raw()`) no caminho rápido e delega threads externas/não-anexadas para `EU_NOINLINE_COLD general_call_back_foreign()`, removendo `jmp_buf` (200 B), `setjmp()`, 2 chamadas cross-TU e o zero-fill `cb_args[9] = {0}` do caminho rápido de threads anexadas.
+  - `source/be_machine.h` e `source/be_machine.c`: `eu_c_routine_count()` transformado em `static inline` sobre `eu_c_routine_count_atomic` (`memory_order_acquire`), eliminando a chamada cross-TU dentro de `call_c()`.
+  - `source/be_task.c`: cache único do ponteiro `_tls` em `task_yield()`, `scheduler()`, `run_task()` e `run_current_task()`, e `init_task()` marcado como `noinline, cold` no Windows (reduzindo leituras TEB de 26–36 para 1–2).
+- **Novas ferramentas e documentação em `/home/doug/thread-bench`:**
+  - Criado `audit_perf_symbols.sh` (**30/30 PASS** nas 3 plataformas: `0` `emutls` Windows, `>= 50` `jmp *` em `do_exec`, `0` `_assert` em `NewDouble`, TEB cache em `do_exec`/`NewDouble`/`task_yield`/`scheduler`/`run_task`, `0` chamadas frias em `general_call_back` e `0` chamada cross-TU em `call_c`).
+  - Criada a sonda cirúrgica `single/08_st_codegen_and_tls_probes.ex` (compatível com `OldBin` e `NewBin`), atualizados os binários e `include/euphoria.h` em `NewBin/{linux-x64,windows-x64,windows-x86}`, e atualizados `README.md` e `AI_DIAGNOSTIC_HANDOFF.md` com notas detalhadas para futuros agentes de IA.
+- **Validação final completa:**
+  - `linux-x64`: `eutest` **24/24 (100%)**, **TSan 5/5 (0 data races)**, **ASan 5/5 (0 erros)** (`t_threads`, `t_thread_ffi`, `t_foreign_callback`, `t_thread_tasks`, `t_int_opt_safety`).
+  - `windows-x64` e `windows-x86`: `eui.exe` **20/20 PASS**; `thread-bench` `parallel --quick` PASS e `runtime --quick` PASS.
+  - **Matriz oficial completa (`results/bottlenecks_20261217_195051.md`, `ST-01`..`ST-08`, `--default`, `NewBin` final vs `OldBin 4.1.0`):**
+    - `windows-x64 | eui`: **`-29.6%`** de média (**mais rápido que `OldBin`** em 28/29 casos!)
+    - `linux-x64 | eui`: **`-19.8%`** de média (28/29 casos!)
+    - `windows-x86 | eui`: **`-11.8%`** de média (26/29 casos!)
+    - `linux-x64 | euc`: **`-4.3%`** de média (25/28 casos!)
+    - `windows-x86 | euc`: **`+4.1%`**, `windows-x64 | euc`: **`+6.9%`** (**0** regressões CRITICAL originais restantes; `ST-06 c_qsort_with_callback` supera o `OldBin` em `-55.9%` Linux eui, `-16.0%` Linux euc, `-10.1%` Win64 eui, `-6.0%` Win86 euc, `-2.4%` Win64 euc; `ST-05 coop_8_tasks_yield` supera em `-30.7%` Win86 euc e `-30.9%` Linux eui).
+- **Backlog catalogado para otimização futura (`INS-043`):** a nova sonda `ST-08` (`multi_global_rw_hotloop`) revelou uma oportunidade futura de *hoisting* de `_0eu_globals_t * const _0g = _0G;` no prólogo de funções `euc` com muitas globais de módulo em loop fechado.
+
 ### Otimização de Performance — Passo 4: Agrupamento das Globais do `euc` (`_0eu_globals_t`) + Eliminação das 12 *Scratch Globals* `EU_TLS` (`ADR-011` / `INS-042`)
 - **Implementação:**
   - `source/c_decl.e`, `source/symtab.e`, `source/compile.e`: todas as variáveis globais de módulo, `_0switches` e literais string/double emitidos pelo tradutor `euc` foram agrupados em uma única `typedef struct _0eu_globals { ... } _0eu_globals_t` em `main-.h` dividida em 3 faixas contíguas (`[0..snap_count-1]` = `_0switches` + globais copiadas no snapshot; `[snap_count..mod_count-1]` = `_cases` de switch; `[mod_count..total_count-1]` = literais).

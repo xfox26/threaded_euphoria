@@ -33,10 +33,15 @@ extern int open_dll_count;
 #define EU_C_ROUTINE_CHUNK_SIZE  (1 << EU_C_ROUTINE_CHUNK_SHIFT)
 #define EU_C_ROUTINE_MAX_CHUNKS  4096
 
+#include <stdatomic.h>
+
 extern int c_routine_next;         /* index of next available element */
 extern int c_routine_size;         /* number of c_routine structs allocated */
 extern struct arg_info *c_routine_chunks[EU_C_ROUTINE_MAX_CHUNKS];
-extern int eu_c_routine_count(void);
+extern _Atomic int eu_c_routine_count_atomic;
+static inline int eu_c_routine_count(void) {
+	return atomic_load_explicit(&eu_c_routine_count_atomic, memory_order_acquire);
+}
 static inline struct arg_info *eu_c_routine_get(uintptr_t idx) {
 	return &c_routine_chunks[idx >> EU_C_ROUTINE_CHUNK_SHIFT][idx & (EU_C_ROUTINE_CHUNK_SIZE - 1)];
 }

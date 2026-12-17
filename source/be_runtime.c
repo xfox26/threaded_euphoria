@@ -5338,6 +5338,208 @@ object make_atom(uintptr_t c)
 	return make_satom((intptr_t)c);
 }
 
+#ifndef EU_NOINLINE_COLD
+#  if defined(__GNUC__) || defined(__clang__)
+#    define EU_NOINLINE_COLD __attribute__((noinline, cold))
+#  else
+#    define EU_NOINLINE_COLD
+#  endif
+#endif
+
+static inline uintptr_t general_call_back_body(
+	eu_rt_tls_t *tls,
+#ifdef ERUNTIME
+	intptr_t cb_routine,
+#else
+	symtab_ptr cb_routine,
+#endif
+	uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
+	uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
+	uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
+{
+	int num_args;
+#ifdef ERUNTIME
+	intptr_t (*addr)();
+	object cb_obj = NOVALUE;
+	object cb_args[9];
+	num_args = rt00[cb_routine].num_args;
+	addr = rt00[cb_routine].addr;
+	(void)tls;
+	switch (num_args) {
+		case 0:
+			cb_obj = (*addr)();
+			break;
+		case 1:
+			cb_args[0] = make_atom(arg1);
+			cb_obj = (*addr)(cb_args[0]);
+			break;
+		case 2:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_obj = (*addr)(cb_args[0], cb_args[1]);
+			break;
+		case 3:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2]);
+			break;
+		case 4:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3]);
+			break;
+		case 5:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_args[4] = make_atom(arg5);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4]);
+			break;
+		case 6:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_args[4] = make_atom(arg5);
+			cb_args[5] = make_atom(arg6);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5]);
+			break;
+		case 7:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_args[4] = make_atom(arg5);
+			cb_args[5] = make_atom(arg6);
+			cb_args[6] = make_atom(arg7);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6]);
+			break;
+		case 8:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_args[4] = make_atom(arg5);
+			cb_args[5] = make_atom(arg6);
+			cb_args[6] = make_atom(arg7);
+			cb_args[7] = make_atom(arg8);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7]);
+			break;
+		case 9:
+			cb_args[0] = make_atom(arg1);
+			cb_args[1] = make_atom(arg2);
+			cb_args[2] = make_atom(arg3);
+			cb_args[3] = make_atom(arg4);
+			cb_args[4] = make_atom(arg5);
+			cb_args[5] = make_atom(arg6);
+			cb_args[6] = make_atom(arg7);
+			cb_args[7] = make_atom(arg8);
+			cb_args[8] = make_atom(arg9);
+			cb_obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7], cb_args[8]);
+			break;
+	}
+#else
+	object *code[4+9]; // place to put IL: max 9 args
+	object *save_tpc;
+	struct symtab_entry call_back_sym;
+	struct symtab_entry cb_arg_syms[9];
+	uintptr_t raw_args[9] = { arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 };
+	int i;
+	object cb_obj;
+
+	call_back_sym.obj = NOVALUE;
+	call_back_sym.next = 0;
+	call_back_sym.next_in_block = 0;
+	call_back_sym.mode = M_TEMP;
+
+	/* Interpreter: resolve symtab_index to current thread's fe.st if needed */
+	if ((uintptr_t)cb_routine > 0 && tls->f_fe.st != NULL &&
+	    (uintptr_t)cb_routine <= (uintptr_t)(*(intptr_t *)tls->f_fe.st)) {
+		cb_routine = tls->f_fe.st + (intptr_t)cb_routine;
+	}
+	/* Interpreter: set up a PROC opcode call (stack-local arg symtab_entries, thread-safe) */
+	code[0] = (intptr_t *)opcode(PROC);
+	code[1] = (intptr_t *)cb_routine;  // symtab_ptr of Euphoria routine
+	num_args = cb_routine->u.subp.num_args;
+
+	for (i = 0; i < num_args && i < 9; i++) {
+		cb_arg_syms[i].mode = M_TEMP;
+		cb_arg_syms[i].next = 0;
+		cb_arg_syms[i].next_in_block = 0;
+		cb_arg_syms[i].obj = (i == 0) ? make_satom(raw_args[0]) : make_atom(raw_args[i]);
+		code[2 + i] = (object *)&cb_arg_syms[i];
+	}
+
+	code[num_args+2] = (object *)&call_back_sym;
+	code[num_args+3] = (object *)opcode(CALL_BACK_RETURN);
+
+	*tls->f_expr_top++ = (object)tls->f_tpc;    // needed for traceback
+	*tls->f_expr_top++ = (object)NULL;          // prevents restore_privates()
+
+	save_tpc = tls->f_tpc;
+
+	do_exec((intptr_t *)code);  // execute routine without setting up new stack
+
+	tls->f_tpc = save_tpc;
+	tls->f_expr_top -= 2;
+
+	for (i = 0; i < num_args && i < 9; i++) {
+		DeRef(cb_arg_syms[i].obj);
+	}
+	cb_obj = call_back_sym.obj;
+#endif
+	// Don't do get_pos_int() for crash handler
+	if (__builtin_expect(crash_call_back, 0)) {
+		crash_call_back = FALSE;
+		return (uintptr_t)cb_obj;
+	}
+	return (uintptr_t)get_pos_int("call-back", cb_obj);
+}
+
+static EU_NOINLINE_COLD uintptr_t general_call_back_foreign(
+#ifdef ERUNTIME
+		  intptr_t cb_routine,
+#else
+		  symtab_ptr cb_routine,
+#endif
+						   uintptr_t arg1, uintptr_t arg2, uintptr_t arg3,
+						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
+						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
+{
+	jmp_buf foreign_jb;
+	jmp_buf *prev_foreign_jb;
+	eu_rt_tls_t *tls;
+	uintptr_t cb_result;
+
+	if (!eu_thread_is_attached()) {
+		if (!eu_thread_attach_foreign()) {
+			fprintf(stderr, "\n[threaded_euphoria ERROR] Failed to auto-attach foreign OS thread for C callback\n");
+			fflush(stderr);
+			return (uintptr_t)0;
+		}
+	}
+
+	tls = eu_rt_tls_get();
+	if (tls->f_thread_flags & EU_TF_FOREIGN) {
+		prev_foreign_jb = eu_thread_enter_foreign_cb(&foreign_jb);
+		if (setjmp(foreign_jb) != 0) {
+			fprintf(stderr, "\n[threaded_euphoria ERROR] Isolated error in foreign C-thread callback: %s\n",
+			        eu_thread_last_err_buf());
+			fflush(stderr);
+			eu_thread_leave_foreign_cb(prev_foreign_jb);
+			return (uintptr_t)0;
+		}
+		cb_result = general_call_back_body(tls, cb_routine, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+		eu_thread_leave_foreign_cb(prev_foreign_jb);
+		return cb_result;
+	}
+	return general_call_back_body(tls, cb_routine, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
+}
+
 uintptr_t general_call_back(
 #ifdef ERUNTIME
 		  intptr_t cb_routine,
@@ -5349,152 +5551,17 @@ uintptr_t general_call_back(
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9)
 /* general call-back routine: 0 to 9 args */
 {
-	int num_args;
-#ifdef ERUNTIME
-	intptr_t (*addr)();
-#else
-	object *code[4+9]; // place to put IL: max 9 args
-	object *save_tpc;
-#endif
-	struct symtab_entry call_back_sym;
-	
-	jmp_buf foreign_jb;
-	jmp_buf *prev_foreign_jb = NULL;
-	int foreign_guarded = 0;
-	uintptr_t cb_result = 0;
+	eu_rt_tls_t *tls;
 
-	if (gameover)
+	if (__builtin_expect(gameover, 0))
 		return (uintptr_t)0; // ignore messages after we decide to shutdown
 
-	if (!eu_thread_is_attached()) {
-		if (!eu_thread_attach_foreign()) {
-			fprintf(stderr, "\n[threaded_euphoria ERROR] Failed to auto-attach foreign OS thread for C callback\n");
-			fflush(stderr);
-			return (uintptr_t)0;
-		}
+	tls = eu_rt_tls_get_raw();
+	if (__builtin_expect(tls == NULL || (tls->f_thread_flags & (EU_TF_ATTACHED | EU_TF_FOREIGN)) != EU_TF_ATTACHED, 0)) {
+		return general_call_back_foreign(cb_routine, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 	}
 
-	if (eu_thread_is_foreign_thread()) {
-		prev_foreign_jb = eu_thread_enter_foreign_cb(&foreign_jb);
-		foreign_guarded = 1;
-		if (setjmp(foreign_jb) != 0) {
-			fprintf(stderr, "\n[threaded_euphoria ERROR] Isolated error in foreign C-thread callback: %s\n",
-			        eu_thread_last_err_buf());
-			fflush(stderr);
-			eu_thread_leave_foreign_cb(prev_foreign_jb);
-			return (uintptr_t)0;
-		}
-	}
-
-	call_back_sym.obj = NOVALUE;
-#ifdef ERUNTIME
-// translator call-back (stack-local args, thread-safe)
-	{
-		object cb_args[9] = {0};
-		num_args = rt00[cb_routine].num_args;
-		addr = rt00[cb_routine].addr;
-		if (num_args >= 1) cb_args[0] = make_atom((uintptr_t)arg1);
-		if (num_args >= 2) cb_args[1] = make_atom((uintptr_t)arg2);
-		if (num_args >= 3) cb_args[2] = make_atom((uintptr_t)arg3);
-		if (num_args >= 4) cb_args[3] = make_atom((uintptr_t)arg4);
-		if (num_args >= 5) cb_args[4] = make_atom((uintptr_t)arg5);
-		if (num_args >= 6) cb_args[5] = make_atom((uintptr_t)arg6);
-		if (num_args >= 7) cb_args[6] = make_atom((uintptr_t)arg7);
-		if (num_args >= 8) cb_args[7] = make_atom((uintptr_t)arg8);
-		if (num_args >= 9) cb_args[8] = make_atom((uintptr_t)arg9);
-
-		switch (num_args) {
-			case 0:
-				call_back_sym.obj = (*addr)();
-				break;
-			case 1:
-				call_back_sym.obj = (*addr)(cb_args[0]);
-				break;
-			case 2:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1]);
-				break;
-			case 3:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2]);
-				break;
-			case 4:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3]);
-				break;
-			case 5:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4]);
-				break;
-			case 6:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5]);
-				break;
-			case 7:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6]);
-				break;
-			case 8:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7]);
-				break;
-			case 9:
-				call_back_sym.obj = (*addr)(cb_args[0], cb_args[1], cb_args[2], cb_args[3], cb_args[4], cb_args[5], cb_args[6], cb_args[7], cb_args[8]);
-				break;
-		}
-	}
-
-#else
-	{
-		struct symtab_entry cb_arg_syms[9];
-		uintptr_t raw_args[9] = { arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9 };
-		int i;
-
-		call_back_sym.next = 0;
-		call_back_sym.next_in_block = 0;
-		call_back_sym.mode = M_TEMP;
-		
-		/* Interpreter: resolve symtab_index to current thread's fe.st if needed */
-		if ((uintptr_t)cb_routine > 0 && fe.st != NULL &&
-		    (uintptr_t)cb_routine <= (uintptr_t)(*(intptr_t *)fe.st)) {
-			cb_routine = fe.st + (intptr_t)cb_routine;
-		}
-		/* Interpreter: set up a PROC opcode call (stack-local arg symtab_entries, thread-safe) */
-		code[0] = (intptr_t *)opcode(PROC);
-		code[1] = (intptr_t *)cb_routine;  // symtab_ptr of Euphoria routine
-		num_args = cb_routine->u.subp.num_args;
-
-		for (i = 0; i < num_args && i < 9; i++) {
-			cb_arg_syms[i].mode = M_TEMP;
-			cb_arg_syms[i].next = 0;
-			cb_arg_syms[i].next_in_block = 0;
-			cb_arg_syms[i].obj = (i == 0) ? make_satom(raw_args[0]) : make_atom(raw_args[i]);
-			code[2 + i] = (object *)&cb_arg_syms[i];
-		}
-		
-		code[num_args+2] = (object *)&call_back_sym;
-		code[num_args+3] = (object *)opcode(CALL_BACK_RETURN);
-
-		*EU_EXPR_TOP++ = (object)tpc;    // needed for traceback
-		*EU_EXPR_TOP++ = (object)NULL;   // prevents restore_privates()
-
-		save_tpc = tpc;
-
-		do_exec((intptr_t *)code);  // execute routine without setting up new stack
-
-		tpc = save_tpc;
-		EU_EXPR_TOP -= 2;
-
-		for (i = 0; i < num_args && i < 9; i++) {
-			DeRef(cb_arg_syms[i].obj);
-		}
-	}
-#endif
-	// Don't do get_pos_int() for crash handler
-	if (crash_call_back) {
-		crash_call_back = FALSE;
-		cb_result = (uintptr_t)(call_back_sym.obj);
-	}
-	else {
-		cb_result = (uintptr_t)get_pos_int("call-back", call_back_sym.obj);
-	}
-	if (foreign_guarded) {
-		eu_thread_leave_foreign_cb(prev_foreign_jb);
-	}
-	return cb_result;
+	return general_call_back_body(tls, cb_routine, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9);
 }
 
 uintptr_t (*general_ptr)() = (void *)&general_call_back;

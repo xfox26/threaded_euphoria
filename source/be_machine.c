@@ -144,13 +144,9 @@ int is_test  = 0; /* test mode? 1=no, 0=yes */
 int c_routine_next = 0;       /* index of next available element */
 int c_routine_size = 0;       /* number of c_routine structs allocated */
 struct arg_info *c_routine_chunks[EU_C_ROUTINE_MAX_CHUNKS];
-static _Atomic int c_routine_count_atomic = 0;
+_Atomic int eu_c_routine_count_atomic = 0;
 static eu_os_mutex_t eu_ffi_mutex = EU_OS_MUTEX_INIT;
 static eu_os_mutex_t eu_callback_mutex = EU_OS_MUTEX_INIT;
-
-int eu_c_routine_count(void) {
-	return atomic_load_explicit(&c_routine_count_atomic, memory_order_acquire);
-}
 
 int allow_break = TRUE;       /* allow control-c/control-break to kill prog */
 int control_c_count = 0;      /* number of control-c/control-break since
@@ -2349,7 +2345,7 @@ object DefineC(object x)
 		entry->return_size = t;
 		entry->convention = convention;
 		c_routine_next = slot + 1;
-		atomic_store_explicit(&c_routine_count_atomic, c_routine_next, memory_order_release);
+		atomic_store_explicit(&eu_c_routine_count_atomic, c_routine_next, memory_order_release);
 		eu_os_mutex_unlock(&eu_ffi_mutex);
 		return slot;
 	}

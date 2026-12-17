@@ -69,6 +69,10 @@ eu_msg_t **eu_msg_array_alloc(size_t count);
 void      eu_tls_pack_slots(object **slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count);
 void      eu_tls_unpack_slots(object **slots, size_t n, eu_msg_t **msgs, size_t count);
 void      eu_tls_cleanup_slots(object **slots, size_t n);
+void      eu_tls_pack_array(const object *slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count);
+void      eu_tls_unpack_array(object *slots, size_t n, eu_msg_t **msgs, size_t count);
+void      eu_tls_cleanup_array(object *slots, size_t n);
+void      eu_thread_register_user_globals(const void *init_template, size_t size_bytes);
 
 /* Translator (ERUNTIME) TLS global snapshot hooks */
 typedef void (*eu_tls_init_lit_fn)(void);

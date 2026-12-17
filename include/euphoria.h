@@ -371,6 +371,11 @@ eu_msg_t **eu_msg_array_alloc(size_t count);
 void eu_tls_pack_slots(object **slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count);
 void eu_tls_unpack_slots(object **slots, size_t n, eu_msg_t **msgs, size_t count);
 void eu_tls_cleanup_slots(object **slots, size_t n);
+void eu_tls_pack_array(const object *slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count);
+void eu_tls_unpack_array(object *slots, size_t n, eu_msg_t **msgs, size_t count);
+void eu_tls_cleanup_array(object *slots, size_t n);
+void eu_rt_tls_init_main(void);
+void eu_thread_register_user_globals(const void *init_template, size_t size_bytes);
 void eu_thread_register_tls_hooks(
 	void (*init_lit)(void),
 	void (*pack_fn)(eu_msg_t ***out_msgs, size_t *out_count),

@@ -226,6 +226,66 @@ void eu_tls_cleanup_slots(object **slots, size_t n)
 	}
 }
 
+void eu_tls_pack_array(const object *slots, size_t n, eu_msg_t ***out_msgs, size_t *out_count)
+{
+	eu_msg_t **arr;
+	size_t i;
+
+	if (n == 0 || slots == NULL) {
+		*out_msgs = NULL;
+		*out_count = 0;
+		return;
+	}
+	arr = (eu_msg_t **)calloc(n, sizeof(eu_msg_t *));
+	if (arr == NULL) {
+		*out_msgs = NULL;
+		*out_count = 0;
+		return;
+	}
+	for (i = 0; i < n; i++) {
+		object v = slots[i];
+		if (v != NOVALUE) {
+			arr[i] = eu_msg_pack(v);
+		}
+	}
+	*out_msgs = arr;
+	*out_count = n;
+}
+
+void eu_tls_unpack_array(object *slots, size_t n, eu_msg_t **msgs, size_t count)
+{
+	size_t i;
+	size_t limit;
+	if (slots == NULL || msgs == NULL) {
+		return;
+	}
+	limit = (n < count) ? n : count;
+	for (i = 0; i < limit; i++) {
+		if (msgs[i] != NULL) {
+			object old_val = slots[i];
+			if (old_val != NOVALUE) {
+				DeRef(old_val);
+			}
+			slots[i] = eu_msg_unpack(msgs[i]);
+		}
+	}
+}
+
+void eu_tls_cleanup_array(object *slots, size_t n)
+{
+	size_t i;
+	if (slots == NULL) {
+		return;
+	}
+	for (i = 0; i < n; i++) {
+		object v = slots[i];
+		if (v != NOVALUE) {
+			DeRef(v);
+			slots[i] = NOVALUE;
+		}
+	}
+}
+
 /* =========================================================================
  * 2. Helpers: Object Conversions & 2-Element Tuple Builders
  * ========================================================================= */
@@ -2077,6 +2137,43 @@ static eu_tls_init_lit_fn eu_g_tls_init_lit = NULL;
 static eu_tls_pack_fn     eu_g_tls_pack = NULL;
 static eu_tls_unpack_fn   eu_g_tls_unpack = NULL;
 static eu_tls_cleanup_fn  eu_g_tls_cleanup = NULL;
+static const void        *eu_g_user_globals_init = NULL;
+static size_t             eu_g_user_globals_size = 0;
+
+void eu_thread_register_user_globals(const void *init_template, size_t size_bytes)
+{
+	eu_g_user_globals_init = init_template;
+	eu_g_user_globals_size = size_bytes;
+}
+
+#if defined(_WIN32) && defined(ERUNTIME)
+static int eu_thread_alloc_user_globals(eu_rt_tls_t *tls)
+{
+	if (eu_g_user_globals_size == 0 || eu_g_user_globals_init == NULL) {
+		return 1;
+	}
+	if (tls->pub.f_user_globals != NULL) {
+		return 1;
+	}
+	{
+		void *ug = malloc(eu_g_user_globals_size);
+		if (ug == NULL) {
+			return 0;
+		}
+		memcpy(ug, eu_g_user_globals_init, eu_g_user_globals_size);
+		tls->pub.f_user_globals = ug;
+	}
+	return 1;
+}
+
+static void eu_thread_free_user_globals(eu_rt_tls_t *tls)
+{
+	if (tls != NULL && tls != &eu_main_rt_tls && tls->pub.f_user_globals != NULL) {
+		free(tls->pub.f_user_globals);
+		tls->pub.f_user_globals = NULL;
+	}
+}
+#endif
 
 static void eu_foreign_snap_box_release(eu_foreign_snap_box_t *box)
 {
@@ -2116,6 +2213,9 @@ static void eu_foreign_tls_destructor(void *raw)
 	if (eu_g_tls_cleanup != NULL) {
 		eu_g_tls_cleanup();
 	}
+#ifdef _WIN32
+	eu_thread_free_user_globals(tls);
+#endif
 #else
 	eu_interp_cleanup_worker();
 #endif
@@ -2294,6 +2394,18 @@ int eu_thread_attach_foreign(void)
 	eu_os_mutex_unlock(&eu_foreign_snap_mutex);
 
 #ifdef ERUNTIME
+#ifdef _WIN32
+	if (!eu_thread_alloc_user_globals(tls)) {
+		if (box != NULL) {
+			eu_foreign_snap_box_release(box);
+		}
+		eu_alloc_thread_cleanup();
+		eu_mailbox_destroy(&entry->mailbox);
+		free(entry);
+		eu_rt_tls_detach_and_free();
+		return 0;
+	}
+#endif
 	if (eu_g_tls_init_lit != NULL) {
 		eu_g_tls_init_lit();
 	}
@@ -2547,6 +2659,11 @@ static void eu_worker_trampoline(void *arg)
 		entry->args_msg = NULL;
 
 #ifdef ERUNTIME
+#ifdef _WIN32
+		if (!eu_thread_alloc_user_globals(tls)) {
+			RTFatal("thread_create: out of memory allocating worker globals");
+		}
+#endif
 		if (eu_g_tls_init_lit != NULL) {
 			eu_g_tls_init_lit();
 		}
@@ -2609,6 +2726,9 @@ static void eu_worker_trampoline(void *arg)
 	if (eu_g_tls_cleanup != NULL) {
 		eu_g_tls_cleanup();
 	}
+#ifdef _WIN32
+	eu_thread_free_user_globals(tls);
+#endif
 #else
 	if (entry->interp_snap != NULL) {
 		eu_interp_free_snapshot(entry->interp_snap);

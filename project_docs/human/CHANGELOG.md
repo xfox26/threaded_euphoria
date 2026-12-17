@@ -4,6 +4,25 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-17
+
+### Otimização de Performance — Passo 4: Agrupamento das Globais do `euc` (`_0eu_globals_t`) + Eliminação das 12 *Scratch Globals* `EU_TLS` (`ADR-011` / `INS-042`)
+- **Implementação:**
+  - `source/c_decl.e`, `source/symtab.e`, `source/compile.e`: todas as variáveis globais de módulo, `_0switches` e literais string/double emitidos pelo tradutor `euc` foram agrupados em uma única `typedef struct _0eu_globals { ... } _0eu_globals_t` em `main-.h` dividida em 3 faixas contíguas (`[0..snap_count-1]` = `_0switches` + globais copiadas no snapshot; `[snap_count..mod_count-1]` = `_cases` de switch; `[mod_count..total_count-1]` = literais).
+    - **Windows (`_WIN32`):** `_0G` lê `EU_RT_PUB->f_user_globals` (via slot inline TEB do Passo 2); a thread principal vincula `&_0eu_globals_main` em `WinMain()`/`EuInit()` após `eu_rt_tls_init_main()`; workers e *foreign C threads* alocam/copiam de `&_0eu_globals_init` via `eu_thread_register_user_globals()` em `source/be_thread.c` (CRT heap puro, liberado na saída após `_0tls_cleanup()`).
+    - **Linux/POSIX (`!_WIN32`):** único `EU_TLS _0eu_globals_t _0eu_globals_tls` (zero indireção, zero `malloc`/`free` por thread).
+  - `include/euphoria.h`, `source/be_thread.h`, `source/be_thread.c`: adicionados `eu_tls_pack_array`, `eu_tls_unpack_array`, `eu_tls_cleanup_array` e `eu_thread_register_user_globals`, reduzindo `_0tls_pack`, `_0tls_unpack` e `_0tls_cleanup` de arrays de até 6.718 ponteiros na pilha (54 KB) para 3 linhas de código cada.
+  - `source/compile.e`: eliminadas todas as **12 *scratch globals* `EU_TLS`** (`peek*_addr`, `poke*_addr`, `temp_d`, `temp_dbl`), convertidas em variáveis locais de bloco C em `binary_op`, `opFLOOR_DIV` (corrigindo também truncamento upstream de `double` para `eudouble`), `opPEEK` e `opPOKE`, e removido `EU_TLS` do `stack_base` não utilizado.
+- **Auditoria estática (`objdump` / `nm`):**
+  - **`windows-x64` e `windows-x86`:** **0** chamadas `__emutls_get_address` em `eu.a`, `eui.exe` (antes **27.995**!), `euc.exe`, `eub.exe` e em todos os **16** executáveis `.exe` traduzidos de teste!
+- **Resultados verificados (`euc`, `--default`, checksums 100% idênticos) — agora também o tradutor `euc` empata ou supera o `OldBin 4.1.0` single-threaded!**
+  - **`ST-07 | double_alloc_free_churn`:** Win64 `291.26 ms` → **`85.2 ms`** (**3.42x** vs baseline; **-22.5% mais rápido que `OldBin 109.88 ms`**!); Win86 `284.26 ms` → **`60.8 ms`** (**4.68x** vs baseline; **mais rápido que `OldBin 61.05 ms`**!).
+  - **`ST-07 | fpu_sin_cos_sqrt_math`:** Win64 `96.71 ms` → **`48.4 ms`** (**-9.5% vs `OldBin 53.50 ms`**); Win86 `86.41 ms` → **`36.6 ms`** (`min 35.8 ms`, paridade `OldBin 35.94 ms`).
+  - **`ST-03 | seq_loop_module_globals`:** Win64 `23.38 ms` → **`8.2 ms`** (**2.85x**); Win86 `51.33 ms` → **`16.4 ms`** (**3.13x**); Linux `11.30 ms` → **`5.3 ms`** (**0.993x** vs locais — zero overhead TLS!).
+  - **`ST-02` (`windows-x64 | euc`):** todos os 4 probes superam o `OldBin` (`seq_alloc_append` **`15.9 ms`** vs `17.40 ms`; `aliased_rhs_slice` **`32.6 ms`** vs `34.74 ms`; `sprintf_tls_collect` **`62.1 ms`** vs `78.40 ms`; `mixed` **`28.0 ms`** vs `30.35 ms`). No `windows-x86 | euc`, `aliased_rhs_slice` (`23.8 ms` vs `30.22 ms`, -21.2%), `sprintf` (`72.0 ms` vs `89.98 ms`, -20.0%) e `mixed` (`31.1 ms` vs `42.48 ms`, -26.8%) também superam o `OldBin`!
+  - **`ST-05 | coop_8_tasks_yield` (`euc`):** Win64 `0.796 ms` → **`0.27–0.30 ms`** (11,75M yields/s, **mais rápido que `OldBin 0.347 ms`**!); Win86 `1.120 ms` → **`0.22–0.24 ms`** (13,36M yields/s, **4.7x** vs baseline).
+- **Testes:** `linux-x64` `eutest` **24/24 (100%)**; `windows-x64` `eui.exe` **10/10** + `euc` **8/8** (`emutls=0`); `windows-x86` `eui.exe` **10/10** + `euc` **8/8** (`emutls=0`) ✅.
+
 ## 2026-12-16
 
 ### Otimização de Performance — Passo 3: Cache de `tls` em `do_exec` + Flags Release `-O2 -DNDEBUG` e *Computed Goto* (`INS-041`)

@@ -790,15 +790,37 @@ export procedure m_stmtln(sequence stmt)
     c_puts("\n")
 end procedure
 
+export integer tls_snap_count = 0
+export integer tls_total_count = 0
+
+procedure emit_globals_initializer(sequence all_slots)
+	c_puts("{\n")
+	for i = 1 to length(all_slots) do
+		if i > 1 then
+			c_puts(", ")
+			if remainder(i - 1, 16) = 0 then
+				c_puts("\n")
+			end if
+		end if
+		if all_slots[i][2] then
+			c_print_int(all_slots[i][3])
+		else
+			c_puts("NOVALUE")
+		end if
+	end for
+	c_puts("\n};\n")
+end procedure
+
 --**
 -- emit C declaration for each local and global constant and var
 export procedure DeclareFileVars()
 	symtab_index s
 	symtab_entry eentry
+	sequence snap_slots = {{"_0switches", 0, NOVALUE}}
+	sequence cases_slots = {}
+	sequence lit_slots = {}
 
-	c_puts("// Declaring file vars\n")
 	s = SymTab[TopLevelSub][S_NEXT]
-	
 	while s do
 		eentry = SymTab[s]
 		if eentry[S_SCOPE] >= SC_LOCAL
@@ -806,31 +828,67 @@ export procedure DeclareFileVars()
 		and eentry[S_USAGE] != U_UNUSED
 		and eentry[S_USAGE] != U_DELETED
 		and not find(eentry[S_TOKEN], RTN_TOKS) then
-
-			if eentry[S_TOKEN] = PROC then
-				c_puts( "void ")
-			else
-				c_puts("EU_TLS object ")
+			sequence vname = sprintf("_%d%s", {eentry[S_FILE_NO], eentry[S_NAME]})
+			integer is_int = is_integer(eentry[S_OBJ])
+			object init_val = NOVALUE
+			if is_int then
+				init_val = eentry[S_OBJ]
 			end if
-			c_printf("_%d", eentry[S_FILE_NO])
-			c_puts(eentry[S_NAME])
-			if is_integer( eentry[S_OBJ] ) then
-					c_puts(" = ")
-					c_print_int_scln( eentry[S_OBJ] )
+			integer is_switch_cases = (length(eentry[S_NAME]) >= 6 and eu:equal(eentry[S_NAME][$-5..$], "_cases"))
+			if is_switch_cases then
+				cases_slots = append(cases_slots, {vname, is_int, init_val})
 			else
-				c_puts(" = NOVALUE;\n")
+				snap_slots = append(snap_slots, {vname, is_int, init_val})
 			end if
-
-			c_hputs("extern EU_TLS object ")
-			c_hprintf("_%d", eentry[S_FILE_NO])
-			c_hputs(eentry[S_NAME])
-
-			c_hputs(";\n")
 		end if
 		s = SymTab[s][S_NEXT]
 	end while
-	c_puts("\n")
+
+	integer lsym = literal_init
+	while lsym != 0 do
+		lit_slots = append(lit_slots, {sprintf("_%d", SymTab[lsym][S_TEMP_NAME]), 0, NOVALUE})
+		lsym = SymTab[lsym][S_NEXT]
+	end while
+
+	sequence all_slots = snap_slots & cases_slots & lit_slots
+	tls_snap_count = length(snap_slots)
+	tls_total_count = length(all_slots)
+
+	c_hputs("\n/* Consolidated per-thread user globals & literals (zero Win32 emutls) */\n")
+	c_hputs("typedef struct _0eu_globals {\n")
+	for i = 1 to length(all_slots) do
+		c_hputs("    object f_")
+		c_hputs(all_slots[i][1])
+		c_hputs(";\n")
+	end for
+	c_hputs("} _0eu_globals_t;\n")
+	c_hputs("#ifdef _WIN32\n")
+	c_hputs("extern _0eu_globals_t _0eu_globals_main;\n")
+	c_hputs("extern const _0eu_globals_t _0eu_globals_init;\n")
+	c_hputs("#define _0G ((_0eu_globals_t *)(EU_RT_PUB->f_user_globals))\n")
+	c_hputs("#else\n")
+	c_hputs("extern EU_TLS _0eu_globals_t _0eu_globals_tls;\n")
+	c_hputs("#define _0G (&_0eu_globals_tls)\n")
+	c_hputs("#endif\n")
+	for i = 1 to length(all_slots) do
+		c_hputs("#define ")
+		c_hputs(all_slots[i][1])
+		c_hputs(" (_0G->f_")
+		c_hputs(all_slots[i][1])
+		c_hputs(")\n")
+	end for
 	c_hputs("\n")
+
+	c_puts("// Consolidated per-thread user globals & literals\n")
+	c_puts("#ifdef _WIN32\n")
+	c_puts("_0eu_globals_t _0eu_globals_main = ")
+	emit_globals_initializer(all_slots)
+	c_puts("const _0eu_globals_t _0eu_globals_init = ")
+	emit_globals_initializer(all_slots)
+	c_puts("#else\n")
+	c_puts("EU_TLS _0eu_globals_t _0eu_globals_tls = ")
+	emit_globals_initializer(all_slots)
+	c_puts("#endif\n\n")
 	if dll_option or debug_option then
 		integer cleanup_vars = 0
 		c_puts("// Declaring var array for cleanup\n")
@@ -1149,9 +1207,6 @@ export procedure DeclareRoutineList()
 
 	c_hputs("extern char ** _02;\n")
 	c_puts("char ** _02;\n")
-
-	c_hputs("extern EU_TLS object _0switches;\n")
-	c_puts("EU_TLS object _0switches = NOVALUE;\n")
 end procedure
 
 --**

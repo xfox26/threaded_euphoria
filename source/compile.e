@@ -2227,11 +2227,13 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 			if check != 1 and
 			   TypeIsIn(rhs1, TYPES_IAO) then
 				if length(dblfn) > 2 then
-					c_stmt("temp_d.dbl = (eudouble)@;\n", rhs1)
+					c_stmt0("{\n")
+					c_stmt("struct d temp_d; temp_d.dbl = (eudouble)@;\n", rhs1)
 					c_stmt("@ = ", lhs, lhs)
 					c_puts(dblfn)
 					temp_indent = -indent
 					c_stmt("(&temp_d, DBL_PTR(@));\n", rhs2)
+					c_stmt0("}\n")
 				else
 					c_stmt("@ = ", lhs, lhs)
 					temp_indent = -indent
@@ -2261,11 +2263,13 @@ function binary_op(integer pc, integer ResAlwaysInt, sequence target_val,
 				if check != 2 and
 				   TypeIsIn(rhs2, TYPES_IAO) then
 					if length(dblfn) > 2 then
-						c_stmt("temp_d.dbl = (eudouble)@;\n", rhs2)
+						c_stmt0("{\n")
+						c_stmt("struct d temp_d; temp_d.dbl = (eudouble)@;\n", rhs2)
 						c_stmt("@ = ", lhs, lhs)
 						c_puts(dblfn)
 						temp_indent = -indent
 						c_stmt("(DBL_PTR(@), &temp_d);\n", rhs1)
+						c_stmt0("}\n")
 					else
 						c_stmt("@ = ", lhs, lhs)
 						temp_indent = -indent
@@ -4206,7 +4210,7 @@ procedure opFLOOR_DIV()
 			   "@1 = @2 / @3;\n" &
 			   "}\n" &
 			   "else {\n" &
-			   "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
+			   "eudouble temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
 			   "@1 = (object)temp_dbl;\n" &
 			   "}\n"
 
@@ -4221,7 +4225,7 @@ procedure opFLOOR_DIV()
 				  "@1 = @2 / @3;\n" &
 				  "}\n" &
 				  "else {\n" &
-				  "temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
+				  "eudouble temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
 				  "if (@2 != MININT)\n" &
 				  "@1 = (object)temp_dbl;\n" &
 				  "else\n" &
@@ -5762,21 +5766,22 @@ procedure opPEEK()
 
 	if TypeIsIn( arg, TYPES_SO) then
 		-- sequence {start, length} */
+		c_stmt0("{\n")
 		c_stmt("_1 = (object)SEQ_PTR(@);\n", arg)
 		switch op do
 			case PEEK, PEEKS  then
-				c_stmt0("peek_addr = (uint8_t *)get_pos_int(\"peek\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("uint8_t *peek_addr = (uint8_t *)get_pos_int(\"peek\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK2S, PEEK2U then
-				c_stmt0("peek2_addr = (uint16_t *)get_pos_int(\"peek2s/peek2u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("uint16_t *peek2_addr = (uint16_t *)get_pos_int(\"peek2s/peek2u\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK4S, PEEK4U then
-				c_stmt0("peek4_addr = (uint32_t *)get_pos_int(\"peek4s/peek4u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("uint32_t *peek4_addr = (uint32_t *)get_pos_int(\"peek4s/peek4u\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK8S, PEEK8U then
-				c_stmt0("peek8_addr = (uint64_t *)get_pos_int(\"peek8s/peek8u\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("uint64_t *peek8_addr = (uint64_t *)get_pos_int(\"peek8s/peek8u\", *(((s1_ptr)_1)->base+1));\n")
 			case PEEK_POINTER then
-				c_stmt0("peekptr_addr = (uintptr_t *)get_pos_int(\"peek_pointer/peek_pointer\", *(((s1_ptr)_1)->base+1));\n")
+				c_stmt0("uintptr_t *peekptr_addr = (uintptr_t *)get_pos_int(\"peek_pointer/peek_pointer\", *(((s1_ptr)_1)->base+1));\n")
 		end switch
 		c_stmt0("_2 = get_pos_int(\"peek\", *(((s1_ptr)_1)->base+2));\n")
-		c_stmt("pokeptr_addr = (uintptr_t *)NewS1(_2);\n", Code[pc+2])
+		c_stmt("uintptr_t *pokeptr_addr = (uintptr_t *)NewS1(_2);\n", Code[pc+2])
 		c_stmt("@ = MAKE_SEQ(pokeptr_addr);\n", Code[pc+2])
 		c_stmt0("pokeptr_addr = (uintptr_t *)((s1_ptr)pokeptr_addr)->base;\n")
 
@@ -5834,6 +5839,7 @@ procedure opPEEK()
 				c_stmt0("*pokeptr_addr = _1;\n")
 		end switch
 		
+		c_stmt0("}\n")
 		c_stmt0("}\n")
 	end if
 
@@ -5910,6 +5916,19 @@ procedure opPOKE()
 		op  = Code[pc],
 		ptr = Code[pc+1],
 		val = Code[pc+2]
+	c_stmt0("{\n")
+	switch op do
+		case POKE_POINTER then
+			c_stmt0("uintptr_t *pokeptr_addr = 0;\n")
+		case POKE8 then
+			c_stmt0("uint64_t *poke8_addr = 0;\n")
+		case POKE4 then
+			c_stmt0("uint32_t *poke4_addr = 0;\n")
+		case POKE2 then
+			c_stmt0("uint16_t *poke2_addr = 0;\n")
+		case else
+			c_stmt0("uint8_t *poke_addr = 0;\n")
+	end switch
 	if TypeIsIn( ptr, TYPES_AO) then
 		c_stmt("if (IS_ATOM_INT(@)){\n", Code[pc+1])
 	end if
@@ -6067,6 +6086,7 @@ procedure opPOKE()
 	if TypeIs( val, TYPE_OBJECT) then
 		c_stmt0("}\n")
 	end if
+	c_stmt0("}\n")
 	dispose_temps( pc + 1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc += 3
 end procedure
@@ -7440,79 +7460,16 @@ procedure init_dll()
 end procedure
 
 procedure DeclareTlsHooks()
-	sequence tls_vars = {}
-	symtab_index ts = SymTab[TopLevelSub][S_NEXT]
-	while ts do
-		sequence te = SymTab[ts]
-		if te[S_SCOPE] >= SC_LOCAL
-		and (te[S_SCOPE] <= SC_GLOBAL or te[S_SCOPE] = SC_EXPORT or te[S_SCOPE] = SC_PUBLIC)
-		and te[S_USAGE] != U_UNUSED
-		and te[S_USAGE] != U_DELETED
-		and not find(te[S_TOKEN], RTN_TOKS) then
-			sequence vname = sprintf("_%d%s", {te[S_FILE_NO], te[S_NAME]})
-			integer is_switch_cases = (length(te[S_NAME]) >= 6 and eu:equal(te[S_NAME][$-5..$], "_cases"))
-			tls_vars = append(tls_vars, {vname, is_switch_cases})
-		end if
-		ts = SymTab[ts][S_NEXT]
-	end while
-
-	integer snap_count = 1 -- _0switches
-	for i = 1 to length(tls_vars) do
-		if not tls_vars[i][2] then
-			snap_count += 1
-		end if
-	end for
-
 	c_stmt0("void _0tls_pack(eu_msg_t ***out_msgs, size_t *out_count)\n{\n")
-	c_stmt0("object *slots[] = {\n")
-	c_stmt0("&_0switches")
-	for i = 1 to length(tls_vars) do
-		if not tls_vars[i][2] then
-			c_puts(sprintf(", &%s", {tls_vars[i][1]}))
-			if remainder(i, 16) = 0 then c_puts("\n") end if
-		end if
-	end for
-	c_puts("\n};\n")
-	c_stmt0(sprintf("eu_tls_pack_slots(slots, %d, out_msgs, out_count);\n", snap_count))
+	c_stmt0(sprintf("eu_tls_pack_array((const object *)_0G, %d, out_msgs, out_count);\n", tls_snap_count))
 	c_stmt0("}\n")
 
 	c_stmt0("void _0tls_unpack(eu_msg_t **msgs, size_t count)\n{\n")
-	c_stmt0("object *slots[] = {\n")
-	c_stmt0("&_0switches")
-	for i = 1 to length(tls_vars) do
-		if not tls_vars[i][2] then
-			c_puts(sprintf(", &%s", {tls_vars[i][1]}))
-			if remainder(i, 16) = 0 then c_puts("\n") end if
-		end if
-	end for
-	c_puts("\n};\n")
-	c_stmt0(sprintf("eu_tls_unpack_slots(slots, %d, msgs, count);\n", snap_count))
+	c_stmt0(sprintf("eu_tls_unpack_array((object *)_0G, %d, msgs, count);\n", tls_snap_count))
 	c_stmt0("}\n")
 
-	integer cleanup_count = 1 + length(tls_vars)
-	integer lsym = literal_init
-	while lsym != 0 do
-		cleanup_count += 1
-		lsym = SymTab[lsym][S_NEXT]
-	end while
-
 	c_stmt0("void _0tls_cleanup(void)\n{\n")
-	c_stmt0("object *slots[] = {\n")
-	c_stmt0("&_0switches")
-	for i = 1 to length(tls_vars) do
-		c_puts(sprintf(", &%s", {tls_vars[i][1]}))
-		if remainder(i, 16) = 0 then c_puts("\n") end if
-	end for
-	lsym = literal_init
-	integer lidx = 0
-	while lsym != 0 do
-		c_puts(sprintf(", &_%d", {SymTab[lsym][S_TEMP_NAME]}))
-		lidx += 1
-		if remainder(lidx, 16) = 0 then c_puts("\n") end if
-		lsym = SymTab[lsym][S_NEXT]
-	end while
-	c_puts("\n};\n")
-	c_stmt0(sprintf("eu_tls_cleanup_slots(slots, %d);\n", cleanup_count))
+	c_stmt0(sprintf("eu_tls_cleanup_array((object *)_0G, %d);\n", tls_total_count))
 	c_stmt0("}\n\n")
 end procedure
 
@@ -7612,44 +7569,8 @@ procedure BackEnd(atom ignore)
 		end if
     m_stmtln("#endif")
 
-	c_puts("EU_TLS uintptr_t *peekptr_addr;\n")
-	c_hputs("extern EU_TLS uintptr_t *peekptr_addr;\n")
-	
-	c_puts("EU_TLS uint8_t *peek_addr;\n")
-	c_hputs("extern EU_TLS uint8_t *peek_addr;\n")
-	
-	c_puts("EU_TLS uint16_t *peek2_addr;\n")
-	c_hputs("extern EU_TLS uint16_t *peek2_addr;\n")
-	
-	c_puts("EU_TLS uint64_t *peek8_addr;\n")
-	c_hputs("extern EU_TLS uint64_t *peek8_addr;\n")
-
-	c_puts("EU_TLS uint32_t *peek4_addr;\n")
-	c_hputs("extern EU_TLS uint32_t *peek4_addr;\n")
-
-	c_puts("EU_TLS uint8_t *poke_addr;\n")
-	c_hputs("extern EU_TLS uint8_t *poke_addr;\n")
-
-	c_puts("EU_TLS uint16_t *poke2_addr;\n")
-	c_hputs("extern EU_TLS uint16_t *poke2_addr;\n")
-
-	c_puts("EU_TLS uint32_t *poke4_addr;\n")
-	c_hputs("extern EU_TLS uint32_t *poke4_addr;\n")
-
-	c_puts("EU_TLS uint64_t *poke8_addr;\n")
-	c_hputs("extern EU_TLS uint64_t *poke8_addr;\n")
-	
-	c_puts("EU_TLS uintptr_t *pokeptr_addr;\n")
-	c_hputs("extern EU_TLS uintptr_t *pokeptr_addr;\n")
-	
-	c_puts("EU_TLS struct d temp_d;\n")
-	c_hputs("extern EU_TLS struct d temp_d;\n")
-
-	c_puts("EU_TLS double temp_dbl;\n")
-	c_hputs("extern EU_TLS double temp_dbl;\n")
-
-	c_puts("EU_TLS char *stack_base;\n")
-	c_hputs("extern EU_TLS char *stack_base;\n")
+	c_puts("char *stack_base;\n")
+	c_hputs("extern char *stack_base;\n")
 	
 	c_puts("void init_literal();\n")
 	c_puts("void _0tls_pack(eu_msg_t ***out_msgs, size_t *out_count);\n")
@@ -7702,12 +7623,16 @@ procedure BackEnd(atom ignore)
 
 	m_stmtln("#ifdef _WIN32")
 		if dll_option then
-			c_stmt0("\nArgc = 0;\n")
+			c_stmt0("\neu_rt_tls_init_main();\n")
+			c_stmt0("EU_RT_PUB->f_user_globals = &_0eu_globals_main;\n")
+			c_stmt0("Argc = 0;\n")
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			--c_stmt0("Backlink = bl;\n")
 		else
 			c_stmt0("int argc;\n")
 			c_stmt0("char **argv;\n\n")
+			c_stmt0("eu_rt_tls_init_main();\n")
+			c_stmt0("EU_RT_PUB->f_user_globals = &_0eu_globals_main;\n")
 			c_stmt0("SetUnhandledExceptionFilter(Win_Machine_Handler);\n")
 			c_stmt0("default_heap = GetProcessHeap();\n")
 			c_stmt0("argc = 1;\n")
@@ -7773,6 +7698,9 @@ procedure BackEnd(atom ignore)
 	
 	c_stmt0( sprintf( "trace_lines = %d;\n", trace_lines ) )
 	c_stmt0("eu_thread_register_tls_hooks(init_literal, _0tls_pack, _0tls_unpack, _0tls_cleanup);\n")
+	m_stmtln("#ifdef _WIN32")
+		c_stmt0("eu_thread_register_user_globals(&_0eu_globals_init, sizeof(_0eu_globals_t));\n")
+	m_stmtln("#endif")
 
 	-- options_switch initialization
 	switches = get_switches()

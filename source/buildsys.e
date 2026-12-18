@@ -504,7 +504,7 @@ function setup_build()
 				c_flags &= " -fPIC"
 			end if
 
-			c_flags &= sprintf(" -c -w -fsigned-char -O2 %s -I%s -ffast-math",
+			c_flags &= sprintf(" -c -w -fsigned-char -O2 -fno-tree-slp-vectorize %s -I%s -ffast-math",
 					{ m_flag, adjust_for_build_file(get_eucompiledir()) })
 			
 			if TWINDOWS and mno_cygwin then

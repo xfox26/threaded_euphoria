@@ -176,7 +176,7 @@
       - `windows-x86 | eui`: **`-11.8%`** mean delta (26/29 cases!)
       - `linux-x64 | euc`: **`-4.3%`** mean delta (25/28 cases!)
       - `windows-x86 | euc`: **`+4.1%`**, `windows-x64 | euc`: **`+6.9%`** (0 original CRITICALs remaining; `ST-06 c_qsort_with_callback` beats OldBin by `-55.9%` Linux eui, `-16.0%` Linux euc, `-10.1%` Win64 eui, `-6.0%` Win86 euc, `-2.4%` Win64 euc; `ST-05 coop_8_tasks_yield` beats OldBin by `-30.7%` Win86 euc and `-30.9%` Linux eui).
-  - **[BACKLOG — Future Optimization Discovered by `ST-08`]:** `ST-08 multi_global_rw_hotloop` in `euc` (`6` module globals mutated in a tight loop with `xor_bits`/`and_bits`) showed `2.30x–3.32x` vs `OldBin` (while `eui` was `-23%..-59%` faster) — candidate for future function-prologue `_0eu_globals_t * const _0g = _0G;` hoisting and alias/codegen analysis in `compile.e`.
+  - **[FIXED — see INS-045]:** `ST-08 multi_global_rw_hotloop` in `euc` (`6` module globals mutated in a tight loop with `xor_bits`/`and_bits`) showed `2.04x–3.03x` vs `OldBin` — resolved by hoisting `_0g_fn = _0G_LOAD` on `_WIN32` (`source/c_decl.e`) and disabling GCC SLP vectorization (`-fno-tree-slp-vectorize` in `source/buildsys.e`).
 
 - **[INS-044] | `2026-12-18` | `refcount/upstream-fixes` | `high` | `source/inline.e`, `source/block.e`, `source/parser.e`, `source/compile.e`, `source/emit.e`, `source/be_execute.c`, `source/c_decl.e`, `tests/t_int_opt_safety.e`**
   - **Summary:** Fixed both `[INS-039]` upstream refcount leaks plus 3 closely related bugs uncovered during reproduction and regression testing:
@@ -186,3 +186,14 @@
     4. **Early `return` temp leak (`eui`):** `source/be_execute.c:return_p` released `next_in_block` privates but skipped `sub->u.subp.temps` (leaking active `FOR` limit temps on early `return` until the next call). Added cleanup loop skipping `pc[3]` when `result_ptr != NULL`.
     5. **Bonus `euc` crash (`source/c_decl.e:837`):** `integer is_switch_cases = (length(eentry[S_NAME]) >= 6 and ...)` crashed `euc` with `slice lower index is less than 1 (0)` whenever any file-level variable had length `< 6` (Euphoria does not short-circuit `and` in value expressions). Converted to an `if` statement.
   - **Verification:** Expanded `tests/t_int_opt_safety.e` with 12 regression tests (60 assertions). Passed **Linux x64 `eutest` 32/32 (100%)** (`t_int_opt_safety`, `t_937`, `t_autoclose`, `t_tasks`, `t_threads`, `t_channels`, `t_shared`, `t_mutex`, `t_mailbox`, `t_thread_errors`, `t_thread_tasks`, `t_thread_ffi`, `t_try`, `t_loop`, `t_flow`, `t_types`), **Windows x64 `eui.exe -batch` 4/4 + cross-translated `t_ios64.exe` PASS**, and **Windows x86 `eui.exe -batch` 4/4 + cross-translated `t_ios86.exe` PASS**.
+
+- **[INS-045] | `2026-12-18` | `perf/st-08-euc-codegen` | `high` | `source/c_decl.e`, `source/buildsys.e`**
+  - **Summary:** Fixed the `[INS-043]` `ST-08 multi_global_rw_hotloop` `euc` regression (which was `2.04x–3.03x` slower than `OldBin 4.1.0`). A/B disassembly and benchmarking isolated TWO distinct root causes:
+    1. **Windows double-indirection (`_WIN32`):** without hoisting, `EU_RT_PUB->f_user_globals` reloaded through TEB `%gs:0x1480`/`%fs:0xE10` + `f_user_globals` on every global access (`26.9 ms` → `13.9 ms`, **1.94x** faster on Win64 from hoisting alone).
+    2. **GCC 14 `-ftree-slp-vectorize` store-forwarding stall (ALL platforms):** because `_0eu_globals_t` packs unrelated module globals contiguously, GCC 14 `-O2` SLP-vectorized adjacent scalar writes/reads (`g_e`, `g_f`) into `movdqu %fs:0xdf8(%r14), %xmm0` + `psrldq` + `paddq`, stalling x86-64 store forwarding (`13.4 ms` → `7.4 ms` on Linux; `13.9 ms` → `7.6 ms` on Win64 once `_0g` enabled SLP!).
+  - **Fix:** (1) Split `#define _0G_LOAD` from `#define _0G` in `source/c_decl.e:DeclareFileVars()`, and emit `#ifdef _WIN32` function-local `_0eu_globals_t * const _0g_fn = _0G_LOAD; (void)_0g_fn; #undef _0G / #define _0G _0g_fn` in `GenerateUserRoutines()` (restoring `#define _0G _0G_LOAD` after `}`); (2) added `-fno-tree-slp-vectorize` to GCC flags in `source/buildsys.e:507`.
+  - **Verified End-to-End (`ST-08 multi_global_rw_hotloop`, `euc`, `--default`, exact `chk=743433`):**
+    - `windows-x64`: `24.80 ms` → **`7.3 ms`** (`min 7.2 ms`, **`3.40x` faster**, **`-10.8%` vs `OldBin 8.18 ms`**)
+    - `windows-x86`: `21.73 ms` → **`7.4 ms`** (`min 7.3 ms`, **`2.94x` faster**, **`-30.6%` vs `OldBin 10.66 ms`**)
+    - `linux-x64`: `14.65 ms` → **`8.8 ms`** (`min 8.7 ms`, **`1.66x` faster**, `0` `movdqu`/`paddq`)
+  - **Safety:** `linux-x64` `euc` 12/12 suites PASS; `windows-x64` & `windows-x86` `t_threads.exe` PASS (`emutls=0`); `ST-01`, `ST-03` (`seq_loop_module_globals 5.0 ms` vs local `4.8 ms`), and `ST-07` show zero regressions.

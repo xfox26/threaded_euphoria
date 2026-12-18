@@ -6,6 +6,19 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Otimização do `ST-08` (`multi_global_rw_hotloop` no `euc`) — `INS-045`
+- **Diagnóstico A/B (desmontagem `objdump` + microbenchmark):** identificadas 2 causas distintas para a regressão `2.04x–3.03x` no `euc`:
+  1. **Dupla indireção no Windows (`_WIN32`):** `EU_RT_PUB->f_user_globals` relia TEB + ponteiro a cada acesso global (`26.9 ms` → `13.9 ms` no Win64 só com *hoisting*).
+  2. **Stall de *store forwarding* do `-ftree-slp-vectorize` (GCC 14, todas as plataformas):** como `_0eu_globals_t` agrupa globais independentes de forma contígua, o GCC 14 `-O2` vetorizava `g_e`/`g_f` em `movdqu %fs:0xdf8(%r14), %xmm0` + `psrldq` + `paddq`, travando o pipeline x86-64.
+- **Correção:**
+  - `source/c_decl.e`: separado `_0G_LOAD` de `_0G` em `DeclareFileVars()` e adicionado *hoist* `#ifdef _WIN32` (`_0eu_globals_t * const _0g_fn = _0G_LOAD;`) em `GenerateUserRoutines()`.
+  - `source/buildsys.e`: adicionado `-fno-tree-slp-vectorize` às flags GCC do tradutor.
+- **Resultados verificados (`ST-08 multi_global_rw_hotloop`, `euc`, `--default`, `chk=743433`):**
+  - `windows-x64`: `24.80 ms` → **`7.3 ms`** (`3.40x` mais rápido, **`-10.8%` vs `OldBin 8.18 ms`**)
+  - `windows-x86`: `21.73 ms` → **`7.4 ms`** (`2.94x` mais rápido, **`-30.6%` vs `OldBin 10.66 ms`**)
+  - `linux-x64`: `14.65 ms` → **`8.8 ms`** (`1.66x` mais rápido, `0` instruções `movdqu`/`paddq`)
+- **Testes:** `linux-x64` `euc` 12/12 PASS; `windows-x64` e `windows-x86` `t_threads.exe` PASS (`emutls=0`); `ST-01`, `ST-03` e `ST-07` sem regressões.
+
 ### Correção dos *Leaks* de `refcount` do `INS-039` + 3 Bugs Correlatos (`INS-044`)
 - **Retorno *inlined* em construtor de sequência (`euc`, INS-039 #3):** `source/inline.e` removia `inline_target` do bloco *inline* via `Pop_block_var()` sem recolocá-lo no bloco pai. Adicionados `Block_var_enclosing()` (`source/block.e`) e `push_block_header()`/`pop_block_header()` (`source/parser.e`) ao redor das expressões de cabeçalho de `if`/`elsif`/`while`/`for` para liberar `inline_target` corretamente mesmo quando o corpo condicional/loop é pulado (e no `S_BLOCK` da rotina em inlining deferido).
 - **Temp de limite/incremento de `for` (`euc` e `eui`, INS-039 #4):** `source/compile.e:opASSIGN()` agora registra `create_temp(targetsym, NEW_REFERENCE)` e `opENDFOR_GENERAL()` descarta temps com `NEW_REFERENCE` (cobrindo saída normal, `exit` e *early return* via `dispose_all_temps`). Em `eui`, `source/emit.e` evita marcar `TempInteger()` em cópias de variáveis `M_NORMAL` usadas em `for`, permitindo que `DEREF_TEMP` libere inteiros *boxed* com `delete_routine`.

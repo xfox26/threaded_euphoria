@@ -868,11 +868,12 @@ export procedure DeclareFileVars()
 	c_hputs("#ifdef _WIN32\n")
 	c_hputs("extern _0eu_globals_t _0eu_globals_main;\n")
 	c_hputs("extern const _0eu_globals_t _0eu_globals_init;\n")
-	c_hputs("#define _0G ((_0eu_globals_t *)(EU_RT_PUB->f_user_globals))\n")
+	c_hputs("#define _0G_LOAD ((_0eu_globals_t *)(EU_RT_PUB->f_user_globals))\n")
 	c_hputs("#else\n")
 	c_hputs("extern EU_TLS _0eu_globals_t _0eu_globals_tls;\n")
-	c_hputs("#define _0G (&_0eu_globals_tls)\n")
+	c_hputs("#define _0G_LOAD (&_0eu_globals_tls)\n")
 	c_hputs("#endif\n")
+	c_hputs("#define _0G _0G_LOAD\n")
 	for i = 1 to length(all_slots) do
 		c_hputs("#define ")
 		c_hputs(all_slots[i][1])
@@ -1784,6 +1785,14 @@ export procedure GenerateUserRoutines()
 							c_stmt0("_0 = 0; _1 = 1; if( _1 ) _2 = 0;\n")
 						end ifdef
 					end if
+					-- Hoist thread-invariant user-globals pointer on Windows
+					-- (avoids repeated TEB + f_user_globals double-indirection)
+					c_stmt0("#ifdef _WIN32\n")
+					c_stmt0("_0eu_globals_t * const _0g_fn = _0G_LOAD;\n")
+					c_stmt0("(void)_0g_fn;\n")
+					c_stmt0("#undef _0G\n")
+					c_stmt0("#define _0G _0g_fn\n")
+					c_stmt0("#endif\n")
 
 					-- set the local parameter types in BB
 					-- this will kill any unnecessary INTEGER_CHECK conversions
@@ -1821,6 +1830,7 @@ export procedure GenerateUserRoutines()
 					call_proc(Execute_id, {s})
 
 					c_puts("    ;\n}\n")
+					c_puts("#ifdef _WIN32\n#undef _0G\n#define _0G _0G_LOAD\n#endif\n")
 					if dll_option and is_exported( s ) then
 						-- create an alias for exporting routines
 						LeftSym = TRUE

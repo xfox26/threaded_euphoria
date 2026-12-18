@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fase 4A (Modernização) — `cancel_token` Cooperativo em `std/thread.e` + Docs Zero-Config
+- **Docs atualizados:** `docs/installing.txt` e `docs/THREADING.md` refletem a resolução automática de `<eu_root>/include` e `<eu_root>/lib/` no `open_dll()` (com `eu.cfg`/`makecfg` opcionais).
+- **`cancel_token` em `include/std/thread.e`** (puro Euphoria, zero mudanças em C, integrado ao `chan_select()`): `cancel_create(timeout_sec = -1)`, `cancel_fire`, `cancel_is_set`, `cancel_chan`, `cancel_wait`, `cancel_destroy`.
+- **Correção de relógio monotônico:** substituído `time()` (tempo de CPU no Linux) por `clock_gettime(CLOCK_MONOTONIC)` (POSIX) / `GetTickCount64()` (Win32) + detecção direta de expiração via `deadline_won` no `cancel_wait()`.
+- **Validação:** `tests/t_cancel_token.e` **PASS** em Linux `eui`, Linux `euc` e Windows x64 `eui.exe -batch`; adicionado ao alvo `make test-threads`.
+
 ### Fase 3 (Modernização) — `README.md`, Issue Templates, `CONTRIBUTING.md` e `CHANGELOG.md`
 - **README.md reformulado:** badges no topo, link direto para `releases/latest`, instalação zero-config, tabela **Pure vs. Bundle**, comparativo OpenEuphoria 4.2.0 vs. Threaded Euphoria, resumo de benchmarks reais (`ST-08` + delta médio vs `4.1.0`) e instruções via `Makefile` da raiz.
 - **Governança comunitária:** criados `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `CONTRIBUTING.md` (exigindo TSan/ASan limpo) e `CHANGELOG.md` na raiz.

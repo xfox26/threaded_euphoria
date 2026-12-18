@@ -96,6 +96,17 @@ printf(1, "%d + %d = %d\n", {r1[2], r2[2], r1[2] + r2[2]})
 - `pool_map(pool, rid, items)` — map `rid` over `items` in parallel and return results in order.
 - `pool_shutdown(pool)` — drain queued jobs and join all pool workers.
 
+### Cooperative Cancellation (`cancel_token`)
+
+Zero-busy-wait cancellation tokens integrated directly with `chan_select()`:
+
+- `cancel_create(timeout_sec = -1)` — create a cancellation token with optional deadline in seconds (`-1` = no deadline).
+- `cancel_fire(tok)` — idempotently cancel the token and immediately wake all waiters via `chan_close()`.
+- `cancel_is_set(tok)` — return `1` if canceled or deadline elapsed, `0` otherwise.
+- `cancel_chan(tok)` — return the underlying channel handle for `chan_select({{SELECT_RECV, cancel_chan(tok)}, ...})`.
+- `cancel_wait(tok, timeout_sec = -1)` — block until canceled (`1`) or timeout (`0`).
+- `cancel_destroy(tok)` — release internal channel and shared-flag handles.
+
 ---
 
 ## 4. Isolated Error Handling (`std/try.e`)
@@ -117,9 +128,10 @@ printf(1, "%d + %d = %d\n", {r1[2], r2[2], r1[2] + r2[2]})
 
 ---
 
-## 6. C FFI & Foreign Thread Callbacks
+## 6. C FFI, Zero-Config Libraries & Foreign Thread Callbacks
 
 - `open_dll()`, `define_c_func()`, `define_c_proc()`, and `call_back()` are thread-safe.
+- **Zero-config library discovery:** for relative library names, `open_dll()` automatically checks `<eu_root>/lib/<name>` relative to the executable (`/proc/self/exe` on Linux, `GetModuleFileName` on Windows) and `$EUDIR/lib/<name>` before falling back to the OS loader — no `LD_LIBRARY_PATH` or `SetDllDirectoryW` needed.
 - **Foreign C threads** (e.g., callbacks invoked by `pthreads`/Win32 threads created inside external libraries like Paho MQTT or audio engines) **auto-attach** to the Euphoria runtime safely.
 - Inside foreign-thread callbacks, **never** mutate ordinary module globals; always publish state back via `chan_send()`, `thread_send()`, `shared_*`, or `mutex_*`.
 - On **32-bit Windows (`windows-x86`)**, use the `'+'` `cdecl` prefix on both `define_c_*` and `call_back({'+', rid})` when binding `cdecl` functions.

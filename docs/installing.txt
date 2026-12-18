@@ -295,6 +295,8 @@ $ su
 @[:set_up_the_euphoria_configuration_file|]
 == Set Up the Euphoria Configuration File (eu.cfg)
 
+> **Threaded Euphoria zero-config:** Portable release archives work out of the box without editing ##eu.cfg## or setting ##EUDIR##. Both ##eui## and ##euc## automatically resolve ##<eu_root>/include## and ##open_dll()## automatically searches ##<eu_root>/lib/## relative to the executable path. Creating or editing ##eu.cfg## (or running the optional ##makecfg.sh## / ##makecfg.bat## helper) is only needed for custom layouts.
+
 Euphoria supports reading command line switches from configuration files. The 
 default name for the configuration file is ##eu.cfg##. However you can specify
 different ones by using the ##-C## switch.

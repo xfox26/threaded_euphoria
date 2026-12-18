@@ -23,6 +23,8 @@
 
 namespace thread
 
+include std/machine.e
+
 -- Internal machine_func / machine_proc opcodes (range 300..347)
 constant
 	M_THREAD_CREATE       = 300,
@@ -1149,4 +1151,170 @@ public procedure pool_shutdown(sequence pool)
 		if length(ignored) then end if
 	end for
 	chan_destroy(job_ch)
+end procedure
+
+--****
+-- === Cooperative Cancellation Tokens
+--
+
+integer g_cancel_timer_inited = 0
+integer g_cancel_timer_mode = 0 -- 0 = time(), 1 = POSIX clock_gettime(CLOCK_MONOTONIC), 2 = Win32 GetTickCount64
+integer g_cancel_timer_fn = -1
+
+function cancel_now()
+	if not g_cancel_timer_inited then
+		g_cancel_timer_inited = 1
+		ifdef WINDOWS then
+			atom k32 = machine_func(50, "kernel32.dll") -- M_OPEN_DLL
+			if k32 != 0 then
+				integer fn = machine_func(51, {k32, "GetTickCount64", {}, #03000010}) -- M_DEFINE_C, C_ULONGLONG
+				if fn >= 0 then
+					g_cancel_timer_fn = fn
+					g_cancel_timer_mode = 2
+				end if
+			end if
+		elsifdef UNIX then
+			atom libc = machine_func(50, "") -- RTLD_DEFAULT
+			if libc != 0 then
+				integer fn = machine_func(51, {libc, "clock_gettime", {#01000004, #03000001}, #01000004}) -- C_INT, C_POINTER -> C_INT
+				if fn >= 0 then
+					g_cancel_timer_fn = fn
+					g_cancel_timer_mode = 1
+				end if
+			end if
+		end ifdef
+	end if
+	if g_cancel_timer_mode = 2 then
+		return c_func(g_cancel_timer_fn, {}) / 1000.0
+	elsif g_cancel_timer_mode = 1 then
+		atom buf = allocate(16)
+		integer rc = c_func(g_cancel_timer_fn, {1, buf}) -- CLOCK_MONOTONIC = 1
+		atom secs = 0
+		if rc = 0 then
+			ifdef BITS64 then
+				secs = peek8s(buf) + peek8s(buf + 8) / 1000000000.0
+			elsedef
+				secs = peek4s(buf) + peek4s(buf + 4) / 1000000000.0
+			end ifdef
+		end if
+		free(buf)
+		return secs
+	end if
+	return time()
+end function
+
+--**
+-- Create a lightweight cooperative cancellation token integrated with [[:chan_select]].
+--
+-- Parameters:
+-- 		# ##timeout_sec## : optional deadline in seconds (default ##-1## = no deadline).
+--
+-- Returns:
+-- A **sequence** token handle ##{channel, flag, deadline}##.
+--
+-- See Also:
+-- [[:cancel_fire]], [[:cancel_is_set]], [[:cancel_chan]], [[:cancel_wait]], [[:cancel_destroy]]
+public function cancel_create(atom timeout_sec = -1)
+	atom ch = chan_create(0)
+	atom flag = shared_create(0)
+	atom deadline = -1
+	if timeout_sec >= 0 then
+		deadline = cancel_now() + timeout_sec
+	end if
+	return {ch, flag, deadline}
+end function
+
+--**
+-- Trigger cancellation on ##tok## (idempotent). Closes the internal channel so
+-- every thread waiting in [[:chan_select]] or [[:cancel_wait]] wakes immediately.
+--
+-- Parameters:
+-- 		# ##tok## : a token handle returned by [[:cancel_create]].
+public procedure cancel_fire(sequence tok)
+	atom ch = tok[1]
+	atom flag = tok[2]
+	shared_set(flag, 1)
+	chan_close(ch)
+end procedure
+
+--**
+-- Return ##1## if ##tok## has been canceled or its deadline has elapsed, else ##0##.
+--
+-- Parameters:
+-- 		# ##tok## : a token handle returned by [[:cancel_create]].
+public function cancel_is_set(sequence tok)
+	atom ch = tok[1]
+	atom flag = tok[2]
+	atom deadline = tok[3]
+	if shared_get(flag) != 0 then
+		return 1
+	end if
+	if deadline >= 0 and cancel_now() >= deadline then
+		shared_set(flag, 1)
+		chan_close(ch)
+		return 1
+	end if
+	return 0
+end function
+
+--**
+-- Return the underlying channel handle of ##tok## for direct use in [[:chan_select]].
+-- When canceled, [[:chan_select]] immediately reports ##SELECT_CLOSED## for that case.
+--
+-- Parameters:
+-- 		# ##tok## : a token handle returned by [[:cancel_create]].
+public function cancel_chan(sequence tok)
+	return tok[1]
+end function
+
+--**
+-- Block until ##tok## is canceled, its deadline expires, or ##timeout_sec## elapses.
+--
+-- Parameters:
+-- 		# ##tok## : a token handle returned by [[:cancel_create]].
+-- 		# ##timeout_sec## : max seconds to wait (default ##-1## = wait until canceled/deadline).
+--
+-- Returns:
+-- ##1## if canceled (or token deadline elapsed), ##0## if ##timeout_sec## elapsed first.
+public function cancel_wait(sequence tok, atom timeout_sec = -1)
+	if cancel_is_set(tok) then
+		return 1
+	end if
+	atom wait_sec = timeout_sec
+	atom deadline = tok[3]
+	integer deadline_won = 0
+	if deadline >= 0 then
+		atom rem = deadline - cancel_now()
+		if rem <= 0 then
+			cancel_fire(tok)
+			return 1
+		end if
+		if wait_sec < 0 or rem <= wait_sec then
+			wait_sec = rem
+			deadline_won = 1
+		end if
+	end if
+	sequence r = chan_select({{SELECT_RECV, tok[1]}}, wait_sec)
+	if r[1] = SELECT_CLOSED then
+		return 1
+	end if
+	if r[1] = SELECT_TIMEOUT and deadline_won then
+		cancel_fire(tok)
+		return 1
+	end if
+	if deadline >= 0 and cancel_now() >= deadline then
+		cancel_fire(tok)
+		return 1
+	end if
+	return 0
+end function
+
+--**
+-- Destroy internal handles owned by ##tok##. Call only after all waiters have exited.
+--
+-- Parameters:
+-- 		# ##tok## : a token handle returned by [[:cancel_create]].
+public procedure cancel_destroy(sequence tok)
+	chan_destroy(tok[1])
+	shared_destroy(tok[2])
 end procedure

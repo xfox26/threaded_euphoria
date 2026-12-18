@@ -38,7 +38,7 @@ windows:
 	done
 
 test-threads:
-	@cd tests && for t in t_threads.e t_thread_errors.e t_thread_ffi.e t_thread_pool.e t_thread_tasks.e t_foreign_callback.e t_try.e t_int_opt_safety.e; do \
+	@cd tests && for t in t_threads.e t_thread_errors.e t_thread_ffi.e t_thread_pool.e t_thread_tasks.e t_foreign_callback.e t_try.e t_cancel_token.e t_int_opt_safety.e; do \
 		echo "[eui] $$t"; \
 		../source/build-linux-x64/eui -batch -i ../include "$$t" || exit 1; \
 	done

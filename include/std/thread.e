@@ -1318,3 +1318,49 @@ public procedure cancel_destroy(sequence tok)
 	chan_destroy(tok[1])
 	shared_destroy(tok[2])
 end procedure
+
+--****
+-- === Thread Introspection & Diagnostics
+--
+
+function status_label(integer st)
+	if st = THREAD_SUSPENDED then
+		return "SUSPENDED"
+	elsif st = THREAD_RUNNING then
+		return "RUNNING"
+	elsif st = THREAD_FINISHED then
+		return "FINISHED"
+	elsif st = THREAD_ERROR then
+		return "ERROR"
+	end if
+	return "NOT_FOUND"
+end function
+
+--**
+-- Return a human-readable diagnostic snapshot of all known threads, their status,
+-- and any captured runtime error message.
+--
+-- Returns:
+-- A formatted **sequence** (string) suitable for printing or logging.
+public function thread_dump()
+	sequence tids = thread_list()
+	atom self_id = thread_self()
+	sequence report = sprintf("=== Threaded Euphoria Dump (self=%d, total=%d) ===\n",
+		{self_id, length(tids)})
+	for i = 1 to length(tids) do
+		atom tid = tids[i]
+		integer st = thread_status(tid)
+		sequence line = sprintf("  tid=%-4d status=%-9s", {tid, status_label(st)})
+		if tid = self_id then
+			line &= " (self)"
+		end if
+		if st = THREAD_ERROR then
+			object err = thread_error(tid)
+			if sequence(err) then
+				line &= " error=\"" & err & "\""
+			end if
+		end if
+		report &= line & "\n"
+	end for
+	return report
+end function

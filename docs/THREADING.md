@@ -117,6 +117,22 @@ Declarative high-level helpers built atop `pool_*`:
 - `par_sort(items, workers = 0)` — parallel chunk sorting with deterministic k-way merge.
 - `par_walk_dir(root_dir, match_rid = -1, workers = 0)` — recursive directory walk traversing top-level subdirectories in parallel.
 
+### Async Subprocesses (`std/process.e`)
+
+Deadlock-free subprocess runner using two concurrent reader threads (`stdout` and `stderr`) + unified channel + `cancel_token`:
+
+- `process_run(cmd, timeout_sec = -1, on_chunk_rid = -1)` — returns `{status, exit_code, stdout_data, stderr_data}` (`PROC_OK = 0`, `PROC_TIMEOUT = -1`, `PROC_SPAWN_ERR = -2`). Optional streaming callback `procedure(integer stream_tag, sequence data)`.
+
+### Concurrent Map (`std/sync/map.e`)
+
+Sharded, thread-safe key-value map built atop `mutex_*` + `shared_*`:
+
+- `smap_create(num_shards = 16)`, `smap_set`, `smap_get(m, key, default_val = 0)`, `smap_has`, `smap_delete`, `smap_add(m, key, delta)`, `smap_len`, `smap_keys`, `smap_clear`, `smap_destroy`.
+
+### Thread Introspection (`thread_dump`)
+
+- `thread_dump()` — returns a formatted diagnostic string listing all active/known threads, status labels, self marker, and captured runtime error messages.
+
 ---
 
 ## 4. Isolated Error Handling (`std/try.e`)

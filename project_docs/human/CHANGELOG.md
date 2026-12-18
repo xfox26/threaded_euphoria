@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fases 4C + 4D + 4E (Modernização) — `std/process.e`, `std/sync/map.e` e `thread_dump()`
+- **4C (`include/std/process.e`):** `process_run(cmd, timeout_sec = -1, on_chunk_rid = -1)` sem arquivos temporários, com 2 threads leitoras (`stdout`/`stderr`), canal unificado, `cancel_token` e captura de `exit_code` (`waitpid` / `GetExitCodeProcess`).
+- **4D (`include/std/sync/map.e`):** mapa concorrente sharded (default 16 shards, `mutex_*` + `shared_*`) com `smap_create`, `smap_set`, `smap_get`, `smap_has`, `smap_delete`, `smap_add`, `smap_len`, `smap_keys`, `smap_clear`, `smap_destroy`.
+- **4E (`include/std/thread.e`):** `thread_dump()` para introspecção formatada de todas as threads conhecidas, status e erros capturados.
+- **Testes:** criados `tests/t_process.e`, `tests/t_sync_map.e` e `tests/t_thread_dump.e` (incluídos em `make test-threads`) e documentados em `docs/THREADING.md`.
+
 ### Fase 4B (Modernização) — `std/parallel.e` (Paralelismo de Dados Declarativo)
 - Criado `include/std/parallel.e` (puro Euphoria, sobre `pool_*` + `std/sort.e` + `std/filesys.e`): `par_map`, `par_filter`, `par_reduce`, `par_sort`, `par_walk_dir` com fast-path sequencial para listas pequenas e ordem determinística.
 - Criado `tests/t_parallel.e` (incluído em `make test-threads`) e documentado em `docs/THREADING.md`.

@@ -31,3 +31,5 @@ builds
 *.o
 *.obj
 *.tmp
+demo/thread-bench/results/
+demo/thread-bench/build_tmp_*/

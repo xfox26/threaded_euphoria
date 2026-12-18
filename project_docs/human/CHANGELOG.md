@@ -6,6 +6,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-17
 
+### Suíte de Benchmarks Integrada ao Repositório (`demo/thread-bench/`)
+- **Inclusão oficial no pacote:** adicionada a suíte completa de benchmarks em `demo/thread-bench/` (`single/01..08`, `parallel/01..04`, `runtime/01..05`, `lib/{bench_common.e,workloads.e,gen_md_report.ex,gen_html_report.ex}`, `eu.cfg`, `README.md`).
+- **Execução direta no pacote (sem `OldBin`/`NewBin`):**
+  - `demo/thread-bench/run_bench.sh` (Linux/Unix) e `demo/thread-bench/run_bench.ps1` / `run_bench.bat` (Windows) adaptados para auto-detectar `eui`/`euc` a partir do pacote extraído (`../../bin`), build local (`../../source/build-*`) ou `PATH`, gerando relatórios CSV, Markdown e HTML5 com gráficos SVG offline em `demo/thread-bench/results/`.
+  - `.gitignore`: adicionados `demo/thread-bench/results/` e `demo/thread-bench/build_tmp_*/`.
+- **Verificação:** `run_bench.sh --quick --mode both --suite parallel` (Linux x64 `eui` + `euc`: 100% `[OK]`) e `run_bench.ps1 -Quick -Mode eui -Suite parallel` (Windows x64 `eui.exe`: 100% `[OK]`).
+
 ### Otimização de Performance — Passo 5 (Final): Hotpaths FFI/Callback/Tasks, Auditoria Estática e Validação Completa (`INS-043`)
 - **Micro-otimizações no runtime C:**
   - `source/be_runtime.c`: `general_call_back()` agora realiza uma única checagem inline de flags TLS (`eu_rt_tls_get_raw()`) no caminho rápido e delega threads externas/não-anexadas para `EU_NOINLINE_COLD general_call_back_foreign()`, removendo `jmp_buf` (200 B), `setjmp()`, 2 chamadas cross-TU e o zero-fill `cb_args[9] = {0}` do caminho rápido de threads anexadas.

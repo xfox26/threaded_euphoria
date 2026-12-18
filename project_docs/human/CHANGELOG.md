@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fase 4B (Modernização) — `std/parallel.e` (Paralelismo de Dados Declarativo)
+- Criado `include/std/parallel.e` (puro Euphoria, sobre `pool_*` + `std/sort.e` + `std/filesys.e`): `par_map`, `par_filter`, `par_reduce`, `par_sort`, `par_walk_dir` com fast-path sequencial para listas pequenas e ordem determinística.
+- Criado `tests/t_parallel.e` (incluído em `make test-threads`) e documentado em `docs/THREADING.md`.
+- **Validação:** `t_parallel.e` **PASS** em Linux `eui`, Linux `euc` e Windows x64 `eui.exe -batch`.
+
 ### Fase 4A (Modernização) — `cancel_token` Cooperativo em `std/thread.e` + Docs Zero-Config
 - **Docs atualizados:** `docs/installing.txt` e `docs/THREADING.md` refletem a resolução automática de `<eu_root>/include` e `<eu_root>/lib/` no `open_dll()` (com `eu.cfg`/`makecfg` opcionais).
 - **`cancel_token` em `include/std/thread.e`** (puro Euphoria, zero mudanças em C, integrado ao `chan_select()`): `cancel_create(timeout_sec = -1)`, `cancel_fire`, `cancel_is_set`, `cancel_chan`, `cancel_wait`, `cancel_destroy`.

@@ -107,6 +107,16 @@ Zero-busy-wait cancellation tokens integrated directly with `chan_select()`:
 - `cancel_wait(tok, timeout_sec = -1)` — block until canceled (`1`) or timeout (`0`).
 - `cancel_destroy(tok)` — release internal channel and shared-flag handles.
 
+### Data Parallelism (`std/parallel.e`)
+
+Declarative high-level helpers built atop `pool_*`:
+
+- `par_map(items, rid, workers = 0)` — parallel map preserving input order.
+- `par_filter(items, pred_rid, workers = 0)` — parallel filter preserving input order.
+- `par_reduce(items, map_rid, combine_rid, init_val = 0, workers = 0)` — parallel map followed by deterministic left-to-right fold.
+- `par_sort(items, workers = 0)` — parallel chunk sorting with deterministic k-way merge.
+- `par_walk_dir(root_dir, match_rid = -1, workers = 0)` — recursive directory walk traversing top-level subdirectories in parallel.
+
 ---
 
 ## 4. Isolated Error Handling (`std/try.e`)

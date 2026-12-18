@@ -25,17 +25,17 @@ jobs:
         working-directory: ./source
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Checkout creole
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: OpenEuphoria/creole
           path: source/creole
           ref: master
 
       - name: Checkout eudoc
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: OpenEuphoria/eudoc
           path: source/eudoc
@@ -58,7 +58,7 @@ jobs:
             htmldoc
 
       - name: Upload HTML docs artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: html-docs
           path: source/build-linux-x64/html/
@@ -77,7 +77,7 @@ jobs:
         working-directory: ./source
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install dependencies (Linux ARM)
         if: matrix.platform == 'linux-arm'
@@ -122,7 +122,7 @@ jobs:
           sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
 
       - name: Cache ccache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ccache-${{ matrix.platform }}-${{ github.sha }}
@@ -153,7 +153,7 @@ jobs:
           echo "$VER_OUT" | grep -q "Id: $SHORT_SHA"
 
       - name: Download HTML docs artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: html-docs
           path: source/ci-docs
@@ -241,7 +241,7 @@ jobs:
           fi
 
       - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: package-${{ matrix.platform }}
           path: ${{ env.ARCHIVE }}
@@ -256,7 +256,7 @@ jobs:
       contents: write
     steps:
       - name: Download all platform packages
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: package-*
           merge-multiple: true

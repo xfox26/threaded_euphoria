@@ -1515,10 +1515,15 @@ export procedure emit_op(integer op)
 			SymTab[c][S_SCOPE] != SC_LOOP_VAR and
 			SymTab[c][S_SCOPE] != SC_GLOOP_VAR) then
 			-- must make a copy in case var is modified
+			-- ticket:937: an M_NORMAL integer var may hold a boxed d_ptr with destructor
+			integer c_keep_int_temp = TRANSLATE
+			if not c_keep_int_temp and c >= 1 and SymTab[c][S_MODE] != M_NORMAL then
+				c_keep_int_temp = 1
+			end if
 			emit_opcode(ASSIGN)
 			emit_addr(c)
 			c = NewTempSym()
-			if ic then
+			if ic and c_keep_int_temp then
 				TempInteger( c )
 			end if
 			emit_addr(c)
@@ -1531,10 +1536,15 @@ export procedure emit_op(integer op)
 			SymTab[b][S_SCOPE] != SC_LOOP_VAR and
 			SymTab[b][S_SCOPE] != SC_GLOOP_VAR) then
 			-- must make a copy in case var is modified
+			-- ticket:937: an M_NORMAL integer var may hold a boxed d_ptr with destructor
+			integer b_keep_int_temp = TRANSLATE
+			if not b_keep_int_temp and b >= 1 and SymTab[b][S_MODE] != M_NORMAL then
+				b_keep_int_temp = 1
+			end if
 			emit_opcode(ASSIGN)
 			emit_addr(b)
 			b = NewTempSym()
-			if ib then
+			if ib and b_keep_int_temp then
 				TempInteger( b )
 			end if
 			emit_addr(b)

@@ -136,4 +136,160 @@ test_equal("worker dtor fired once", 1, wres[2][2])
 test_equal("worker dtor value 42", 42, wres[2][3])
 test_equal("main dtor_count isolated", 0, dtor_count)
 
+-- 7. INS-039 regressions: inlined dtor in sequence constructor & FOR limit/inc temp leaks
+-- Short file-level var name also guards c_decl.e:DeclareFileVars() slice bound
+integer p = 0
+procedure reset_dtor()
+	dtor_count = 0
+	dtor_last_val = -999
+end procedure
+
+procedure test_ins039_inline_seq_ctor()
+	sequence s = {make_dtor_int(33)}
+	s[1] = 0
+	p = s[1]
+end procedure
+
+reset_dtor()
+test_ins039_inline_seq_ctor()
+test_equal("INS-039 inline seq ctor dtor count on scope exit", 1, dtor_count)
+test_equal("INS-039 inline seq ctor dtor val", 33, dtor_last_val)
+
+procedure test_ins039_inline_seq_loop()
+	for k = 1 to 3 do
+		sequence s = {make_dtor_int(k + 10)}
+		s[1] = 0
+	end for
+end procedure
+
+reset_dtor()
+test_ins039_inline_seq_loop()
+test_equal("INS-039 inline seq ctor inside loop fires 3 times", 3, dtor_count)
+test_equal("INS-039 inline seq ctor inside loop last val", 13, dtor_last_val)
+
+function test_ins039_return_inline_dtor()
+	return make_dtor_int(77)
+end function
+
+function test_ins039_return_inline_seq_dtor()
+	return {make_dtor_int(88)}
+end function
+
+reset_dtor()
+integer r_dtor = test_ins039_return_inline_dtor()
+test_equal("INS-039 return inline dtor not premature", 0, dtor_count)
+test_equal("INS-039 return inline dtor value", 77, r_dtor)
+r_dtor = 0
+test_equal("INS-039 return inline dtor fired once", 1, dtor_count)
+test_equal("INS-039 return inline dtor last val", 77, dtor_last_val)
+
+reset_dtor()
+sequence r_seq = test_ins039_return_inline_seq_dtor()
+test_equal("INS-039 return inline seq dtor not premature", 0, dtor_count)
+test_equal("INS-039 return inline seq dtor value", 88, r_seq[1])
+r_seq = {}
+test_equal("INS-039 return inline seq dtor fired once", 1, dtor_count)
+test_equal("INS-039 return inline seq dtor last val", 88, dtor_last_val)
+
+procedure test_ins039_for_local_limit()
+	integer x = make_dtor_int(5)
+	integer acc = 0
+	for i = 1 to x do
+		acc += i
+	end for
+	test_equal("INS-039 for local limit sum", 15, acc)
+	test_equal("INS-039 for local limit alive before x=0", 0, dtor_count)
+	x = 0
+	test_equal("INS-039 for local limit fired right at x=0", 1, dtor_count)
+	test_equal("INS-039 for local limit val", 5, dtor_last_val)
+end procedure
+
+reset_dtor()
+test_ins039_for_local_limit()
+test_equal("INS-039 for local limit total count", 1, dtor_count)
+
+procedure test_ins039_for_mutated_limit()
+	integer x = make_dtor_int(6)
+	integer acc = 0
+	for i = 1 to x do
+		if i = 1 then
+			x = 0
+		end if
+		acc += i
+	end for
+	test_equal("INS-039 for mutated limit sum", 21, acc)
+	test_equal("INS-039 for mutated limit fired after loop", 1, dtor_count)
+	test_equal("INS-039 for mutated limit val", 6, dtor_last_val)
+end procedure
+
+reset_dtor()
+test_ins039_for_mutated_limit()
+
+procedure test_ins039_for_exit()
+	integer x = make_dtor_int(10)
+	integer acc = 0
+	for i = 1 to x do
+		acc += i
+		if i = 3 then
+			exit
+		end if
+	end for
+	test_equal("INS-039 for exit sum", 6, acc)
+	x = 0
+	test_equal("INS-039 for exit fired at x=0", 1, dtor_count)
+	test_equal("INS-039 for exit val", 10, dtor_last_val)
+end procedure
+
+reset_dtor()
+test_ins039_for_exit()
+
+function test_ins039_for_early_return()
+	integer x = make_dtor_int(9)
+	integer acc = 0
+	for i = 1 to x do
+		acc += i
+		if i = 2 then
+			return acc
+		end if
+	end for
+	return acc
+end function
+
+reset_dtor()
+test_equal("INS-039 for early return sum", 3, test_ins039_for_early_return())
+test_equal("INS-039 for early return fired", 1, dtor_count)
+test_equal("INS-039 for early return val", 9, dtor_last_val)
+
+procedure test_ins039_for_by_dtor()
+	integer st = make_dtor_int(2)
+	integer acc = 0
+	for i = 1 to 5 by st do
+		acc += i
+	end for
+	test_equal("INS-039 for by dtor sum", 9, acc)
+	st = 0
+	test_equal("INS-039 for by dtor fired at st=0", 1, dtor_count)
+	test_equal("INS-039 for by dtor val", 2, dtor_last_val)
+end procedure
+
+reset_dtor()
+test_ins039_for_by_dtor()
+
+procedure test_ins039_header_exprs_skipped()
+	integer hit = 0
+	for i = 5 to make_dtor_int(1) do
+		hit += 1
+	end for
+	if make_dtor_int(21) = 0 then
+		hit += 1
+	elsif make_dtor_int(22) = 0 then
+		hit += 1
+	end if
+	test_equal("INS-039 header exprs skipped hit", 0, hit)
+end procedure
+
+reset_dtor()
+test_ins039_header_exprs_skipped()
+test_equal("INS-039 header exprs skipped count", 3, dtor_count)
+
 test_report()

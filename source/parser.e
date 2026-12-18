@@ -2257,7 +2257,9 @@ procedure If_statement()
 	short_circuit += 1
 	short_circuit_B = FALSE
 	SC1_type = 0
+	push_block_header()
 	Expr()
+	pop_block_header()
 
 	sequence temps = get_temps()
 
@@ -2303,7 +2305,9 @@ procedure If_statement()
 		SC1_type = 0
 
 		push_temps( temps )
+		push_block_header()
 		Expr()
+		pop_block_header()
 
 		temps = get_temps( temps )
 
@@ -2865,7 +2869,9 @@ procedure While_statement()
 	short_circuit += 1
 	short_circuit_B = FALSE
 	SC1_type = 0
+	push_block_header()
 	Expr()
+	pop_block_header()
 	optimized_while = FALSE
 	emit_op(WHILE)
 	short_circuit -= 1
@@ -3269,6 +3275,7 @@ procedure For_statement()
 	tok_match(EQUALS)
 	exit_base = length(exit_list)
 	next_base = length(continue_list)
+	push_block_header()
 	Expr()
 	tok_match(TO)
 	exit_base = length(exit_list)
@@ -3283,6 +3290,7 @@ procedure For_statement()
 		putback(tok)
 		end_op = ENDFOR_INT_UP1
 	end if
+	pop_block_header()
 
 	loop_var_sym = loop_var[T_SYM]
 	if CurrentSub = TopLevelSub then

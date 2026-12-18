@@ -43,6 +43,39 @@ export enum
 
 sequence block_stack = { repeat( 0, BLOCK_SIZE - 1 ) } -- track nested blocks
 block_stack[1][BLOCK_VARS] = {}
+integer header_block_depth = 0
+
+export procedure push_block_header()
+	header_block_depth += 1
+end procedure
+
+export procedure pop_block_header()
+	if header_block_depth > 0 then
+		header_block_depth -= 1
+	end if
+end procedure
+
+export procedure Block_var_enclosing( symtab_index sym )
+-- Adds sym to the innermost block whose header has already finished.
+-- Used for translator inline return targets so expressions inside
+-- if/elsif/while/for headers are still freed if the body is skipped.
+	integer idx = length(block_stack)
+	if header_block_depth > 0 and idx > 1 then
+		idx -= 1
+	end if
+	sequence block = block_stack[idx]
+	block_stack[idx] = 0
+	if idx > 1 then
+		SymTab[sym][S_BLOCK] = block[BLOCK_SYM]
+	end if
+	if length(block[BLOCK_VARS]) then
+		SymTab[block[BLOCK_VARS][$]][S_NEXT_IN_BLOCK] = sym
+	else
+		SymTab[block[BLOCK_SYM]][S_NEXT_IN_BLOCK] = sym
+	end if
+	block[BLOCK_VARS] &= sym
+	block_stack[idx] = block
+end procedure
 
 export symtab_index 
 	current_block = 0, top_level_block = -1

@@ -6,6 +6,15 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Correção dos *Leaks* de `refcount` do `INS-039` + 3 Bugs Correlatos (`INS-044`)
+- **Retorno *inlined* em construtor de sequência (`euc`, INS-039 #3):** `source/inline.e` removia `inline_target` do bloco *inline* via `Pop_block_var()` sem recolocá-lo no bloco pai. Adicionados `Block_var_enclosing()` (`source/block.e`) e `push_block_header()`/`pop_block_header()` (`source/parser.e`) ao redor das expressões de cabeçalho de `if`/`elsif`/`while`/`for` para liberar `inline_target` corretamente mesmo quando o corpo condicional/loop é pulado (e no `S_BLOCK` da rotina em inlining deferido).
+- **Temp de limite/incremento de `for` (`euc` e `eui`, INS-039 #4):** `source/compile.e:opASSIGN()` agora registra `create_temp(targetsym, NEW_REFERENCE)` e `opENDFOR_GENERAL()` descarta temps com `NEW_REFERENCE` (cobrindo saída normal, `exit` e *early return* via `dispose_all_temps`). Em `eui`, `source/emit.e` evita marcar `TempInteger()` em cópias de variáveis `M_NORMAL` usadas em `for`, permitindo que `DEREF_TEMP` libere inteiros *boxed* com `delete_routine`.
+- **Correções extras descobertas pelos testes:**
+  - `source/inline.e`: em `eui`, ao retornar uma função *inlined* dentro de outra (`return make_dtor_int(77)`), adicionado `DEREF_TEMP` após `{ASSIGN, gs, {INLINE_TARGET}}` para `INLINE_TEMP`.
+  - `source/be_execute.c`: `return_p:` agora libera `sub->u.subp.temps` (pulando `pc[3]` quando `result_ptr != NULL`), evitando retenção de temps de `for` em *early return*.
+  - `source/c_decl.e:837`: corrigido crash do `euc` (`slice lower index is less than 1 (0)`) para variáveis globais com nome `< 6` caracteres (falta de curto-circuito do `and` em atribuição).
+- **Verificação:** 12 novos testes de regressão adicionados em `tests/t_int_opt_safety.e` (60 asserts): **Linux x64 `eutest` 32/32 (100%)**, **Windows x64 `eui.exe -batch` 4/4 + `t_ios64.exe` PASS** e **Windows x86 `eui.exe -batch` 4/4 + `t_ios86.exe` PASS**.
+
 ### Sincronização dos Docs de Controle — Release Automatizado por Tag (`v4.2.0-threaded.3`)
 - Atualizados `project_docs/ai/STATE.json` e `project_docs/ai/CONTEXT.md` para refletir a tag `v4.2.0-threaded.3` (`bbbd19a4`) e o fato de que o workflow `.github/workflows/euphoria.yml` já compila e publica automaticamente os releases multi-arquitetura a cada nova tag `v*` (removendo `optional_multi_arch_release_v4_2_0_threaded_3` de `next_phase`).
 

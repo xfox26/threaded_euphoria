@@ -287,7 +287,11 @@ function returnf( integer pc )
 				inline_code[ret_pc-2] = {INLINE_TARGET}
 			end if
 		else
-			code = {ASSIGN, generic_symbol( retsym ), {INLINE_TARGET}}
+			object gs = generic_symbol( retsym )
+			code = {ASSIGN, gs, {INLINE_TARGET}}
+			if not TRANSLATE and is_temp( retsym ) and sequence( gs ) and gs[1] = INLINE_TEMP then
+				code &= {DEREF_TEMP, gs}
+			end if
 		end if
 		
 		if pc != length( inline_code ) - ( 3 + TRANSLATE ) then
@@ -770,6 +774,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 		s = SymTab[s][S_NEXT]
 	end while
 	
+	integer reblock_target = 0
 	if not is_proc then
 		integer create_target_var = 1
 		if deferred then
@@ -787,6 +792,7 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 				inline_target = new_inline_var( sub, 0 )
 				SymTab[inline_target][S_VTYPE] = object_type
 				Pop_block_var()
+				reblock_target = inline_target
 			else
 				inline_target = NewTempSym()
 			end if
@@ -885,6 +891,18 @@ export function get_inlined_code( symtab_index sub, integer start, integer defer
 	end for
 	
 	epilog &= End_inline_block( EXIT_BLOCK )
+	if reblock_target then
+		if deferred then
+			symtab_index sub_block = SymTab[CurrentSub][S_BLOCK]
+			if sub_block then
+				SymTab[reblock_target][S_BLOCK] = sub_block
+				SymTab[reblock_target][S_NEXT_IN_BLOCK] = SymTab[sub_block][S_NEXT_IN_BLOCK]
+				SymTab[sub_block][S_NEXT_IN_BLOCK] = reblock_target
+			end if
+		else
+			Block_var_enclosing( reblock_target )
+		end if
+	end if
 	
 	if is_proc then
 		clear_op()

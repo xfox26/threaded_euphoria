@@ -834,7 +834,10 @@ export procedure DeclareFileVars()
 			if is_int then
 				init_val = eentry[S_OBJ]
 			end if
-			integer is_switch_cases = (length(eentry[S_NAME]) >= 6 and eu:equal(eentry[S_NAME][$-5..$], "_cases"))
+			integer is_switch_cases = 0
+			if length(eentry[S_NAME]) >= 6 and eu:equal(eentry[S_NAME][$-5..$], "_cases") then
+				is_switch_cases = 1
+			end if
 			if is_switch_cases then
 				cases_slots = append(cases_slots, {vname, is_int, init_val})
 			else

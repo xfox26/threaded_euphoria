@@ -3292,6 +3292,7 @@ procedure opASSIGN()
 	if not both_are_temps then
 		dispose_temp( sourcesym, SAVE_TEMP, REMOVE_FROM_MAP )
 	end if
+	create_temp( targetsym, NEW_REFERENCE )
 
 	pc += 3
 end procedure
@@ -4683,6 +4684,12 @@ procedure opENDFOR_GENERAL()
 
 	CDeRef(Code[pc+3])
 	c_stmt0("}\n")
+	if is_temp( Code[pc+2] ) and map:get( dead_temp_walking, Code[pc+2], NO_REFERENCE ) = NEW_REFERENCE then
+		dispose_temp( Code[pc+2], DISCARD_TEMP, REMOVE_FROM_MAP )
+	end if
+	if Code[pc+4] != Code[pc+2] and is_temp( Code[pc+4] ) and map:get( dead_temp_walking, Code[pc+4], NO_REFERENCE ) = NEW_REFERENCE then
+		dispose_temp( Code[pc+4], DISCARD_TEMP, REMOVE_FROM_MAP )
+	end if
 
 	 -- no SetBB needed here - it's a loop variable
 	 -- (and it's in a local block)

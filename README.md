@@ -1,51 +1,43 @@
 # Threaded Euphoria
 
-**Threaded Euphoria** is a fork of the [OpenEuphoria](https://github.com/OpenEuphoria/euphoria) programming language (`4.2.0` branch) adding **native OS-level multithreading** across the interpreter (`eui`), the Euphoria-to-C translator (`euc`), the C runtime (`eu.a`), and the standard library (`std/thread.e`, `std/try.e`) on **Linux** and **Windows**.
+[![Latest Release](https://img.shields.io/github/v/release/xfox26/threaded_euphoria?include_prereleases&label=release)](https://github.com/xfox26/threaded_euphoria/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/xfox26/threaded_euphoria/ci.yml?branch=master&label=CI%20%2B%20TSan%2FASan)](https://github.com/xfox26/threaded_euphoria/actions/workflows/ci.yml)
+[![Platforms](https://img.shields.io/badge/platforms-linux%20%28x64%20x86%20arm64%20arm%29%20%7C%20windows%20%28x64%20x86%29-blue)](https://github.com/xfox26/threaded_euphoria/releases/latest)
+[![License](https://img.shields.io/badge/license-Euphoria%20%28BSD--style%29-green)](./LICENSE)
+
+**Threaded Euphoria** is an independent fork of the [OpenEuphoria](https://github.com/OpenEuphoria/euphoria) programming language (`4.2.0` branch) bringing **true 1:1 OS-level multithreading** (no GIL) across the interpreter (`eui`), the Euphoria-to-C translator (`euc`), the runtime (`eu.a`), and the standard library (`std/thread.e`, `std/try.e`) on **Linux** and **Windows**.
 
 ---
 
-## Key Features
+## Download & Zero-Config Installation
 
-- **Real Multi-Core OS Threads (`std/thread.e`):**
-  - 1:1 native OS threads (**POSIX pthreads** on Linux, **Win32 `_beginthreadex` / `SRWLOCK` / `CONDITION_VARIABLE`** on Windows — zero external runtime DLLs).
-  - Familiar ergonomics inspired by Euphoria's cooperative `task_*` API: `thread_create(rid, args, auto_start = 0)`, `thread_start`, `thread_join`, `thread_join_all`, `thread_self`, `thread_status`, `thread_error`, `thread_list`, `thread_yield`, `thread_sleep`, `thread_cpu_count`.
-- **Isolated Per-Thread Heaps & Globals (Lock-Free Normal Execution):**
-  - Every worker thread runs with its own `_Thread_local` heap, allocator slabs, and a snapshot of the parent's globals captured at `thread_create()` time.
-  - Standard Euphoria code remains fast and free of hidden global interpreter locks (no GIL) and immune to accidental data races on module globals.
-- **Explicit, Ergonomic Concurrency Primitives:**
-  - **Built-in Per-Thread Mailboxes:** `thread_send`, `thread_recv`, `thread_try_recv` (including `main` at `tid = 0`).
-  - **Synchronized Shared Variables:** `shared_create`, `shared_get`, `shared_set`, atomic `shared_add` (with automatic integer-to-double overflow promotion), `shared_destroy`.
-  - **Go-Style Channels & Multiplexing:** buffered and unbuffered rendezvous channels (`chan_create`, `chan_send`, `chan_try_send`, `chan_recv`, `chan_try_recv`, `chan_close`, `chan_is_closed`, `chan_len`, `chan_cap`, `chan_destroy`) plus fair, zero-busy-wait **`chan_select()`** with timeout.
-  - **Zero-Copy Read-Only Frozen Sequences:** `shared_freeze`, `frozen_len`, `frozen_at` (index or nested path `{i, j, ...}`), `frozen_slice`, `frozen_get`, `frozen_destroy` backed by read-write locks for parallel lock-free reader scaling.
-  - **Low-Level Sync & Worker Pools:** `mutex_*`, `cond_*` (`cond_wait`, `cond_timedwait`, `cond_signal`, `cond_broadcast`), and reusable **`pool_*`** (`pool_create`, `pool_submit`, `pool_submit_proc`, `pool_await`, `pool_map`, `pool_shutdown`).
-- **Isolated Error Capture & Pure-Euphoria `std/try.e`:**
-  - Under the default `THREAD_CRASH_ISOLATE` policy, a fatal error inside a worker is cleanly captured (`{JOIN_ERROR, message}`) without killing the main process.
-  - Built atop isolated workers, `include std/try.e` provides `try_call`, `try_proc`, and `try_or` with automatic global rollback.
-- **Hybrid M:N Tasks & Full C FFI / Foreign-Thread Callbacks:**
-  - Every OS thread runs its own independent cooperative `task_*` scheduler (POSIX `<ucontext.h>` fibers on Linux, Win32 Fibers on Windows).
-  - Thread-safe `open_dll`, `define_c_func`/`proc`, concurrent synchronous `call_back()` invocations, and **automatic foreign OS-thread attach** (`pthread_create` / `CreateThread` callbacks auto-attach and clean up TLS automatically on thread exit).
+Grab the latest prebuilt archive from **[GitHub Releases](https://github.com/xfox26/threaded_euphoria/releases/latest)**:
+
+- **Extract and run — zero configuration required.** Both `eui` and `euc` automatically discover `<eu_root>/include` and `<eu_root>/lib/` relative to the executable path (`/proc/self/exe` on Linux, `GetModuleFileName` on Windows) — no `EUDIR`, no `LD_LIBRARY_PATH`, and no mandatory setup script.
+- *(Optional)* `makecfg.sh` (Linux) and `makecfg.bat` (Windows) are still included if you want to generate an explicit `bin/eu.cfg` for a fixed installation directory or custom cross-compile target.
+- Add `bin/` to your `PATH` and run `eui -v` to confirm (`Threaded Euphoria Interpreter ...`).
+
+### Pure vs. Bundle Flavors
+
+| Flavor | Contents | Best For |
+| :--- | :--- | :--- |
+| **Pure** (`threaded-euphoria-<tag>-<platform>`) | Language runtime (`eui`, `euc`, `eub`, `eu.a`, tools), `std/` library, docs, demos | Minimal installs and standalone CLI tools |
+| **Bundle** (`threaded-euphoria-bundle-<tag>-<platform>`) | **Pure** + official ecosystem extensions pre-installed in `include/ext/` and `lib/` (`eu-json`, `eu-sqlite`, `eu-audio`, `EULibCurl`, `paho.mqtt.euphoria`, `eu-lvgl`) | Batteries-included apps (GUI, HTTP/WS, MQTT, SQLite, JSON, Audio) |
+
+> **Mix & match:** Pure users can install any individual extension later simply by extracting its release archive over the same `<eu_root>/` directory. `open_dll()` automatically resolves libraries inside `<eu_root>/lib/`.
 
 ---
 
-## Installation (Prebuilt Release Archives)
+## OpenEuphoria 4.2.0 vs. Threaded Euphoria
 
-After downloading and extracting a release archive (`threaded-euphoria-*.tar.gz` or `.zip`):
-
-> **IMPORTANT — Configure `bin/eu.cfg` before first use:**
-> The default `bin/eu.cfg` inside the archive uses a placeholder installation path (`/usr/local/threaded-euphoria` on Linux, `C:\threaded-euphoria` on Windows). Run the included configuration script from the extracted root directory to automatically point `bin/eu.cfg` to your actual folder:
->
-> - **Linux:**
->   ```bash
->   ./makecfg.sh
->   ```
->   *(Optionally pass `X86`, `X86_64`, `ARM`, or `ARM64` to override auto-detection.)*
-> - **Windows:**
->   ```bat
->   makecfg.bat
->   ```
->   *(Optionally pass `X86` or `X86_64` to override auto-detection.)*
->
-> You can also edit `bin/eu.cfg` manually if you prefer a custom layout, and add `bin/` to your `PATH`. Run `eui -v` to verify (`Threaded Euphoria Interpreter ...`).
+| Feature | OpenEuphoria 4.2.0 | Threaded Euphoria |
+| :--- | :--- | :--- |
+| Parallelism | Cooperative `task_*` (single core) | **1:1 OS threads** (POSIX `pthreads` / Win32 `_beginthreadex`) + per-thread `task_*` (hybrid M:N) |
+| GIL / Global Lock | Single VM thread | **No GIL** — isolated `_Thread_local` heaps, allocator, and snapshot of globals |
+| Concurrency API | None | **`std/thread.e`**: mailboxes, `chan_*`, `chan_select()`, `shared_*`, `shared_freeze()`, `mutex_*`, `cond_*`, `pool_*` |
+| Error Isolation | Process terminates on fatal error | `THREAD_CRASH_ISOLATE` + pure-Euphoria **`std/try.e`** (`try_call`, `try_proc`, `try_or`) |
+| C FFI & Callbacks | Single-threaded | Thread-safe `open_dll`/`call_back` + **automatic foreign C-thread attach** |
+| Packaging & Setup | Manual `eu.cfg` / legacy installers | **Zero-config portable archives** for 6 targets (`linux-x64/x86/arm64/arm`, `windows-x64/x86`) |
 
 ---
 
@@ -91,9 +83,25 @@ end if
 
 ---
 
+## Benchmarks
+
+Reproducible single-thread, parallel, and runtime benchmark suites live in [benchmarks/](./benchmarks/README.md).
+Verified delta of final Threaded Euphoria vs. single-threaded OpenEuphoria `4.1.0` (`OldBin`, lower is faster):
+
+| Platform | Runtime | Mean Delta vs. 4.1.0 | Notes |
+| :--- | :--- | :---: | :--- |
+| `windows-x64` | `eui` | **-29.6%** | Faster on 28/29 probes |
+| `linux-x64` | `eui` | **-19.8%** | Faster on 28/29 probes |
+| `windows-x86` | `eui` | **-11.8%** | Faster on 26/29 probes |
+| `linux-x64` | `euc` | **-4.3%** | Faster on 25/28 probes (`ST-08` multi-global `1.66x` faster after `_0g_fn`/SLP fix) |
+| `windows-x64` | `euc` | **-10.8%** (`ST-08`) | `24.80 ms → 7.3 ms` after `_0g_fn` hoist + `-fno-tree-slp-vectorize` |
+| `windows-x86` | `euc` | **-30.6%** (`ST-08`) | `21.73 ms → 7.4 ms` (`0` `__emutls_get_address` calls across all binaries) |
+
+---
+
 ## Progressive Demo Suite (`demo/threads/`)
 
-Explore the 9 progressive demos (beginner → stress benchmark → Win32 native GUI) in [demo/threads/README.md](./demo/threads/README.md):
+Explore the 9 progressive demos (beginner → stress → Win32 native GUI) in [demo/threads/README.md](./demo/threads/README.md):
 
 | # | Demo | Topic |
 |---|---|---|
@@ -104,59 +112,45 @@ Explore the 9 progressive demos (beginner → stress benchmark → Win32 native 
 | 05 | [05_select_and_cond.ex](./demo/threads/05_select_and_cond.ex) | `chan_select()` multiplexing + `mutex_*`/`cond_*` barriers |
 | 06 | [06_thread_pool_and_frozen.ex](./demo/threads/06_thread_pool_and_frozen.ex) | `pool_*` worker pools + zero-copy `shared_freeze()` datasets |
 | 07 | [07_hybrid_tasks_and_ffi.ex](./demo/threads/07_hybrid_tasks_and_ffi.ex) | Hybrid M:N `task_*`, concurrent `qsort` FFI, and foreign C-thread auto-attach |
-| 08 | [08_stress_massive_threads.ex](./demo/threads/08_stress_massive_threads.ex) | Configurable massive thread waves, 16k message storm, and error stress test |
+| 08 | [08_stress_massive_threads.ex](./demo/threads/08_stress_massive_threads.ex) | Massive thread waves, 16k message storm, and error stress test |
 | 09 | [09_win32_gui_threads.ex](./demo/threads/09_win32_gui_threads.ex) | Native Win32 GUI (`user32.dll`, zero external DLLs) with 4 parallel workers |
 
 ---
 
 ## Building from Source
 
-### Prerequisites (Debian / Ubuntu / WSL2)
-- Bootstrap Euphoria `4.1.0+` on `PATH`
-- `build-essential`, `ccache`, `zip`, `wget`
-- For Windows cross-compilation: `mingw-w64` (`x86_64-w64-mingw32-gcc` / `i686-w64-mingw32-gcc`)
+Prerequisites: bootstrap Euphoria `4.1.0+` on `PATH`, `build-essential`, `ccache`, `zip`, `wget` (plus `mingw-w64` for Windows cross-compilation).
 
-### Linux (`linux-x64`)
 ```bash
-cd source
-make -f build.mak -j2 PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 eubin
-make -f build.mak PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-linux-x64.gnu
-for t in library shared-library debug-library debug-shared-library backend interpreter translator tools; do
-    make -f build.mak -j2 PLATFORM=linux-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
-done
+# Build native linux-x64 binaries and runtime libraries
+make linux
+
+# Cross-compile windows-x64 binaries and runtime library
+make windows
+
+# Run concurrency & safety suites
+make test-threads
+
+# Run ThreadSanitizer & AddressSanitizer suites (Linux)
+make test-tsan
+make test-asan
+
+# Clean generated build outputs
+make clean
 ```
 
-### Windows Cross-Compile (`windows-x64`)
-```bash
-cd source
-make -f build.mak PLATFORM=windows-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-windows-x64.gnu
-for t in library backend interpreter translator tools; do
-    make -f build.mak -j2 PLATFORM=windows-x64 USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
-done
-```
-
-### Running the Concurrency Test Suite
-```bash
-cd tests
-../source/build-linux-x64/eutest \
-    -eui ../source/build-linux-x64/eui \
-    -euc ../source/build-linux-x64/euc \
-    -lib ../source/build-linux-x64/eu.a \
-    -i ../include \
-    t_threads.e t_mailbox.e t_shared.e t_channels.e t_mutex.e \
-    t_thread_errors.e t_thread_tasks.e t_thread_ffi.e \
-    t_cond.e t_chan_select.e t_frozen.e t_thread_pool.e t_try.e t_foreign_callback.e
-```
-*(All 14 suites are verified in both `eui` and `euc`, plus Linux ThreadSanitizer & AddressSanitizer with 0 data races and 0 memory errors, and Windows x64 `eui.exe -batch` + cross-translated `.exe`.)*
+Pass `JOBS=<n>` to adjust parallelism (defaults to `JOBS=2` for low-memory environments such as WSL2).
 
 ---
 
-## Documentation
+## Documentation & Community
 
-- **Upstream Euphoria Manual:** [docs/](./docs/)
-- **Demo Guide:** [demo/threads/README.md](./demo/threads/README.md)
-- **Engineering Docs (Portuguese & AI-Structured):** [project_docs/human/README.md](./project_docs/human/README.md) and [project_docs/ai/CONTEXT.md](./project_docs/ai/CONTEXT.md)
+- **Threading Guide (English):** [docs/THREADING.md](./docs/THREADING.md)
+- **Offline HTML Manual:** [docs/html/](./docs/html/)
+- **Contributing:** [CONTRIBUTING.md](./CONTRIBUTING.md)
+- **Changelog:** [CHANGELOG.md](./CHANGELOG.md)
+- **Internal Engineering Docs (Portuguese & AI-Structured):** [project_docs/human/README.md](./project_docs/human/README.md) and [project_docs/ai/CONTEXT.md](./project_docs/ai/CONTEXT.md)
 
 ## License
 
-Threaded Euphoria preserves the original permissive **OpenEuphoria Group / RDS license** — see [LICENSE](./LICENSE) for full terms.
+Released under the [Euphoria License](./LICENSE) (BSD-style permissive license).

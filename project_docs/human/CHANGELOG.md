@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fase 3 (Modernização) — `README.md`, Issue Templates, `CONTRIBUTING.md` e `CHANGELOG.md`
+- **README.md reformulado:** badges no topo, link direto para `releases/latest`, instalação zero-config, tabela **Pure vs. Bundle**, comparativo OpenEuphoria 4.2.0 vs. Threaded Euphoria, resumo de benchmarks reais (`ST-08` + delta médio vs `4.1.0`) e instruções via `Makefile` da raiz.
+- **Governança comunitária:** criados `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/feature_request.yml`, `CONTRIBUTING.md` (exigindo TSan/ASan limpo) e `CHANGELOG.md` na raiz.
+
 ### Fase 2 (Modernização) — Zero-Config, `Makefile`, `bundle.json` e CI/CD Pure + Bundle
 - **Estrutura de pastas e limpeza:** `demo/thread-bench/` movido para `benchmarks/`; removido `packaging/` inteiro (`source/`, `unix/`, `win32/` — foco em arquivos portáteis `.tar.gz`/`.zip`); limpos artefatos locais `dist/` e `release/`; `.gitignore` atualizado (`/source/Makefile`, `benchmarks/results/`, `benchmarks/build_tmp_*/`).
 - **Portabilidade Zero-Config (extract-and-run):**

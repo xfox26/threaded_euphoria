@@ -3,7 +3,7 @@ ecp.dat
 ex.err
 config.gnu
 config-*.gnu
-Makefile
+/source/Makefile
 version.txt
 *.bak*
 *.swp
@@ -15,7 +15,7 @@ build
 .*.marks
 source/build
 source/build-*
-source/Makefile
+source//source/Makefile
 source/creole
 source/eudoc
 tests/build-*
@@ -31,5 +31,5 @@ builds
 *.o
 *.obj
 *.tmp
-demo/thread-bench/results/
-demo/thread-bench/build_tmp_*/
+benchmarks/results/
+benchmarks/build_tmp_*/

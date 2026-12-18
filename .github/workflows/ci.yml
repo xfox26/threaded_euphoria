@@ -1,0 +1,56 @@
+name: Threaded Euphoria CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    name: Build & Test (Linux x64 + Sanitizers)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install dependencies and Bootstrap Euphoria
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install gcc make ccache wget
+          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
+          cd /usr/local/bin
+          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
+
+      - name: Build linux-x64
+        run: make JOBS=$(nproc) linux
+
+      - name: Run concurrency tests (eui)
+        run: make test-threads
+
+      - name: Run ThreadSanitizer suite
+        run: make test-tsan
+
+      - name: Run AddressSanitizer suite
+        run: make test-asan
+
+  windows-x64-cross:
+    name: Cross-Compile (Windows x64)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Install MinGW-w64 and Bootstrap Euphoria
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install gcc make ccache wget binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
+          cd /usr/local/bin
+          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
+
+      - name: Build windows-x64
+        run: make JOBS=$(nproc) windows

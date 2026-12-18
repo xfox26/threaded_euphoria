@@ -247,18 +247,106 @@ jobs:
           path: ${{ env.ARCHIVE }}
           retention-days: 5
 
+  assemble-bundle:
+    name: Assemble Bundle (${{ matrix.platform }})
+    needs: [build]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-arm, linux-arm64, linux-x86, linux-x64, windows-x86, windows-x64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download pure package artifact
+        uses: actions/download-artifact@v7
+        with:
+          name: package-${{ matrix.platform }}
+          path: work/pure
+
+      - name: Check enabled bundle packages and assemble
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          sudo apt-get update && sudo apt-get -qy install jq curl unzip zip
+          ENABLED_COUNT=$(jq '[.packages[] | select(.enabled == true)] | length' bundle.json)
+          if [ "$ENABLED_COUNT" -eq 0 ]; then
+            echo "No bundle packages enabled yet in bundle.json — skipping bundle archive for $PLATFORM."
+            exit 0
+          fi
+
+          PURE_ARCHIVE=$(ls work/pure/threaded-euphoria-* | head -n 1)
+          BASENAME=$(basename "$PURE_ARCHIVE")
+          mkdir -p work/extracted work/ext_dl
+
+          if [[ "$PLATFORM" == linux-* ]]; then
+            tar -C work/extracted -xzf "$PURE_ARCHIVE"
+          else
+            unzip -q "$PURE_ARCHIVE" -d work/extracted
+          fi
+          ROOT_DIR=$(ls -d work/extracted/* | head -n 1)
+
+          jq -c '.packages[] | select(.enabled == true)' bundle.json | while read -r pkg; do
+            NAME=$(echo "$pkg" | jq -r '.name')
+            REPO=$(echo "$pkg" | jq -r '.repo')
+            PREFIX=$(echo "$pkg" | jq -r '.prefix')
+            TAG=$(echo "$pkg" | jq -r '.tag')
+            if [[ "$PLATFORM" == linux-* ]]; then
+              FILE="${PREFIX}-${TAG}-${PLATFORM}.tar.gz"
+            else
+              FILE="${PREFIX}-${TAG}-${PLATFORM}.zip"
+            fi
+            BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+            echo "Fetching ${NAME}: ${BASE_URL}/${FILE}"
+            curl -fSL "${BASE_URL}/${FILE}" -o "work/ext_dl/${FILE}"
+            curl -fSL "${BASE_URL}/SHA256SUMS.txt" -o "work/ext_dl/SHA256SUMS-${NAME}.txt"
+            (cd work/ext_dl && grep " ${FILE}$" "SHA256SUMS-${NAME}.txt" | sha256sum -c -)
+            if [[ "$PLATFORM" == linux-* ]]; then
+              tar -C "$ROOT_DIR" -xzf "work/ext_dl/${FILE}"
+            else
+              unzip -qo "work/ext_dl/${FILE}" -d "$ROOT_DIR"
+            fi
+          done
+
+          mkdir -p work/bundle_out
+          if [[ "$PLATFORM" == linux-* ]]; then
+            OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+            tar -C work/extracted -czf "work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")"
+          else
+            OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+            (cd work/extracted && zip -r9 "${OLDPWD}/work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")")
+          fi
+          echo "BUNDLE_OUT=work/bundle_out" >> "$GITHUB_ENV"
+
+      - name: Upload bundle artifact (if any)
+        if: env.BUNDLE_OUT != ''
+        uses: actions/upload-artifact@v6
+        with:
+          name: bundle-${{ matrix.platform }}
+          path: work/bundle_out/*
+          retention-days: 5
+
   release:
     name: Publish GitHub Release
-    needs: [build]
+    needs: [build, assemble-bundle]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - name: Download all platform packages
+      - name: Download all pure platform packages
         uses: actions/download-artifact@v7
         with:
           pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Download bundle packages (if generated)
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: bundle-*
           merge-multiple: true
           path: dist
 

@@ -429,6 +429,20 @@ export function GetDefaultArgs( sequence user_files )
 		default_args = merge_parameters( load_euphoria_config(env & "/" & conf_file), default_args, cmd_options, 1 )
 	end if
 
+	-- Zero-config fallback: derive <eu_root>/include relative to executable path
+	-- so extracted release archives work without running makecfg or setting EUDIR.
+	sequence exe_dir = strip_file_from_path( exe_path() )
+	while length(exe_dir) > 1 and (exe_dir[$] = '/' or exe_dir[$] = '\\') do
+		exe_dir = exe_dir[1..$-1]
+	end while
+	sequence eu_root = strip_file_from_path( exe_dir )
+	if length(eu_root) > 0 then
+		sequence auto_inc = eu_root & "include"
+		if file_exists( auto_inc ) then
+			default_args = merge_parameters( { "-i", auto_inc }, default_args, cmd_options, 1 )
+		end if
+	end if
+
 	return default_args
 end function
 

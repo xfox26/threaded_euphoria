@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fase 2 (Modernização) — Zero-Config, `Makefile`, `bundle.json` e CI/CD Pure + Bundle
+- **Estrutura de pastas e limpeza:** `demo/thread-bench/` movido para `benchmarks/`; removido `packaging/` inteiro (`source/`, `unix/`, `win32/` — foco em arquivos portáteis `.tar.gz`/`.zip`); limpos artefatos locais `dist/` e `release/`; `.gitignore` atualizado (`/source/Makefile`, `benchmarks/results/`, `benchmarks/build_tmp_*/`).
+- **Portabilidade Zero-Config (extract-and-run):**
+  - `source/pathopen.e`: adicionado fallback automático para `<eu_root>/include` relativo ao executável.
+  - `source/be_machine.c` (`OpenDll`): resolução thread-safe de `<eu_root>/lib/<nome>` via `/proc/self/exe` (Linux) e `GetModuleFileNameA` (Windows) + fallback `EUDIR/lib/` e SO (**sem** `SetDllDirectoryW`).
+  - `makecfg.sh` / `makecfg.bat` mantidos como utilitários opcionais.
+- **Ergonomia de build & Bundle:** criados `Makefile` na raiz (`linux`, `windows`, `test-threads`, `test-tsan`, `test-asan`, `bench`, `release`, `clean`) e `bundle.json` (6 extensões inicialmente `"enabled": false`, usando `linux-arm`).
+- **CI/CD:** criado `.github/workflows/ci.yml` (`linux-x64` + `test-threads` + `test-tsan` + `test-asan` + cross-compile `windows-x64`) e adicionado estágio `assemble-bundle` ao `.github/workflows/euphoria.yml` com validação `SHA256SUMS.txt`.
+- **Validação:** rebuild incremental `linux-x64` e `windows-x64` concluídos; testes reais de **extract-and-run zero-config** (`include std/thread.e` + `open_dll("<eu_root>/lib/...")` sem `EUDIR`/`eu.cfg`/`LD_LIBRARY_PATH`) passaram em **ambos** Linux x64 e Windows x64 (`=> 42`); `make test-threads` **8/8 PASS** + `eui.exe -batch t_threads.e` PASS.
+
 ### Fase 1 (Modernização) — Limpeza de Legado, `.vscode` e `docs/THREADING.md`
 - **Legado removido:** `.hgeol`, `.hgignore`, `source/.hgeol`, `file_id.diz`, `source/Makefile.wat`, `packaging/win32/euphoria-ow.iss`, `packaging/win32/setenv-ow.bat`, e empacotadores antigos `packaging/{archlinux,debian,osx,slackware}/`.
 - **Referências limpas:** removidas entradas de `file_id.diz` em `packaging/win32/euphoria.iss`; limpo `.vscode/settings.json` (removidos `*.wat`, `**/.hgeol`, `**/.hgignore`).

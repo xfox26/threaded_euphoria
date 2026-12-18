@@ -2080,6 +2080,108 @@ DLL_PTR_TYPE *open_dll_list = NULL;
 int open_dll_size = 0;
 int open_dll_count = 0;
 
+static int eu_is_abs_dll_path(const char *p)
+{
+	if (p == NULL || p[0] == '\0') {
+		return 0;
+	}
+	if (p[0] == '/' || p[0] == '\\') {
+		return 1;
+	}
+#ifdef _WIN32
+	if (((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':') {
+		return 1;
+	}
+#endif
+	return 0;
+}
+
+static int eu_strip_path_component(char *path)
+{
+	size_t len = strlen(path);
+	while (len > 0 && (path[len - 1] == '/' || path[len - 1] == '\\')) {
+		path[--len] = '\0';
+	}
+	while (len > 0 && path[len - 1] != '/' && path[len - 1] != '\\') {
+		len--;
+	}
+	if (len == 0) {
+		return 0;
+	}
+	while (len > 0 && (path[len - 1] == '/' || path[len - 1] == '\\')) {
+		path[--len] = '\0';
+	}
+	return (len > 0);
+}
+
+static DLL_PTR_TYPE eu_open_dll_in_root(const char *root, const char *dll_string)
+{
+	char candidate[TEMP_SIZE + 512];
+	int n;
+	if (root == NULL || root[0] == '\0') {
+		return NULL;
+	}
+#ifdef _WIN32
+	n = snprintf(candidate, sizeof(candidate), "%s\\lib\\%s", root, dll_string);
+	if (n <= 0 || (size_t)n >= sizeof(candidate)) {
+		return NULL;
+	}
+	return (HINSTANCE)LoadLibraryA(candidate);
+#else
+	n = snprintf(candidate, sizeof(candidate), "%s/lib/%s", root, dll_string);
+	if (n <= 0 || (size_t)n >= sizeof(candidate)) {
+		return NULL;
+	}
+	return dlopen(candidate, RTLD_LAZY | RTLD_GLOBAL);
+#endif
+}
+
+static DLL_PTR_TYPE eu_open_dll_zero_config(const char *dll_string)
+{
+	DLL_PTR_TYPE lib = NULL;
+	if (eu_is_abs_dll_path(dll_string)) {
+		return NULL;
+	}
+#ifdef _WIN32
+	{
+		char exe_buf[MAX_PATH];
+		DWORD len = GetModuleFileNameA(NULL, exe_buf, MAX_PATH);
+		if (len > 0 && len < MAX_PATH) {
+			if (eu_strip_path_component(exe_buf) && eu_strip_path_component(exe_buf)) {
+				lib = eu_open_dll_in_root(exe_buf, dll_string);
+				if (lib != NULL) {
+					return lib;
+				}
+			}
+		}
+	}
+#elif defined(__linux__)
+	{
+		char exe_buf[4096];
+		ssize_t len = readlink("/proc/self/exe", exe_buf, sizeof(exe_buf) - 1);
+		if (len > 0 && (size_t)len < sizeof(exe_buf)) {
+			exe_buf[len] = '\0';
+			if (eu_strip_path_component(exe_buf) && eu_strip_path_component(exe_buf)) {
+				lib = eu_open_dll_in_root(exe_buf, dll_string);
+				if (lib != NULL) {
+					return lib;
+				}
+			}
+		}
+	}
+#endif
+	{
+		const char *eudir = getenv("EUDIR");
+		if (eudir != NULL && eudir[0] != '\0') {
+			lib = eu_open_dll_in_root(eudir, dll_string);
+			if (lib != NULL) {
+				return lib;
+			}
+		}
+	}
+	return NULL;
+}
+
 object OpenDll(object x)
 {
 
@@ -2102,13 +2204,15 @@ object OpenDll(object x)
 			"  The name started with \"%s\".", dll_string);
 		RTFatal(message);
 	}
+	lib = eu_open_dll_zero_config(dll_string);
+	if (lib == NULL) {
 #ifdef _WIN32
-	lib = (HINSTANCE)LoadLibrary(dll_string);
+		lib = (HINSTANCE)LoadLibrary(dll_string);
 #else
-	// Linux
-
-	lib = dlopen(dll_string, RTLD_LAZY | RTLD_GLOBAL);
+		// Linux
+		lib = dlopen(dll_string, RTLD_LAZY | RTLD_GLOBAL);
 #endif
+	}
 	// add to dll list so we can close it at end of execution
 	if (lib != NULL) {
 		eu_os_mutex_lock(&eu_ffi_mutex);

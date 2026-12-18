@@ -4,6 +4,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-18
+
+### Sincronização dos Docs de Controle — Release Automatizado por Tag (`v4.2.0-threaded.3`)
+- Atualizados `project_docs/ai/STATE.json` e `project_docs/ai/CONTEXT.md` para refletir a tag `v4.2.0-threaded.3` (`bbbd19a4`) e o fato de que o workflow `.github/workflows/euphoria.yml` já compila e publica automaticamente os releases multi-arquitetura a cada nova tag `v*` (removendo `optional_multi_arch_release_v4_2_0_threaded_3` de `next_phase`).
+
+---
+
 ## 2026-12-17
 
 ### CI/CD Automatizado por Tags, Identidade `Threaded Euphoria` e Pacote Enxuto

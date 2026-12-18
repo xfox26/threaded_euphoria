@@ -6,6 +6,15 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-17
 
+### CI/CD Automatizado por Tags, Identidade `Threaded Euphoria` e Pacote Enxuto
+- **Identidade nos binários (`source/msgtext.e`):** atualizados os nomes exibidos em `-v` para `Threaded Euphoria Interpreter`, `Threaded Euphoria to C Translator` e `Threaded Euphoria Binder`, diferenciando claramente de instalações *vanilla* do OpenEuphoria.
+- **Versão (`source/mkver.c`):** adicionado `-s` ao `git show` para evitar despejar o diff inteiro em `ver.cache` em clones rasos (`fetch-depth: 1`) no CI.
+- **Configuração portátil (`makecfg.sh`, `README.md`):** `makecfg.sh` agora detecta também `ARM` e `ARM64` (além de `X86`/`X86_64`) e só aguarda `<Enter>` em terminal interativo; adicionada seção de instalação no `README.md` com aviso e instruções para executar `makecfg.sh` / `makecfg.bat` (ou ajustar `bin/eu.cfg`).
+- **GitHub Actions (`.github/workflows/euphoria.yml`):** reescrito para `ubuntu-24.04` com disparo exclusivo por tags `v*` (e `workflow_dispatch`):
+  - Job `docs` gera o manual HTML offline (com `eudoc` + `creole`) uma única vez.
+  - Job `build` compila todas as 6 plataformas (`linux-arm`, `linux-arm64`, `linux-x86`, `linux-x64`, `windows-x86`, `windows-x64`) sequencialmente por alvo (evitando race no `build.mak`), valida `eui -v` (banner + hash do commit) no `linux-x64`, e monta pacotes enxutos contendo apenas `bin/` (executáveis + todos os `*.a` da plataforma + `eu.cfg`), `demo/` (incluindo `threads/` e `thread-bench/`), `docs/` (HTMLs direto na raiz de `docs/`, sem subpasta `html/`), `include/`, `README.md`, `LICENSE` e `makecfg.{sh,bat}`.
+  - Job `release` (`permissions: contents: write`) gera `SHA256SUMS.txt` e publica a GitHub Release automaticamente para tags `v*`.
+
 ### Suíte de Benchmarks Integrada ao Repositório (`demo/thread-bench/`)
 - **Inclusão oficial no pacote:** adicionada a suíte completa de benchmarks em `demo/thread-bench/` (`single/01..08`, `parallel/01..04`, `runtime/01..05`, `lib/{bench_common.e,workloads.e,gen_md_report.ex,gen_html_report.ex}`, `eu.cfg`, `README.md`).
 - **Execução direta no pacote (sem `OldBin`/`NewBin`):**

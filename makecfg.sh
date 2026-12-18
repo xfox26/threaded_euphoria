@@ -3,17 +3,17 @@ EUDIR=$(realpath $(dirname $0))
 CONFIG=$EUDIR/bin/eu.cfg
 
 #defarch
-if [ "$(uname -m)" == "i686" ]; then DEFARCH="X86"; fi
-if [ "$(uname -m)" == "x86_64" ]; then DEFARCH="X86_64"; fi
+UNAME_M="$(uname -m)"
+if [ "$UNAME_M" = "i686" ] || [ "$UNAME_M" = "i386" ]; then DEFARCH="X86"; fi
+if [ "$UNAME_M" = "x86_64" ]; then DEFARCH="X86_64"; fi
+if [ "$UNAME_M" = "aarch64" ] || [ "$UNAME_M" = "arm64" ]; then DEFARCH="ARM64"; fi
+if [[ "$UNAME_M" == arm* ]]; then DEFARCH="ARM"; fi
 
 #setarch32
-if [ "$1" == "X86" ]; then
-  ARCH=$1
-#setarch64
-elif [ "$1" == "X86_64" ]; then
+if [ "$1" = "X86" ] || [ "$1" = "X86_64" ] || [ "$1" = "ARM" ] || [ "$1" = "ARM64" ]; then
   ARCH=$1
 #default
-elif [ "$1" == "" ]; then
+elif [ "$1" = "" ]; then
   ARCH=$DEFARCH
 #badarch
 else
@@ -37,4 +37,6 @@ echo -lib $EUDIR/bin/eu.a >> $CONFIG
 echo [bind] >> $CONFIG
 echo -eub $EUDIR/bin/eub >> $CONFIG
 cat $CONFIG
-read -p "Press any key to continue . . ."
+if [ -t 0 ]; then
+  read -p "Press any key to continue . . ."
+fi

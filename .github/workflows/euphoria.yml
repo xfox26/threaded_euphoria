@@ -1,36 +1,33 @@
-
-name: Euphoria
+name: Threaded Euphoria Release
 
 on:
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  CCACHE_BASEDIR: ${{github.workspace}}
-  CCACHE_DIR: ${{github.workspace}}/.ccache
+  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_COMPRESS: true
   CCACHE_COMPRESSLEVEL: 5
-  CCACHE_MAXSIZE: 100M
+  CCACHE_MAXSIZE: 200M
 
 jobs:
-  build-euphoria:
-    name: Build Euphoria
-    runs-on: ubuntu-20.04
-    strategy:
-      matrix:
-        platform: [linux-arm, linux-arm64, linux-x86, linux-x64, windows-x86, windows-x64]
+  docs:
+    name: Build Offline HTML Docs
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: ./source
     steps:
-      - name: Checkout euphoria
-        id: checkout-euphoria-repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Checkout creole
-        id: checkout-creole-repo
         uses: actions/checkout@v4
         with:
           repository: OpenEuphoria/creole
@@ -38,81 +35,242 @@ jobs:
           ref: master
 
       - name: Checkout eudoc
-        id: checkout-eudoc-repo
         uses: actions/checkout@v4
         with:
           repository: OpenEuphoria/eudoc
           path: source/eudoc
           ref: master
 
-      - name: Install Compilers (Linux ARM)
-        id: install-compilers-linux-arm
-        if: matrix.platform == 'linux-arm'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-arm-linux-gnueabihf
-
-      - name: Install Compilers (Linux ARM64)
-        id: install-compilers-linux-arm64
-        if: matrix.platform == 'linux-arm64'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-aarch64-linux-gnu
-
-      - name: Install Compilers (Linux x86)
-        id: install-compilers-linux-x86
-        if: matrix.platform == 'linux-x86'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-i686-linux-gnu
-
-      - name: Install Compilers (Linux x64)
-        id: install-compilers-linux-x64
-        if: matrix.platform == 'linux-x64'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-x86-64-linux-gnu
-
-      - name: Install Compilers (Windows x86)
-        id: install-compilers-windows-x86
-        if: matrix.platform == 'windows-x86'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-mingw-w64-i686
-
-      - name: Install Compilers (Windows x64)
-        id: install-compilers-windows-x64
-        if: matrix.platform == 'windows-x64'
-        run: sudo apt-get -qy install ccache {binutils,gcc}-mingw-w64-x86-64
-
-      - name: Install Euphoria
-        id: install-euphoria
+      - name: Install build tools and Bootstrap Euphoria
         run: |
+          sudo apt-get update
+          sudo apt-get -qy install gcc make wget
           wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
-          cd /usr/local/bin; sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -s {} \;
+          cd /usr/local/bin
+          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
 
-      - name: Save/Load Cache
-        id: save-load-cache
-        uses: actions/cache@v4
-        with:
-          path: ${{env.CCACHE_DIR}}
-          key: ${{matrix.platform}}
-
-      - name: Build Euphoria
-        id: build-euphoria
+      - name: Generate offline HTML manual
         run: |
-          make -f build.mak -j$(nproc) PLATFORM=${{matrix.platform}} USE_CCACHE=1 WITH_CREOLE=1 WITH_EUDOC=1 WITH_EUBIN=1
-          echo "euphoria-version=$(./build-eubin/echoversion)" >> $GITHUB_ENV
+          make -f build.mak PLATFORM=linux-x64 USE_CCACHE=0 WITH_EUBIN=0 WITH_EUDOC=1 WITH_CREOLE=1 config-linux-x64.gnu
+          make -f Makefile.gnu CONFIG_FILE=config-linux-x64.gnu \
+            EUDOC="eui -i $(pwd)/../include $(pwd)/eudoc/eudoc.ex" \
+            CREOLE="eui -i $(pwd)/../include $(pwd)/creole/creole.ex" \
+            htmldoc
 
-      - name: Get Short Hash
-        id: get-short-hash
-        uses: benjlevesque/short-sha@v3.0
-
-      - name: Upload Artifacts
-        id: upload-artifacts
+      - name: Upload HTML docs artifact
         uses: actions/upload-artifact@v4
         with:
-          name: euphoria-${{env.euphoria-version}}-${{matrix.platform}}-${{env.SHA}}
-          path: |
-            ./source/build-${{matrix.platform}}/
-            ./source/config-${{matrix.platform}}.gnu
-            ./source/euphoria-${{env.euphoria-version}}-${{matrix.platform}}-${{env.SHA}}.*
-            !./source/build-${{matrix.platform}}/**/*.o
+          name: html-docs
+          path: source/build-linux-x64/html/
+          retention-days: 1
 
-      - name: Publish Release
-        uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
+  build:
+    name: Build (${{ matrix.platform }})
+    needs: [docs]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-arm, linux-arm64, linux-x86, linux-x64, windows-x86, windows-x64]
+    defaults:
+      run:
+        working-directory: ./source
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies (Linux ARM)
+        if: matrix.platform == 'linux-arm'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-arm-linux-gnueabihf gcc-arm-linux-gnueabihf
+
+      - name: Install dependencies (Linux ARM64)
+        if: matrix.platform == 'linux-arm64'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+
+      - name: Install dependencies (Linux x86)
+        if: matrix.platform == 'linux-x86'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-i686-linux-gnu gcc-i686-linux-gnu
+
+      - name: Install dependencies (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-x86-64-linux-gnu gcc-x86-64-linux-gnu
+
+      - name: Install dependencies (Windows x86)
+        if: matrix.platform == 'windows-x86'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-mingw-w64-i686 gcc-mingw-w64-i686
+
+      - name: Install dependencies (Windows x64)
+        if: matrix.platform == 'windows-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get -qy install ccache zip wget binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+
+      - name: Install Bootstrap Euphoria
+        run: |
+          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
+          cd /usr/local/bin
+          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
+
+      - name: Cache ccache
+        uses: actions/cache@v4
         with:
-          body_path: ../docs/release/${{env.euphoria-version}}.txt
-          prerelease: true
-          files: euphoria-${{env.euphoria-version}}-${{matrix.platform}}-${{env.SHA}}.*
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ matrix.platform }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.platform }}-
+
+      - name: Build Threaded Euphoria
+        run: |
+          make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 eubin
+          make -f build.mak PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-${{ matrix.platform }}.gnu
+
+          if [[ "${{ matrix.platform }}" == linux-* ]]; then
+            TARGETS="library shared-library debug-library debug-shared-library backend interpreter translator tools"
+          else
+            TARGETS="library debug-library backend interpreter translator tools"
+          fi
+
+          for t in $TARGETS; do
+            make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
+          done
+
+      - name: Verify eui -v identity and commit hash (Linux x64)
+        if: matrix.platform == 'linux-x64'
+        run: |
+          VER_OUT=$(./build-linux-x64/eui -v 2>&1)
+          echo "$VER_OUT"
+          echo "$VER_OUT" | grep -q "Threaded Euphoria Interpreter"
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          echo "$VER_OUT" | grep -q "Id: $SHORT_SHA"
+
+      - name: Download HTML docs artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: html-docs
+          path: source/ci-docs
+
+      - name: Package release archive
+        run: |
+          PLATFORM="${{ matrix.platform }}"
+          BUILDDIR="./build-${PLATFORM}"
+          SHORT_SHA=$(git rev-parse --short=7 HEAD)
+          gcc -o /tmp/echoversion echoversion.c
+          VERSION=$(/tmp/echoversion)
+          PKG_DIR_NAME="threaded-euphoria-${VERSION}-${PLATFORM}"
+          PKG_NAME="${PKG_DIR_NAME}-${SHORT_SHA}"
+          PKG_DIR="/tmp/${PKG_DIR_NAME}"
+
+          rm -rf "$PKG_DIR"
+          mkdir -p "$PKG_DIR/bin" "$PKG_DIR/demo" "$PKG_DIR/docs" "$PKG_DIR/include"
+
+          case "$PLATFORM" in
+            linux-arm)   CC_PREFIX="arm-linux-gnueabihf-"; CFG_ARCH="ARM";   EXE_EXT="" ;;
+            linux-arm64) CC_PREFIX="aarch64-linux-gnu-";   CFG_ARCH="ARM64"; EXE_EXT="" ;;
+            linux-x86)   CC_PREFIX="i686-linux-gnu-";      CFG_ARCH="X86";   EXE_EXT="" ;;
+            linux-x64)   CC_PREFIX="x86_64-linux-gnu-";    CFG_ARCH="X86_64";EXE_EXT="" ;;
+            windows-x86) CC_PREFIX="i686-w64-mingw32-";    CFG_ARCH="X86";   EXE_EXT=".exe" ;;
+            windows-x64) CC_PREFIX="x86_64-w64-mingw32-";  CFG_ARCH="X86_64";EXE_EXT=".exe" ;;
+          esac
+
+          BINS="eub eui euc eubind eucoverage eudis eudist eushroud eutest"
+          if [[ "$PLATFORM" == windows-* ]]; then
+            BINS="$BINS eubw euiw"
+          fi
+
+          for b in $BINS; do
+            cp -p "${BUILDDIR}/${b}${EXE_EXT}" "${PKG_DIR}/bin/"
+            ${CC_PREFIX}strip -g "${PKG_DIR}/bin/${b}${EXE_EXT}"
+          done
+
+          cp -p "${BUILDDIR}"/*.a "${PKG_DIR}/bin/"
+
+          if [[ "$PLATFORM" == linux-* ]]; then
+            cat > "${PKG_DIR}/bin/eu.cfg" <<EOF
+          [all]
+          -eudir /usr/local/threaded-euphoria
+          -i /usr/local/threaded-euphoria/include
+          [translate]
+          -arch ${CFG_ARCH}
+          -gcc
+          -con
+          -com /usr/local/threaded-euphoria
+          -lib-pic /usr/local/threaded-euphoria/bin/euso.a
+          -lib /usr/local/threaded-euphoria/bin/eu.a
+          [bind]
+          -eub /usr/local/threaded-euphoria/bin/eub
+          EOF
+            cp -p ../makecfg.sh "${PKG_DIR}/"
+            chmod +x "${PKG_DIR}/makecfg.sh"
+          else
+            cat > "${PKG_DIR}/bin/eu.cfg" <<EOF
+          [all]
+          -eudir C:\\threaded-euphoria
+          -i C:\\threaded-euphoria\\include
+          [translate]
+          -arch ${CFG_ARCH}
+          -gcc
+          -com C:\\threaded-euphoria
+          -con
+          -lib C:\\threaded-euphoria\\bin\\eu.a
+          [bind]
+          -eub C:\\threaded-euphoria\\bin\\eub.exe
+          EOF
+            cp -p ../makecfg.bat "${PKG_DIR}/"
+          fi
+
+          cp -a ../demo/. "${PKG_DIR}/demo/"
+          cp -a ./ci-docs/. "${PKG_DIR}/docs/"
+          cp -a ../include/. "${PKG_DIR}/include/"
+          cp -p ../README.md ../LICENSE "${PKG_DIR}/"
+
+          if [[ "$PLATFORM" == linux-* ]]; then
+            tar -C /tmp -czf "${PKG_NAME}.tar.gz" "${PKG_DIR_NAME}"
+            echo "ARCHIVE=source/${PKG_NAME}.tar.gz" >> "$GITHUB_ENV"
+          else
+            (cd /tmp && zip -r9 "${OLDPWD}/${PKG_NAME}.zip" "${PKG_DIR_NAME}")
+            echo "ARCHIVE=source/${PKG_NAME}.zip" >> "$GITHUB_ENV"
+          fi
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: ${{ env.ARCHIVE }}
+          retention-days: 5
+
+  release:
+    name: Publish GitHub Release
+    needs: [build]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

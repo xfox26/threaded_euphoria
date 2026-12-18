@@ -139,7 +139,7 @@ int main(int argc, char **argv)
 #endif
     ;
     snprintf(tmp, MAX_PATH,
-			 "\"%s\" show --format=%s%%H%%n%%at%%n-1%%n%s > %s",
+			 "\"%s\" show -s --format=%s%%H%%n%%at%%n-1%%n%s > %s",
 			 hg_executable, clq, clq, cache_filename);
 
     if ((system_return_value = system(tmp)) != 0)

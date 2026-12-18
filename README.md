@@ -27,6 +27,28 @@
 
 ---
 
+## Installation (Prebuilt Release Archives)
+
+After downloading and extracting a release archive (`threaded-euphoria-*.tar.gz` or `.zip`):
+
+> **IMPORTANT — Configure `bin/eu.cfg` before first use:**
+> The default `bin/eu.cfg` inside the archive uses a placeholder installation path (`/usr/local/threaded-euphoria` on Linux, `C:\threaded-euphoria` on Windows). Run the included configuration script from the extracted root directory to automatically point `bin/eu.cfg` to your actual folder:
+>
+> - **Linux:**
+>   ```bash
+>   ./makecfg.sh
+>   ```
+>   *(Optionally pass `X86`, `X86_64`, `ARM`, or `ARM64` to override auto-detection.)*
+> - **Windows:**
+>   ```bat
+>   makecfg.bat
+>   ```
+>   *(Optionally pass `X86` or `X86_64` to override auto-detection.)*
+>
+> You can also edit `bin/eu.cfg` manually if you prefer a custom layout, and add `bin/` to your `PATH`. Run `eui -v` to verify (`Threaded Euphoria Interpreter ...`).
+
+---
+
 ## Quick Example
 
 ```euphoria

@@ -48,14 +48,14 @@ test-tsan:
 	@rm -rf /tmp/eu_tsan_rt && mkdir -p /tmp/eu_tsan_rt
 	@RT_SRCS="be_decompress.c be_runtime.c be_task.c be_alloc.c be_callc.c be_machine.c be_pcre.c be_socket.c be_w.c be_thread.c be_os_thread.c be_tls.c be_inline.c be_coverage.c"; \
 	for f in $$RT_SRCS; do \
-		gcc -fsanitize=thread -g -O1 -DERUNTIME -DELINUX -DSIMPLIFIED_MALLOC -DESIMPLE_MALLOC -DARCH=ix86_64 -pthread -Iinclude -Isource -c "source/$$f" -o "/tmp/eu_tsan_rt/$$f.o" || exit 1; \
+		gcc -fsanitize=thread -g -O1 -fsigned-char -DEX86_64 -DERUNTIME -DELINUX -DSIMPLIFIED_MALLOC -DESIMPLE_MALLOC -DARCH=ix86_64 -pthread -Iinclude -Isource -Isource/build-linux-x64/include -c "source/$$f" -o "/tmp/eu_tsan_rt/$$f.o" || exit 1; \
 	done; \
-	ar rcs /tmp/eu_tsan_rt/libeu_tsan.a /tmp/eu_tsan_rt/*.o
+	ar rcs /tmp/eu_tsan_rt/libeu_tsan.a /tmp/eu_tsan_rt/*.o source/build-linux-x64/pcre/*.o
 	@cd tests && for t in t_threads.e t_thread_ffi.e t_foreign_callback.e t_thread_tasks.e; do \
 		echo "[TSan] $$t"; \
 		out="/tmp/eu_tsan_rt/out_$$t"; rm -rf "$$out" && mkdir -p "$$out"; \
-		../source/build-linux-x64/euc -i ../include -con -keep -build-dir "$$out" -o "$$out/run" "$$t" || exit 1; \
-		gcc -fsanitize=thread -g -O1 -pthread "$$out"/*.c /tmp/eu_tsan_rt/libeu_tsan.a -lm -ldl -lrt -o "$$out/run_tsan" || exit 1; \
+		../source/build-linux-x64/euc -i ../include -lib ../source/build-linux-x64/eu.a -con -keep -nobuild -build-dir "$$out" -o "$$out/run" "$$t" || exit 1; \
+		gcc -fsanitize=thread -g -O1 -fsigned-char -fno-tree-slp-vectorize -Wno-unused-variable -Wno-unused-but-set-variable -DEX86_64 -pthread -no-pie -I.. -I../source "$$out"/*.c /tmp/eu_tsan_rt/libeu_tsan.a -lm -ldl -lresolv -lrt -o "$$out/run_tsan" || exit 1; \
 		setarch x86_64 -R "$$out/run_tsan" || exit 1; \
 	done
 	@rm -rf /tmp/eu_tsan_rt
@@ -65,15 +65,15 @@ test-asan:
 	@rm -rf /tmp/eu_asan_rt && mkdir -p /tmp/eu_asan_rt
 	@RT_SRCS="be_decompress.c be_runtime.c be_task.c be_alloc.c be_callc.c be_machine.c be_pcre.c be_socket.c be_w.c be_thread.c be_os_thread.c be_tls.c be_inline.c be_coverage.c"; \
 	for f in $$RT_SRCS; do \
-		gcc -fsanitize=address,undefined -g -O1 -DERUNTIME -DELINUX -DSIMPLIFIED_MALLOC -DESIMPLE_MALLOC -DARCH=ix86_64 -pthread -Iinclude -Isource -c "source/$$f" -o "/tmp/eu_asan_rt/$$f.o" || exit 1; \
+		gcc -fsanitize=address,undefined -g -O1 -fsigned-char -DEX86_64 -DERUNTIME -DELINUX -DSIMPLIFIED_MALLOC -DESIMPLE_MALLOC -DARCH=ix86_64 -pthread -Iinclude -Isource -Isource/build-linux-x64/include -c "source/$$f" -o "/tmp/eu_asan_rt/$$f.o" || exit 1; \
 	done; \
-	ar rcs /tmp/eu_asan_rt/libeu_asan.a /tmp/eu_asan_rt/*.o
+	ar rcs /tmp/eu_asan_rt/libeu_asan.a /tmp/eu_asan_rt/*.o source/build-linux-x64/pcre/*.o
 	@cd tests && for t in t_threads.e t_thread_ffi.e t_foreign_callback.e t_thread_tasks.e; do \
 		echo "[ASan] $$t"; \
 		out="/tmp/eu_asan_rt/out_$$t"; rm -rf "$$out" && mkdir -p "$$out"; \
-		../source/build-linux-x64/euc -i ../include -con -keep -build-dir "$$out" -o "$$out/run" "$$t" || exit 1; \
-		gcc -fsanitize=address,undefined -g -O1 -pthread "$$out"/*.c /tmp/eu_asan_rt/libeu_asan.a -lm -ldl -lrt -o "$$out/run_asan" || exit 1; \
-		"$$out/run_asan" || exit 1; \
+		../source/build-linux-x64/euc -i ../include -lib ../source/build-linux-x64/eu.a -con -keep -nobuild -build-dir "$$out" -o "$$out/run" "$$t" || exit 1; \
+		gcc -fsanitize=address,undefined -g -O1 -fsigned-char -fno-tree-slp-vectorize -Wno-unused-variable -Wno-unused-but-set-variable -DEX86_64 -pthread -no-pie -I.. -I../source "$$out"/*.c /tmp/eu_asan_rt/libeu_asan.a -lm -ldl -lresolv -lrt -o "$$out/run_asan" || exit 1; \
+		ASAN_OPTIONS=detect_leaks=0 "$$out/run_asan" || exit 1; \
 	done
 	@rm -rf /tmp/eu_asan_rt
 

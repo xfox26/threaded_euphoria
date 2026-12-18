@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Correção do CI/CD (`make test-tsan` e `make test-asan`) + Fix UBSan em `be_runtime.c`
+- **`Makefile` (`test-tsan` e `test-asan`):** adicionados `-DEX86_64`, `-fsigned-char`, `-Isource/build-linux-x64/include`, objetos `source/build-linux-x64/pcre/*.o`, `-lib ../source/build-linux-x64/eu.a -nobuild` no `euc`, `-I.. -I../source -no-pie -lresolv -fno-tree-slp-vectorize` na compilação dos testes e `ASAN_OPTIONS=detect_leaks=0` (evitando falsos positivos do LeakSanitizer nas alocações de tempo de vida do processo). Corrige a falha `#error "Missing required architecture macros."` em `source/be_callc.c:60` no GitHub Actions.
+- **`source/be_runtime.c:2207`:** cast dos operandos da macro `V(a,b)` do PRNG para `uint32_t`, eliminando UB de *left shift* assinado detectado pelo UBSan.
+- **Verificação local:** `make test-tsan` **4/4 PASS** (0 *data races*) e `make test-asan` **4/4 PASS** (0 erros ASan/UBSan).
+
 ### Fases 4C + 4D + 4E (Modernização) — `std/process.e`, `std/sync/map.e` e `thread_dump()`
 - **4C (`include/std/process.e`):** `process_run(cmd, timeout_sec = -1, on_chunk_rid = -1)` sem arquivos temporários, com 2 threads leitoras (`stdout`/`stderr`), canal unificado, `cancel_token` e captura de `exit_code` (`waitpid` / `GetExitCodeProcess`).
 - **4D (`include/std/sync/map.e`):** mapa concorrente sharded (default 16 shards, `mutex_*` + `shared_*`) com `smap_create`, `smap_set`, `smap_get`, `smap_has`, `smap_delete`, `smap_add`, `smap_len`, `smap_keys`, `smap_clear`, `smap_destroy`.

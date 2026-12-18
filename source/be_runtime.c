@@ -2204,7 +2204,7 @@ object De_floor(d_ptr a)
 		return (object)NewDouble(temp);
 }
 
-#define V(a,b) ((((a) << 1) | (a & 0x1)) ^ ((((b) >> 14) & 0x0000FFFF) | ((b) << 18)))
+#define V(a,b) (((((uint32_t)(a)) << 1) | ((uint32_t)(a) & 0x1u)) ^ ((((uint32_t)(b) >> 14) & 0x0000FFFFu) | ((uint32_t)(b) << 18)))
 
 #define prim1 ((int32_t)2147483563)
 #define prim2 ((int32_t)2147483399)

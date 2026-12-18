@@ -6,6 +6,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-18
 
+### Fase 1 (Modernização) — Limpeza de Legado, `.vscode` e `docs/THREADING.md`
+- **Legado removido:** `.hgeol`, `.hgignore`, `source/.hgeol`, `file_id.diz`, `source/Makefile.wat`, `packaging/win32/euphoria-ow.iss`, `packaging/win32/setenv-ow.bat`, e empacotadores antigos `packaging/{archlinux,debian,osx,slackware}/`.
+- **Referências limpas:** removidas entradas de `file_id.diz` em `packaging/win32/euphoria.iss`; limpo `.vscode/settings.json` (removidos `*.wat`, `**/.hgeol`, `**/.hgignore`).
+- **Resíduos locais removidos:** `ex.err`, `License.txt`, `include/std/thread - Copia.e:Zone.Identifier`, `tests/example.log`.
+- **Documentação comunitária:** criado `docs/THREADING.md` (em inglês) cobrindo modelo `_Thread_local`, API de `std/thread.e` e `std/try.e`, FFI/callbacks com auto-attach e boas práticas (complementando `project_docs/`).
+- **Validação:** 8/8 suítes de concorrência/segurança (`t_threads.e`, `t_thread_errors.e`, `t_thread_ffi.e`, `t_thread_pool.e`, `t_thread_tasks.e`, `t_foreign_callback.e`, `t_try.e`, `t_int_opt_safety.e`) passaram em `eui`.
+
 ### Otimização do `ST-08` (`multi_global_rw_hotloop` no `euc`) — `INS-045`
 - **Diagnóstico A/B (desmontagem `objdump` + microbenchmark):** identificadas 2 causas distintas para a regressão `2.04x–3.03x` no `euc`:
   1. **Dupla indireção no Windows (`_WIN32`):** `EU_RT_PUB->f_user_globals` relia TEB + ponteiro a cada acesso global (`26.9 ms` → `13.9 ms` no Win64 só com *hoisting*).

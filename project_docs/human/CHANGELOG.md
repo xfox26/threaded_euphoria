@@ -4,6 +4,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-19
+
+### Documentação Unificada do Bundle (`tools/build_bundle_docs.py`)
+- Adicionado `tools/build_bundle_docs.py` (stdlib Python, zero dependências) para gerar documentação HTML unificada dos módulos do Bundle (`docs/ext/index.html`, `docs/ext/<nome>/{index,api,threading}.html` e `docs/ext/INDEX.md`) reutilizando o mesmo layout e `style.css` do manual offline base (`docs/offline-template.html`), além de injetar o link `Extensions` no `docs/index.html`.
+- Conectado ao estágio `assemble-bundle` de `.github/workflows/euphoria.yml`.
+
 ## 2026-12-18
 
 ### Correção do CI/CD (`make test-tsan` e `make test-asan`) + Fix UBSan em `be_runtime.c`

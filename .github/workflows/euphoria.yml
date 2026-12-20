@@ -309,6 +309,10 @@ jobs:
             fi
           done
 
+          if [ -f tools/build_bundle_docs.py ]; then
+            python3 tools/build_bundle_docs.py --root "$ROOT_DIR"
+          fi
+
           mkdir -p work/bundle_out
           if [[ "$PLATFORM" == linux-* ]]; then
             OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"

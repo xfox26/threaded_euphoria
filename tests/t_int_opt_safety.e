@@ -373,4 +373,52 @@ test_equal("BUG-008 call_func saved value preserved", 29, bug008_saved)
 test_equal("BUG-008 call_func value after += 1", 30, g_b8b)
 bug008_saved = 0
 
+-- 11. BUG-009 regression: unused parameters (U_UNUSED) must still be DeRef'd on
+--     exit in euc, including noop destructors chained with saving destructors.
+integer bug009_noop_cnt = 0
+procedure on_obj_dtor_noop(object unused_x)
+	bug009_noop_cnt += 1
+end procedure
+
+procedure unused_seq_proc(sequence unused_s)
+	bug009_noop_cnt += 1
+end procedure
+
+procedure unused_int_proc(integer unused_i)
+	bug009_noop_cnt += 1
+end procedure
+
+-- Order A: noop runs after save (save_dtor registered first, chained LIFO)
+bug008_cnt = 0
+bug008_saved = -999
+bug009_noop_cnt = 0
+object g_b9a = delete_routine(31, routine_id("on_obj_dtor_save"))
+g_b9a = delete_routine(g_b9a, routine_id("on_obj_dtor_noop"))
+g_b9a = 0
+test_equal("BUG-009 chain A save fired", 1, bug008_cnt)
+test_equal("BUG-009 chain A noop fired", 1, bug009_noop_cnt)
+test_equal("BUG-009 chain A saved value preserved", 31, bug008_saved)
+bug008_saved = 0
+
+-- Order B: save runs after noop (noop_dtor registered first, chained LIFO)
+bug008_cnt = 0
+bug008_saved = -999
+bug009_noop_cnt = 0
+object g_b9b = delete_routine(37, routine_id("on_obj_dtor_noop"))
+g_b9b = delete_routine(g_b9b, routine_id("on_obj_dtor_save"))
+g_b9b = 0
+test_equal("BUG-009 chain B save fired", 1, bug008_cnt)
+test_equal("BUG-009 chain B noop fired", 1, bug009_noop_cnt)
+test_equal("BUG-009 chain B saved value preserved", 37, bug008_saved)
+bug008_saved = 0
+
+-- Direct calls with unused sequence and integer parameters
+bug009_noop_cnt = 0
+sequence b9_seq = {1, 2, 3}
+unused_seq_proc(b9_seq)
+unused_seq_proc(b9_seq)
+unused_int_proc(5)
+unused_int_proc(6)
+test_equal("BUG-009 unused param calls executed", 4, bug009_noop_cnt)
+
 test_report()

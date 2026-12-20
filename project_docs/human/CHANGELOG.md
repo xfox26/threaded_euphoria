@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-19
 
+### Correção `[BUG-009]` (`INS-049`) — Leak de `refcount` em Parâmetros `U_UNUSED` no `euc`
+- **Causa-raiz:** `opPROC()`, `call_proc`/`call_func` e `udt_clean_rt` sempre transferem 1 referência para cada parâmetro, mas `exit_block()` (`source/compile.e:4949`) pulava `CDeRef()` para qualquer símbolo `U_UNUSED`, incluindo parâmetros de rotina não usados (e destrutores `noop_dtor`).
+- **Correção:** incluídos parâmetros `U_UNUSED` (`sym_usage(sym) = U_UNUSED and IsParameter(sym)`) em `exit_block()`. Variáveis locais não inicializadas e variáveis de `inline.e` (`U_USED` e `varnum >= S_NUM_ARGS`) não são afetadas.
+- **Codegen verificado:** `_1noop_dtor(object)` emite `DeRef(...)`, `_1unused_seq(sequence)` emite `DeRefDSi(...)` e `_1unused_int(integer)` não emite `DeRef` (**0% de overhead**).
+- **Testes & validação:** adicionada a seção 11 em `tests/t_int_opt_safety.e` (destrutores encadeados `[save, noop]` e `[noop, save]` + chamadas diretas `sequence`/`integer`); recompilados `build-eubin/euc`, `build-linux-x64/euc` e `build-windows-x64/euc.exe`. **PASS** em teste de vazamento 100k × 1024 elementos (`cnt=500000 MaxRSS_KB=11560`), Linux `eui`/`euc` `t_int_opt_safety.e`, `t_delete.e`, `t_937.e`, `t_autoclose.e`, Windows x64 `eui.exe -batch`, `t_int_opt_safety.exe` inteiro cross-traduzido no Windows x64 e `make test-asan` (4/4).
+
 ### Correção `[BUG-008]` e `[RISK-005]` (`INS-048`) — UAF em `udt_clean_rt()` e Protótipos C23
 - **`[BUG-008]` (`source/be_runtime.c:1374`):** quando `pre_ref == 0`, `udt_clean_rt()` (usado pelo `euc`) fazia `ref -= 2` após chamar `rt00[rid].addr(o)`. Como a rotina traduzida emite `DeRef(_x)` ao retornar (`-1`), isso derrubava `ref` para `0` se o destrutor salvasse o parâmetro (`FreeD` prematuro / use-after-free) ou para `-1` se apenas lesse `x` (leak, pois `de_reference` checa `a->ref != 0`). Alterado para `ref -= 1;` (mantendo `udt_clean()` do interpretador em `-= 2`, pois `CALL_PROC` já equilibra o próprio par `RefDS`/`DeRef`).
 - **`[RISK-005]` (`source/compile.e:7814-7873`):** atualizadas as declarações geradas de `init_literal`, `init_literalN` e `sqrt` para protótipos ANSI/C23 completos (`void init_literal(void)`, `extern double sqrt(double);`, `extern void init_literalN(void);`, `void init_literalN(void)`), eliminando erros `conflicting types` sob GCC 15 (`-std=gnu23`).

@@ -4945,8 +4945,12 @@ procedure exit_block( symtab_index block, integer no_value = 1, integer except_s
 	integer deref = 1
 
 	while sym != 0 with entry do
+		-- BUG-009: callers (opPROC, call_proc/func, udt_clean_rt) always transfer
+		-- a reference for parameters, so U_UNUSED parameters must still be DeRef'd
+		-- on exit to keep refcounts balanced (and avoid leaks in noop destructors).
 		if sym != except_sym
-		and not find( sym_usage( sym ), {U_UNUSED, U_DELETED}) then
+		and (not find( sym_usage( sym ), {U_UNUSED, U_DELETED})
+			or (sym_usage( sym ) = U_UNUSED and IsParameter( sym ))) then
 
 			ifdef DEBUG then
 				c_puts(sprintf("\n// block var %s\n", {sym_name(sym)}))

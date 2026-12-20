@@ -342,4 +342,35 @@ test_equal("BUG-007 non-inlined dtor fired on += 1", 1, dtor_count)
 test_equal("BUG-007 non-inlined dtor received 17", 17, dtor_last_val)
 test_equal("BUG-007 non-inlined value after += 1", 18, g_ni)
 
+-- 10. BUG-008 regression: destructor saving its object parameter must not trigger
+--     use-after-free in euc's udt_clean_rt() (direct and via call_func).
+object bug008_saved = -999
+integer bug008_cnt = 0
+procedure on_obj_dtor_save(object x)
+	bug008_cnt += 1
+	bug008_saved = x
+end procedure
+
+function mk_bug008_obj(integer v)
+	return delete_routine(v, routine_id("on_obj_dtor_save"))
+end function
+
+bug008_cnt = 0
+bug008_saved = -999
+integer g_b8a = mk_bug008_obj(23)
+g_b8a += 1
+test_equal("BUG-008 direct dtor fired", 1, bug008_cnt)
+test_equal("BUG-008 direct saved value preserved", 23, bug008_saved)
+test_equal("BUG-008 direct value after += 1", 24, g_b8a)
+bug008_saved = 0
+
+bug008_cnt = 0
+bug008_saved = -999
+integer g_b8b = call_func(routine_id("mk_bug008_obj"), {29})
+g_b8b += 1
+test_equal("BUG-008 call_func dtor fired", 1, bug008_cnt)
+test_equal("BUG-008 call_func saved value preserved", 29, bug008_saved)
+test_equal("BUG-008 call_func value after += 1", 30, g_b8b)
+bug008_saved = 0
+
 test_report()

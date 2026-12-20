@@ -7811,8 +7811,8 @@ procedure BackEnd(atom ignore)
 	DeclareNameSpaceList()
 	DeclareTlsHooks()
 
-	c_stmt0("void init_literal()\n{\n")
-	c_stmt0("extern double sqrt();\n")
+	c_stmt0("void init_literal(void)\n{\n")
+	c_stmt0("extern double sqrt(double);\n")
 	c_stmt0("setran(); /* initialize random generator seeds */\n")
 
 	-- initialize the (non-integer) literals
@@ -7824,7 +7824,7 @@ procedure BackEnd(atom ignore)
 		if tp_count > INIT_CHUNK then
 			-- close current .c and start a new one
 			c_stmt0("extern void init_literal")
-			c_printf("%d();\n", init_name_num)
+			c_printf("%d(void);\n", init_name_num)
 			c_stmt0("init_literal")
 			c_printf("%d();\n", init_name_num)
 			c_stmt0("}\n")
@@ -7832,9 +7832,9 @@ procedure BackEnd(atom ignore)
 			new_c_file(init_name)
 			add_file(init_name)
 			c_stmt0("void init_literal")
-			c_printf("%d()\n", init_name_num)
+			c_printf("%d(void)\n", init_name_num)
 			c_stmt0("{\n")
-			c_stmt0("extern double sqrt();\n")
+			c_stmt0("extern double sqrt(double);\n")
 			init_name_num += 1
 			tp_count = 0
 		end if
@@ -7860,7 +7860,7 @@ procedure BackEnd(atom ignore)
 			if tp_count > INIT_CHUNK then
 				-- close current .c and start a new one
 				c_stmt0("extern void init_literal")
-				c_printf("%d();\n", init_name_num)
+				c_printf("%d(void);\n", init_name_num)
 				c_stmt0("init_literal")
 				c_printf("%d();\n", init_name_num)
 				c_stmt0("}\n")
@@ -7868,9 +7868,9 @@ procedure BackEnd(atom ignore)
 				new_c_file(init_name)
 				add_file(init_name)
 				c_stmt0("void init_literal")
-				c_printf("%d()\n", init_name_num)
+				c_printf("%d(void)\n", init_name_num)
 				c_stmt0("{\n")
-				c_stmt0("extern double sqrt();\n")
+				c_stmt0("extern double sqrt(double);\n")
 				init_name_num += 1
 				tp_count = 0
 			end if

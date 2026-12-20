@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-19
 
+### Correção `[BUG-008]` e `[RISK-005]` (`INS-048`) — UAF em `udt_clean_rt()` e Protótipos C23
+- **`[BUG-008]` (`source/be_runtime.c:1374`):** quando `pre_ref == 0`, `udt_clean_rt()` (usado pelo `euc`) fazia `ref -= 2` após chamar `rt00[rid].addr(o)`. Como a rotina traduzida emite `DeRef(_x)` ao retornar (`-1`), isso derrubava `ref` para `0` se o destrutor salvasse o parâmetro (`FreeD` prematuro / use-after-free) ou para `-1` se apenas lesse `x` (leak, pois `de_reference` checa `a->ref != 0`). Alterado para `ref -= 1;` (mantendo `udt_clean()` do interpretador em `-= 2`, pois `CALL_PROC` já equilibra o próprio par `RefDS`/`DeRef`).
+- **`[RISK-005]` (`source/compile.e:7814-7873`):** atualizadas as declarações geradas de `init_literal`, `init_literalN` e `sqrt` para protótipos ANSI/C23 completos (`void init_literal(void)`, `extern double sqrt(double);`, `extern void init_literalN(void);`, `void init_literalN(void)`), eliminando erros `conflicting types` sob GCC 15 (`-std=gnu23`).
+- **Testes & validação:** adicionada a seção 10 (`BUG-008`, `on_obj_dtor_save` direto e via `call_func`) em `tests/t_int_opt_safety.e`; recompilados `eubin`, `linux-x64` e `windows-x64`. **PASS** em Linux `eui`/`euc` `t_int_opt_safety.e`, `gcc -std=gnu23 -c init-.c`, Linux `euc` `t_delete.e`, Windows x64 `eui.exe -batch`, `t_int_opt_safety.exe` inteiro cross-traduzido no Windows x64 e `make test-asan` (4/4).
+- **Achado separado pré-existente (`source/compile.e:4949`):** `opPROC()` sempre emite `RefDS`/`CRef` para argumentos, mas `exit_block()` omite `CDeRef` para parâmetros `U_UNUSED` (não utilizados), gerando leak de 1 referência em chamadas não-inlinadas com parâmetro não usado (antes mascarado pelo `-= 2` em `udt_clean_rt`). Registrado para correção isolada.
+
 ### Correção `[BUG-007]` (`INS-047`) — `HasDelete()` em Funções Não-Inlinadas com `delete_routine()`
 - **Causa-raiz dupla (afetava Linux e Windows):**
   1. `source/compile.e:opDELETE_ROUTINE` (branch `else`, argumento não-literal): não chamava `SetBBType(target, ..., 1)`.

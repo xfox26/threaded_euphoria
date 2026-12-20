@@ -1372,7 +1372,10 @@ void udt_clean_rt( object o, int rid ){
 	}
 
 	if( pre_ref == 0 ){
-		SEQ_PTR( o )->ref -= 2;
+		/* BUG-008: callee consumes 1 ref on its parameter (DeRef at return);
+		 * caller only releases its own 1 guard ref so a reference saved inside
+		 * the destructor keeps ref >= 1 and prevents premature FreeD/UAF. */
+		SEQ_PTR( o )->ref -= 1;
 	}
 }
 

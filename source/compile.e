@@ -6525,6 +6525,20 @@ procedure opDELETE_ROUTINE()
 
 			end if
 		end if
+
+		-- BUG-007: ensure non-literal delete_routine() marks target with has_delete=1
+		-- so opRETURNF propagates S_HAS_DELETE to non-inlined functions and callers.
+		integer dt_type = GType(target)
+		if TypeIs(obj, TYPE_INTEGER) then
+			dt_type = TYPE_DOUBLE
+		elsif TypeIs(obj, TYPE_ATOM) then
+			dt_type = TYPE_ATOM
+		elsif TypeIs(obj, TYPE_SEQUENCE) then
+			dt_type = TYPE_SEQUENCE
+		elsif dt_type = TYPE_NULL then
+			dt_type = TYPE_OBJECT
+		end if
+		SetBBType(target, dt_type, novalue, SeqElem(obj), 1)
 	end if
 	dispose_temps( pc+1, 2, SAVE_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+3], NEW_REFERENCE )

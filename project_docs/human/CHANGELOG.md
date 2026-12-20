@@ -6,6 +6,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-19
 
+### Correção `[BUG-007]` (`INS-047`) — `HasDelete()` em Funções Não-Inlinadas com `delete_routine()`
+- **Causa-raiz dupla (afetava Linux e Windows):**
+  1. `source/compile.e:opDELETE_ROUTINE` (branch `else`, argumento não-literal): não chamava `SetBBType(target, ..., 1)`.
+  2. `source/c_decl.e:HasDelete(s)`: consultava `BB_info` inclusive para símbolos `FUNC`/`TYPE`, deixando a entrada `dummy_bb` (`BB_TYPE = TYPE_NULL`, `BB_DELETE = 0`) criada pelo `opFUNC` mascarar `SymTab[sub][S_HAS_DELETE] = 1`.
+- **Correção:** fix cirúrgico em `c_decl.e:272` e `compile.e:6529` (**0% de perda** para código sem `delete_routine`).
+- **Testes & validação:** adicionado `make_dtor_int_noinline()` em `tests/t_int_opt_safety.e`; recompilados `eubin`, `linux-x64` e `windows-x64` (`translator`). **100% PASS** em Linux `eui`/`euc` (`t_int_opt_safety.e` 79/79, `t_937.e`, `t_autoclose.e`), Windows x64 `eui.exe -batch` e **`t_int_opt_safety.exe` inteiro cross-traduzido no Windows x64**.
+
 ### Correção `[BUG-006]` (`INS-046`) — Overflow de Multiplicação Inteira 64-bit (`compile.e` + `be_execute.c`)
 - **Causa-raiz real:** `source/compile.e:1792` (`generalcode64`) e `source/be_execute.c:3643` (`L_MULTIPLY`) testavam `IS_ATOM_INT(p128)` em um produto `int128_t` cru — mas `IS_ATOM_INT(ob)` só verifica `ob > NOVALUE`, sem checar `<= MAXINT`. Produtos em `[2^62, 2^63 - 1]` (ex.: `922337203685477580 * 10`) escapavam da promoção para `NewDouble()` e sofriam *wrap* para `-2^63` na soma seguinte (afetando tanto literais em `scanner.e` quanto qualquer multiplicação 64-bit).
 - **Correção (Opção B):** substituído por `__builtin_mul_overflow((intptr_t)a, (intptr_t)b, &p64) || (object)((uintptr_t)p64 + (uintptr_t)HIGH_BITS) >= 0` (mantendo `int128_t` apenas no caminho frio `NewDouble`), com fallback `p128 < MININT || p128 > MAXINT`.

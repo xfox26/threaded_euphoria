@@ -270,10 +270,21 @@ export function GDelete()
 end function
 
 export function HasDelete( symtab_index s )
-
+	if SymTab[s][S_TOKEN] = FUNC or SymTab[s][S_TOKEN] = TYPE then
+		if length(SymTab[s]) >= S_HAS_DELETE then
+			return SymTab[s][S_HAS_DELETE]
+		end if
+		return 0
+	end if
 	for i = length(BB_info) to 1 by -1 do
 		if BB_info[i][BB_VAR] = s then
-			return BB_info[i][BB_DELETE]
+			if BB_info[i][BB_DELETE] then
+				return 1
+			end if
+			if BB_info[i][BB_TYPE] = TYPE_NULL then
+				exit -- dummy_bb read-only entry: fall through to SymTab
+			end if
+			return 0
 		end if
 	end for
 	if length(SymTab[s]) < S_HAS_DELETE then

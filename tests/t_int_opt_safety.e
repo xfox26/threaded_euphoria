@@ -323,4 +323,23 @@ ifdef BITS64 then
 	test_equal("BUG-006 dyn MININT-1 (NOVALUE) exact", -4611686018427387905.0, dyn_mul_add(-4611686018427387904, 1, -1))
 end ifdef
 
+-- 9. BUG-007 regression: non-inlined function returning delete_routine(var, rid)
+--    assigned to integer followed by += 1 must preserve boxed d_ptr guard.
+function make_dtor_int_noinline(integer v)
+	if v = -999999 then return 0 end if
+	if v = -999998 then return 1 end if
+	if v = -999997 then return 2 end if
+	if v = -999996 then return 3 end if
+	if v = -999995 then return 4 end if
+	if v = -999994 then return 5 end if
+	return delete_routine(v, routine_id("on_int_dtor"))
+end function
+
+reset_dtor()
+integer g_ni = make_dtor_int_noinline(17)
+g_ni += 1
+test_equal("BUG-007 non-inlined dtor fired on += 1", 1, dtor_count)
+test_equal("BUG-007 non-inlined dtor received 17", 17, dtor_last_val)
+test_equal("BUG-007 non-inlined value after += 1", 18, g_ni)
+
 test_report()

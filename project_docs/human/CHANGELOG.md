@@ -6,6 +6,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-19
 
+### Correção `[BUG-006]` (`INS-046`) — Overflow de Multiplicação Inteira 64-bit (`compile.e` + `be_execute.c`)
+- **Causa-raiz real:** `source/compile.e:1792` (`generalcode64`) e `source/be_execute.c:3643` (`L_MULTIPLY`) testavam `IS_ATOM_INT(p128)` em um produto `int128_t` cru — mas `IS_ATOM_INT(ob)` só verifica `ob > NOVALUE`, sem checar `<= MAXINT`. Produtos em `[2^62, 2^63 - 1]` (ex.: `922337203685477580 * 10`) escapavam da promoção para `NewDouble()` e sofriam *wrap* para `-2^63` na soma seguinte (afetando tanto literais em `scanner.e` quanto qualquer multiplicação 64-bit).
+- **Correção (Opção B):** substituído por `__builtin_mul_overflow((intptr_t)a, (intptr_t)b, &p64) || (object)((uintptr_t)p64 + (uintptr_t)HIGH_BITS) >= 0` (mantendo `int128_t` apenas no caminho frio `NewDouble`), com fallback `p128 < MININT || p128 > MAXINT`.
+- **Testes:** adicionados 15 testes de regressão `BUG-006` em `tests/t_int_opt_safety.e` (`ifdef BITS64`). Recompilados `eubin`, `linux-x64` e `windows-x64`.
+- **Validação:** Linux `eui` + `euc` `t_int_opt_safety.e` PASS; `make test-threads` **13/13 PASS**; `TSan` **4/4** (0 races); `ASan` **4/4** (0 erros); Windows x64 `eui.exe -batch t_int_opt_safety.e` PASS; Windows x64 cross-translated `mini.exe` (`BUG-006` dinâmico + literais) PASS.
+- **Achado paralelo registrado (`[BUG-007]` no `eu-ecosystem`):** `euc -plat WINDOWS -arch X86_64` emitiu `_1g_d += 1` sem `IS_ATOM_INT` guard em `t_int_opt_safety.e:61` (enquanto Linux `euc` emitiu o guard corretamente) — mantido fora deste commit para investigação isolada.
+
 ### Documentação Unificada do Bundle (`tools/build_bundle_docs.py`)
 - Adicionado `tools/build_bundle_docs.py` (stdlib Python, zero dependências) para gerar documentação HTML unificada dos módulos do Bundle (`docs/ext/index.html`, `docs/ext/<nome>/{index,api,threading}.html` e `docs/ext/INDEX.md`) reutilizando o mesmo layout e `style.css` do manual offline base (`docs/offline-template.html`), além de injetar o link `Extensions` no `docs/index.html`.
 - Conectado ao estágio `assemble-bundle` de `.github/workflows/euphoria.yml`.

@@ -3639,14 +3639,26 @@ void do_exec(intptr_t *start_pc)
 
 #if INT64_MAX == INTPTR_MAX
 					{
-						int128_t product = (int128_t)c * (int128_t)b;
-						if( product == (int128_t)( a = (intptr_t)product ) && IS_ATOM_INT( product ) ){
-							top = MAKE_INT( a );
+#if defined(__GNUC__) || defined(__clang__)
+						intptr_t prod64;
+						if (!__builtin_mul_overflow((intptr_t)c, (intptr_t)b, &prod64) &&
+						    (object)((uintptr_t)prod64 + (uintptr_t)HIGH_BITS) < 0) {
+							top = MAKE_INT(prod64);
 						}
-						else{
+						else {
 							tpc = pc;
-							top = NewDouble( (eudouble) product );
+							top = NewDouble((eudouble)((int128_t)c * (int128_t)b));
 						}
+#else
+						int128_t product = (int128_t)c * (int128_t)b;
+						if (product >= MININT && product <= MAXINT) {
+							top = MAKE_INT((intptr_t)product);
+						}
+						else {
+							tpc = pc;
+							top = NewDouble((eudouble)product);
+						}
+#endif
 					}
 					
 #else

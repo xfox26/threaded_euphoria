@@ -1788,10 +1788,20 @@ function IntegerMultiply(integer a, integer b)
     "}\n"
 	
 	sequence generalcode64 =
-			 "{\nint128_t p128 = (int128_t)@2 * (int128_t)@3;\n" &
-			 "if( p128 != (int128_t)(@1 = (intptr_t)p128) || !IS_ATOM_INT( p128 ) ){\n" &
+			 "{\n#if defined(__GNUC__) || defined(__clang__)\n" &
+			 "intptr_t p64;\n" &
+			 "if( __builtin_mul_overflow((intptr_t)@2, (intptr_t)@3, &p64) || " &
+			 "(object)((uintptr_t)p64 + (uintptr_t)HIGH_BITS) >= 0 ){\n" &
+			 "@1 = NewDouble( (eudouble)((int128_t)@2 * (int128_t)@3) );\n" &
+			 "}\nelse{\n" &
+			 "@1 = p64;\n" &
+			 "}\n#else\n" &
+			 "int128_t p128 = (int128_t)@2 * (int128_t)@3;\n" &
+			 "if( p128 < MININT || p128 > MAXINT ){\n" &
 			 "@1 = NewDouble( (eudouble)p128 );\n" &
-			 "}\n}\n"
+			 "}\nelse{\n" &
+			 "@1 = (intptr_t)p128;\n" &
+			 "}\n#endif\n}\n"
 	
 	if range_lap32[2] < 30 and range_lap64[2] < 62 then
 	    -- product must be integer

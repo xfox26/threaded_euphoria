@@ -292,4 +292,35 @@ reset_dtor()
 test_ins039_header_exprs_skipped()
 test_equal("INS-039 header exprs skipped count", 3, dtor_count)
 
+-- 8. BUG-006 regression: 64-bit integer multiplication in [2^62, 2^63-1] / [-2^63, -2^62-1]
+--    and integer literals >= 2^63 without `.0`
+ifdef BITS64 then
+	function dyn_mul_add(integer a, integer b, integer c)
+		atom prod = a * b
+		return prod + c
+	end function
+
+	atom lit_pos = 9223372036854775808
+	atom lit_neg = -9223372036854775808
+	atom lit_neg_m1 = -9223372036854775809
+	atom lit_max_i64 = 9223372036854775807
+	test_true("BUG-006 literal +2^63 is positive", lit_pos > 0)
+	test_equal("BUG-006 literal +2^63 equals float", 9223372036854775808.0, lit_pos)
+	test_true("BUG-006 literal -2^63 is negative", lit_neg < 0)
+	test_equal("BUG-006 literal -2^63 equals float", -9223372036854775808.0, lit_neg)
+	test_true("BUG-006 literal -2^63-1 is negative", lit_neg_m1 < 0)
+	test_equal("BUG-006 literal -2^63-1 equals float", -9223372036854775809.0, lit_neg_m1)
+	test_equal("BUG-006 literal INT64_MAX exact", 9223372036854775807.0, lit_max_i64)
+	test_equal("BUG-006 literal UINT64_MAX exact", 18446744073709551615.0, 0xFFFFFFFFFFFFFFFF)
+
+	test_equal("BUG-006 dyn 922337203685477580*10+8", 9223372036854775808.0, dyn_mul_add(922337203685477580, 10, 8))
+	test_equal("BUG-006 dyn -922337203685477580*10-8", -9223372036854775808.0, dyn_mul_add(-922337203685477580, 10, -8))
+	test_equal("BUG-006 dyn MAXINT*2", 9223372036854775806.0, dyn_mul_add(4611686018427387903, 2, 0))
+	test_equal("BUG-006 dyn MININT*2", -9223372036854775808.0, dyn_mul_add(-4611686018427387904, 2, 0))
+	test_equal("BUG-006 dyn MININT*-1", 4611686018427387904.0, dyn_mul_add(-4611686018427387904, -1, 0))
+	test_true("BUG-006 dyn MININT*MININT positive overflow", dyn_mul_add(-4611686018427387904, -4611686018427387904, 0) > 0)
+	test_equal("BUG-006 dyn MAXINT+1 exact", 4611686018427387904.0, dyn_mul_add(4611686018427387903, 1, 1))
+	test_equal("BUG-006 dyn MININT-1 (NOVALUE) exact", -4611686018427387905.0, dyn_mul_add(-4611686018427387904, 1, -1))
+end ifdef
+
 test_report()

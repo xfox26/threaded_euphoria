@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-20
 
+### Correção `INS-054` — Entry Point `DllMain` em DLLs MinGW-w64 (`euc -dll`)
+- **Causa-raiz:** em DLLs Windows compiladas com MinGW-w64, `DllMainCRTStartup` chama `DllMain`, não `LibMain` (`source/compile.e:7487`), deixando `EuInit()`/`EuUninit()` sem execução automática em `DLL_PROCESS_ATTACH`/`DLL_PROCESS_DETACH`.
+- **Correção (`source/compile.e:7482-7502,7644`):** emitido `BOOL WINAPI DllMain(HINSTANCE hDLL, DWORD Reason, LPVOID Reserved)` sob `#if defined(__GNUC__)` (mantendo `LibMain` para compiladores legados), chamando `EuInit()` em `DLL_PROCESS_ATTACH` e `EuUninit()` em `DLL_PROCESS_DETACH && Reserved == NULL`; atualizado `int EuInit()` para `int EuInit(void)`.
+- **Validação:** recompilados `build-eubin/euc`, `build-linux-x64/euc` e `build-windows-x64/euc.exe`. **PASS** em `libfull_w64.dll` (exporta `DllMain` ao lado de `EuInit`/`EuUninit`, inicializa literal `double`, `sequence` global e `delete_routine`, retorna `compute_with_globals(10) = 19`, dispara `DLL_DTOR_FIRED` durante `FreeLibrary`, `FreeLibrary ok = 1`) e em `libfull.so` no Linux (`LINUX_LIBFULL_OK` + `DLL_DTOR_FIRED`).
+
 ### Correção `INS-053` — Alias de DLL no Windows (`euc -dll`) e Compatibilidade Estrita C23 (`-std=gnu23`)
 - **Windows `-dll` (`source/c_decl.e:1877-1888` + `source/compile.e:init_dll()`):**
   - Movida a diretiva `#if INTPTR_MAX == INT32_MAX` para fora da string literal C em `__attribute__ ((alias (...)))` (eliminando `missing terminating " character`).

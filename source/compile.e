@@ -7482,14 +7482,17 @@ end procedure
 procedure init_dll()
 	m_stmtln("#if defined(_WIN32)")
 		c_stmt0("void EuUninit(void);\n")
-		-- Lcc and WATCOM seem to need this instead
-		-- (Lcc had __declspec(dllexport))
+		m_stmtln("#if defined(__GNUC__)")
+		c_stmt0("BOOL WINAPI DllMain(HINSTANCE hDLL, DWORD Reason, LPVOID Reserved)\n")
+		m_stmtln("#else")
+		-- Lcc and WATCOM use LibMain instead
 		c_stmt0("int __stdcall LibMain(int hDLL, int Reason, void *Reserved)\n")
+		m_stmtln("#endif")
 		c_stmt0("{\n")
 		c_stmt0("if (Reason == DLL_PROCESS_ATTACH){\n")
 		c_stmt0("EuInit();\n")
 		c_stmt0("}\n")
-		c_stmt0("else if (Reason == DLL_PROCESS_DETACH ){\n")
+		c_stmt0("else if (Reason == DLL_PROCESS_DETACH && Reserved == NULL){\n")
 		c_stmt0("EuUninit();\n" )
 		c_stmt0("}\n")
 		c_stmt0("return 1;\n")
@@ -7641,7 +7644,7 @@ procedure BackEnd(atom ignore)
 				c_stmt0("\nint __stdcall _CRT_INIT (int, int, void *);\n")
 				c_stmt0("\n")
 			end if
-			c_stmt0("\nint EuInit()\n")  -- __declspec(dllexport) __stdcall
+			c_stmt0("\nint EuInit(void)\n")  -- __declspec(dllexport) __stdcall
 		else
 			c_stmt0("\nint __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR szCmdLine, int iCmdShow)\n")
 		end if

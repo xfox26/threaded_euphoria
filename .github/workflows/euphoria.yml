@@ -22,6 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     defaults:
       run:
+        shell: bash
         working-directory: ./source
     steps:
       - name: Checkout repository
@@ -78,6 +79,7 @@ jobs:
         platform: [linux-arm, linux-arm64, linux-x86, linux-x64, windows-x86, windows-x64]
     defaults:
       run:
+        shell: bash
         working-directory: ./source
     steps:
       - name: Install base container tools
@@ -127,7 +129,7 @@ jobs:
 
       - name: Install Bootstrap Euphoria
         run: |
-          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
+          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/bin euphoria-4.1.0-Linux-x64/include
           cd /usr/local/bin
           find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
 

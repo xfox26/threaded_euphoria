@@ -87,6 +87,7 @@ jobs:
         run: |
           apt-get update
           apt-get -qy install ca-certificates git curl make gcc ccache zip wget
+          git config --global --add safe.directory '*'
 
       - name: Checkout repository
         uses: actions/checkout@v6

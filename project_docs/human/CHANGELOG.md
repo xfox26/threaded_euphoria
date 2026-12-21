@@ -13,7 +13,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
   - `source/il.e`: preserva `NOVALUE` para todos os `M_CONSTANT`, remove o branch dormente de deleção e move `chmod +x` para fora de `if not quiet then`.
   - `source/be_execute.c`: extrai `eu_symtab_is_snapshot_slot()` com compatibilidade retroativa para arquivos `.il` legados onde o byte comprimido `2` (`0 - MIN1B`) representa `NOVALUE` de constante inicializada em runtime.
   - `tests/t_threads.e`: adicionada seção 8 cobrindo constantes inteiras e sequences inicializadas em runtime em workers (`eui`, `euc` e `eubind`/`eub`).
-- **Validação:** recompilados `eubin`, `linux-x64` (`eub`, `eui`, `eubind`, `eushroud`) e `windows-x64` (`eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `eubind.exe`, `eushroud.exe`). **PASS** em `make test-threads` (13/13), Linux `euc t_threads.e`, Linux `eubind`+`eub` (`t_threads.e` default/`-quiet` com `chmod +x`/`-full_debug`, `t_process.e`, `diag6.ex` com `ext/json` `r2={1,42}`, `t_audio_threads.e` **13/13 100%**), compatibilidade `eushroud` antigo + `eub` novo (`r2={1,42}`), e Windows x64 NTFS (`eui.exe` + `eubind.exe`+`eub.exe` em `t_threads.e` e `WIN64_NOCFG_BUNDLE_OK=42`). *(Nenhuma nova tag gerada ainda — aguardando decisão para `v4.2.0-threaded.5`.)*
+- **Validação:** recompilados `eubin`, `linux-x64` (`eub`, `eui`, `eubind`, `eushroud`) e `windows-x64` (`eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `eubind.exe`, `eushroud.exe`). **PASS** em `make test-threads` (13/13), Linux `euc t_threads.e`, Linux `eubind`+`eub` (`t_threads.e` default/`-quiet` com `chmod +x`/`-full_debug`, `t_process.e`, `diag6.ex` com `ext/json` `r2={1,42}`, `t_audio_threads.e` **13/13 100%**), compatibilidade `eushroud` antigo + `eub` novo (`r2={1,42}`), e Windows x64 NTFS (`eui.exe` + `eubind.exe`+`eub.exe` em `t_threads.e` e `WIN64_NOCFG_BUNDLE_OK=42`).
+
+### Release `v4.2.0-threaded.5`
+- Promovido `CHANGELOG.md` para `[v4.2.0-threaded.5]` e criada a tag para publicar o Bundle de 5 extensões já com a correção do `[BUG-012]` (`eubind`/`eub`).
 
 ---
 

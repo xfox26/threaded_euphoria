@@ -19,6 +19,7 @@
 #undef _dos_ds
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 
 #ifndef EU_TLS
@@ -337,15 +338,9 @@ object e_arctan(object);
 object De_arctan(object a);
 
 int32_t good_rand();
-#ifdef __GNUC__
-#if !defined(EMINGW) && !defined(__MINGW32__) && !defined(__CYGWIN32__)
-char *malloc(size_t);
-#endif
-#endif
 void setran();
 void eu_startup(struct routine_list *rl, struct ns_list *nl, char **ip,
 				int cps, int clk);
-void exit(int);
 int CRoutineId(int, int, object);
 object e_sqrt(object);
 void AssignSlice(object, object, object);

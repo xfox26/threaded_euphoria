@@ -6,6 +6,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-20
 
+### Correção `INS-052` — `euc -debug` e `euc -dll` (`uninit_eu()` + `<stdlib.h>` em `include/euphoria.h`)
+- **Causa-raiz:**
+  1. `source/compile.e:uninit_eu()` não incluía `<stdlib.h>` (erro `implicit declaration of function 'free'` no Linux GCC 14) nem declarava `extern void EFree(char *ptr);` em `_WIN32` (erro `implicit declaration of function 'EFree'` no MinGW-w64).
+  2. `uninit_eu()` ainda referenciava os globais removidos `double_blocks` e `double_blocks_allocated` (movidos para `eu_rt_tls_t` no `INS-040`).
+  3. `include/euphoria.h` tinha declarações K&R legadas `char *malloc(size_t);` e `void exit(int);` que conflitavam com `<stdlib.h>` no GCC 14.
+- **Correção:**
+  - `source/compile.e:7427-7470`: adicionado `#include <stdlib.h>`, `extern void EFree(char *ptr);` em `_WIN32`, protótipos ANSI `(void)`, guards contra `NULL` e substituição do loop de `double_blocks` por `eu_alloc_thread_cleanup()`.
+  - `include/euphoria.h`: substituídas as declarações conflitantes `char *malloc(size_t);` e `void exit(int);` por `#include <stdlib.h>`.
+- **Validação:** recompilados `build-eubin/euc`, `build-linux-x64/{euc,eudbg.a,eusodbg.a}` (atualizando arquivos antigos de `2026-12-15`) e `build-windows-x64/euc.exe`. **PASS** em Linux `euc -debug` (`repro_dbg`, `t_multiassign.e`, `t_int_opt_safety.e`, `t_threads.e`), Linux `euc -dll` e `-dll -debug` (`libtest.so` e `libtest_dbg.so` + `dlopen`), Linux release (`repro_bug011_b.ex`) e Windows x64 `euc -debug` (`repro_dbg_w64.exe -batch`).
+- **Achados paralelos pré-existentes (não alterados):** (a) Windows x64 `euc -dll` falha ao compilar alias de função exportada (`missing terminating " character` por quebra de linha antes de `@8`); (b) `gcc -std=gnu23 -c main-.c` aponta `void Cleanup();` sem parâmetros em `include/euphoria.h:287`.
+
 ### Correção `[BUG-011]` (`INS-051`) — `{} = fn()` / `{?} = fn()` Corrompia Declaração Inicializada Seguinte (`euc` e `eui`)
 - **Causa-raiz:** `Multi_assign()` (`source/parser.e:1807`) não chamava `clear_op()`, `clear_op()` (`source/emit.e:682`) não limpava `inlined`/`inlined_targets`, e os casos `REF_TEMP`/`DEREF_TEMP` em `emit_op()` (`source/emit.e:1847`) deixavam `assignable = TRUE`. Como declarações de variáveis (`integer x = 0`, `atom a = ...`, `sequence s = ...`) usam `StartSourceLine(FALSE)` (sem `STARTLINE`), o `emit_op(ASSIGN)` da declaração seguinte reaproveitava o estado residual:
   - No `euc`: sobrescrevia o operando de `DEREF_TEMP <temp>` pelo alvo `<var>`, descartando `_1x = 0;` (SIGSEGV ao desempacotar `NOVALUE`) e vazando `<temp>`.

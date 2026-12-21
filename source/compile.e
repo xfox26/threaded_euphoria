@@ -7426,6 +7426,7 @@ end procedure
 
 procedure uninit_eu()
 	c_stmt0(`
+#include <stdlib.h>
 
 extern void *call_back_arg1;
 extern void *call_back_arg2;
@@ -7438,39 +7439,34 @@ extern void *call_back_arg8;
 extern void *call_back_arg9;
 extern void *call_back_result;
 extern void *TempErrName;
-extern void **double_blocks;
-extern int  double_blocks_allocated;
-void _0cleanup_vars();
+extern void eu_alloc_thread_cleanup(void);
+void _0cleanup_vars(void);
 
 
 `)
 	m_stmtln("#if defined(_WIN32)")
-		c_stmt0("\nvoid EuUninit(){\n")
+		c_stmt0("extern void EFree(char *ptr);\n")
+		c_stmt0("\nvoid EuUninit(void){\n")
 	m_stmtln("#else")
 		c_stmt0("#define EFree free\n" )
-		c_stmt0("\nvoid __attribute__ ((destructor)) eu_uninit(){\n")
+		c_stmt0("\nvoid __attribute__ ((destructor)) eu_uninit(void){\n")
 	m_stmtln("#endif")
 
 	integer literal_sym = literal_init
-	c_stmt0( "int i;\n" )
 	c_stmt0( "_0cleanup_vars();\n" )
 	while literal_sym != 0 do
 		c_stmt0( sprintf( "DeRef( _%d );\n", SymTab[literal_sym][S_TEMP_NAME] ))
 		literal_sym = SymTab[literal_sym][S_NEXT]
 	end while
 	for i = 1 to 9 do
-		c_stmt0( sprintf( "EFree( call_back_arg%d );\n", i ) )
+		c_stmt0( sprintf( "if (call_back_arg%d) { EFree((char *)call_back_arg%d); call_back_arg%d = NULL; }\n", {i, i, i} ) )
 	end for
-	c_stmt0( "EFree( call_back_result );\n" )
-	c_stmt0( "EFree( TempErrName );\n" )
-	c_stmt0( "DeRefDS( _0switches );\n")
+	c_stmt0( "if (call_back_result) { EFree((char *)call_back_result); call_back_result = NULL; }\n" )
+	c_stmt0( "if (TempErrName) { EFree((char *)TempErrName); TempErrName = NULL; }\n" )
+	c_stmt0( "if (IS_SEQUENCE(_0switches)) { DeRefDS(_0switches); _0switches = NOVALUE; }\n")
 
-	c_stmt0( "free( _02[0] );\n" )
-	c_stmt0( "free( _02 );\n" )
-	c_stmt0( "for( i = 0; i < double_blocks_allocated; ++i ){\n" )
-	c_stmt0( "EFree( double_blocks[i] );\n")
-	c_stmt0("}\n")
-	c_stmt0( "EFree( double_blocks );\n")
+	c_stmt0( "if (_02) { free(_02[0]); free(_02); _02 = NULL; }\n" )
+	c_stmt0( "eu_alloc_thread_cleanup();\n")
 	c_stmt0("}\n")
 end procedure
 

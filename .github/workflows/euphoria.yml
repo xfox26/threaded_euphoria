@@ -344,6 +344,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
       - name: Download all pure platform packages
         uses: actions/download-artifact@v7
         with:
@@ -358,9 +361,6 @@ jobs:
           pattern: bundle-*
           merge-multiple: true
           path: dist
-
-      - name: Checkout repository
-        uses: actions/checkout@v6
 
       - name: Generate SHA256SUMS.txt
         run: |

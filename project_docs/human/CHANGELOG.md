@@ -4,6 +4,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-20
+
+### Correção de CI (`INS-050`) — Condição de Corrida no Build Paralelo do PCRE (`make -j$(nproc)`)
+- **Causa-raiz:** no run `50568512300` do `Threaded Euphoria CI` (`bd0f57e5`), o job `Build & Test (Linux x64 + Sanitizers)` falhou em `27s` com `ccache: error: Failed to read .../build-eubin/pcre/pcre_valid_utf8.o: No such file or directory`. A regra em `source/Makefile.gnu:1182` listava múltiplos alvos explícitos (`$(PREFIXED_PCRE_OBJECTS) : ...`), fazendo o GNU Make disparar **4 instâncias paralelas** de `make -C .../source/pcre all` sobre os mesmos arquivos `.o` sob `make JOBS=$(nproc) linux`.
+- **Correção:**
+  - `source/Makefile.gnu`: introduzido arquivo *stamp* `$(BUILDDIR)/pcre$(FPIC)/.stamp` para garantir que `$(MAKE) -C .../source/pcre all` execute **exatamente uma vez** por diretório de build (com fallback `@test -f $@ || $(MAKE) ... $@` caso um único `.o` seja apagado manualmente). Compatível com GNU Make 3.81+.
+  - `source/pcre/Makefile`: adicionado `| $(BUILDDIR)/pcre$(FPIC)` como pré-requisito *order-only* de `$(PREFIXED_PCRE_OBJECTS)`, `mkdir -p` e limpeza de `$(BUILDDIR)/pcre$(FPIC)/.stamp` em `clean:`.
+- **Validação local (`build-eubin`, `build.mak -j4`):** `sub-make count: 1`, cada arquivo (`pcre_valid_utf8.c`, `pcre_config.c`, `pcre_dfa_exec.c`) compilado **1 vez** (antes: 4x); remoção isolada de `pcre_valid_utf8.o` recompilou apenas esse arquivo; rebuild subsequente sem mudanças foi *no-op*.
+
+---
+
 ## 2026-12-19
 
 ### Correção `[BUG-009]` (`INS-049`) — Leak de `refcount` em Parâmetros `U_UNUSED` no `euc`

@@ -3302,7 +3302,11 @@ procedure opASSIGN()
 	if not both_are_temps then
 		dispose_temp( sourcesym, SAVE_TEMP, REMOVE_FROM_MAP )
 	end if
-	create_temp( targetsym, NEW_REFERENCE )
+	if not TypeIs( targetsym, TYPE_INTEGER ) or HasDelete( targetsym ) or HasDelete( sourcesym ) then
+		create_temp( targetsym, NEW_REFERENCE )
+	elsif is_temp( targetsym ) then
+		map:remove( dead_temp_walking, targetsym )
+	end if
 
 	pc += 3
 end procedure

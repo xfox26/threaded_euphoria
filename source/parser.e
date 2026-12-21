@@ -96,6 +96,7 @@ integer stmt_nest          -- nesting level of statement lists
 sequence init_stack        -- var init stack
 
 sequence loop_stack
+sequence for_save_syms_stack
 sequence if_stack
 
 sequence gListItem = {} 	-- [$] = 1 if just processed an expression in a list otherwise 0.
@@ -234,6 +235,7 @@ export procedure InitParser()
 	EnterTopLevel()
 	backed_up_tok = {}
 	loop_stack = {}
+	for_save_syms_stack = {}
 	stmt_nest = 0
 	loop_labels = {}
 	if_labels = {}
@@ -1910,11 +1912,38 @@ procedure Return_statement()
 	end if
 	if SymTab[CurrentSub][S_TOKEN] != PROC then
 		Expr()
+		if not TRANSLATE and length(for_save_syms_stack) then
+			symtab_index ret_sym = Top()
+			sequence seen = {}
+			for fi = 1 to length(for_save_syms_stack) do
+				sequence fs = for_save_syms_stack[fi]
+				for si = 1 to 3 do
+					symtab_index t = fs[si]
+					if t != ret_sym and not find(t, seen) then
+						seen &= t
+						emit_deref_temp(t)
+					end if
+				end for
+			end for
+		end if
 		last_op = Last_op()
 		last_pc = Last_pc()
 		FuncReturn = TRUE
 		emit_op(RETURNF)
 	else
+		if not TRANSLATE and length(for_save_syms_stack) then
+			sequence seen = {}
+			for fi = 1 to length(for_save_syms_stack) do
+				sequence fs = for_save_syms_stack[fi]
+				for si = 1 to 3 do
+					symtab_index t = fs[si]
+					if not find(t, seen) then
+						seen &= t
+						emit_deref_temp(t)
+					end if
+				end for
+			end for
+		end if
 		emit_op(RETURNP)
 	end if
 	tok = next_token()
@@ -3327,6 +3356,7 @@ procedure For_statement()
 	continue_addr &= 0
 
 	loop_stack &= FOR
+	for_save_syms_stack = append(for_save_syms_stack, save_syms)
 
 	if not TRANSLATE then
 		if OpTrace then
@@ -3356,6 +3386,7 @@ procedure For_statement()
 
 	Hide(loop_var_sym)
 	exit_loop(exit_base)
+	for_save_syms_stack = for_save_syms_stack[1..$-1]
 	for i = 1 to 3 do
 		emit_temp( save_syms[i], NEW_REFERENCE )
 	end for

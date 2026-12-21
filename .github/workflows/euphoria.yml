@@ -68,6 +68,10 @@ jobs:
     name: Build (${{ matrix.platform }})
     needs: [docs]
     runs-on: ubuntu-24.04
+    # Pin Debian Trixie (GCC 14.2 / MinGW-w64 14-win32) to match our verified
+    # local toolchain baseline and prevent silent GCC 13 codegen regressions (INS-057).
+    container:
+      image: debian:trixie
     strategy:
       fail-fast: false
       matrix:
@@ -76,50 +80,56 @@ jobs:
       run:
         working-directory: ./source
     steps:
+      - name: Install base container tools
+        working-directory: .
+        run: |
+          apt-get update
+          apt-get -qy install ca-certificates git curl make gcc ccache zip wget
+
       - name: Checkout repository
         uses: actions/checkout@v6
 
       - name: Install dependencies (Linux ARM)
         if: matrix.platform == 'linux-arm'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-arm-linux-gnueabihf gcc-arm-linux-gnueabihf
+          apt-get -qy install binutils-arm-linux-gnueabihf gcc-arm-linux-gnueabihf
+          arm-linux-gnueabihf-gcc -dumpversion | grep -q '^14'
 
       - name: Install dependencies (Linux ARM64)
         if: matrix.platform == 'linux-arm64'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+          apt-get -qy install binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
+          aarch64-linux-gnu-gcc -dumpversion | grep -q '^14'
 
       - name: Install dependencies (Linux x86)
         if: matrix.platform == 'linux-x86'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-i686-linux-gnu gcc-i686-linux-gnu
+          apt-get -qy install binutils-i686-linux-gnu gcc-i686-linux-gnu
+          i686-linux-gnu-gcc -dumpversion | grep -q '^14'
 
       - name: Install dependencies (Linux x64)
         if: matrix.platform == 'linux-x64'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-x86-64-linux-gnu gcc-x86-64-linux-gnu
+          apt-get -qy install binutils-x86-64-linux-gnu gcc-x86-64-linux-gnu
+          x86_64-linux-gnu-gcc -dumpversion | grep -q '^14'
 
       - name: Install dependencies (Windows x86)
         if: matrix.platform == 'windows-x86'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-mingw-w64-i686 gcc-mingw-w64-i686
+          apt-get -qy install binutils-mingw-w64-i686 gcc-mingw-w64-i686
+          i686-w64-mingw32-gcc -dumpversion | grep -q '^14'
 
       - name: Install dependencies (Windows x64)
         if: matrix.platform == 'windows-x64'
         run: |
-          sudo apt-get update
-          sudo apt-get -qy install ccache zip wget binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+          apt-get -qy install binutils-mingw-w64-x86-64 gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -dumpversion | grep -q '^14'
 
       - name: Install Bootstrap Euphoria
         run: |
-          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
+          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
           cd /usr/local/bin
-          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
+          find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
 
       - name: Cache ccache
         uses: actions/cache@v5

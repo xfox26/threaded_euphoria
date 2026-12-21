@@ -396,6 +396,16 @@ export procedure clear_temp( symtab_pointer tempsym )
 end procedure
 
 --**
+-- Directly emit DEREF_TEMP for a temp symbol without disturbing cg_stack,
+-- assignable, or emitted_temps (used by Return_statement for active FOR temps).
+export procedure emit_deref_temp( symtab_index tempsym )
+	if not TRANSLATE and tempsym > 0 and sym_mode( tempsym ) = M_TEMP and not IsInteger( tempsym ) then
+		emit( DEREF_TEMP )
+		emit( tempsym )
+	end if
+end procedure
+
+--**
 -- Returns a sequence containing maps holding the current knowledge
 -- about temps and removes all of the temps from the stack.
 export function pop_temps()

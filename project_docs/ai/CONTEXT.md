@@ -15,9 +15,10 @@
   - Executables symlinked into `/home/doug/.local/bin`
   - Always prepend `export PATH="$HOME/.local/bin:$PATH"` in non-login shells
   - `eu.cfg` patched to point to `/home/doug/.local/opt/euphoria-4.1.0-Linux-x64`
-- **Installed Toolchains:**
+- **Installed Toolchains (PINNED baseline — see `INS-057`):**
   - Linux native: `gcc 14.2.0`, `GNU Make 4.4.1`, `ccache 4.11.2`
   - Windows cross-compile: `x86_64-w64-mingw32-gcc 14-win32`, `i686-w64-mingw32-gcc 14-win32`, `windres 2.44`
+  - **IMPORTANT:** Do NOT silently downgrade/upgrade compiler versions across CI or local builds (`GCC 13` / `ubuntu-24.04` regressed `eui` vs `GCC 14` / `debian:trixie` by up to ~10% on Linux stdlib and ~5–8% broadly on `windows-x86 eui`). Always benchmark same-toolchain pairs.
   - Utilities: `zip`, `wget`
 
 ## Standard Build Commands (from `/home/doug/threadEU/source`)

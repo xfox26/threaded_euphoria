@@ -46,6 +46,13 @@ Versões verificadas neste ambiente:
 - `i686-w64-mingw32-gcc (GCC) 14-win32` + `GNU windres 2.44`
 
 > **Compatibilidade GCC 14 (commit `0b9e2ea2`):** O GCC 14 passou a tratar `-Wincompatible-pointer-types`, `-Wint-conversion`, `-Wimplicit-int` e `-Wimplicit-function-declaration` como erros por padrão. Foram aplicadas 3 correções mínimas upstream-safe em `source/be_pcre.c`, `source/be_rterror.c` e `source/compile.e` para compilação limpa tanto em Linux quanto em Windows.
+>
+> **IMPORTANTE — Fixação da Versão do Compilador (Performance & Reprodutibilidade):**
+> Não altere a versão do GCC / MinGW-w64 acidentalmente entre builds ou no CI (`ubuntu-24.04` usa GCC `13.3` / MinGW `13-win32`, enquanto Debian 13 `trixie` usa GCC `14.2` / MinGW `14-win32`). Em benchmarks controlados (`v4.2.0-threaded.3` vs `v4.2.0-threaded.5`), apenas a diferença **GCC 14 → GCC 13** respondeu por:
+> - `linux-x64 eui`: **~53%** da queda em `std_map_put_get_remove`, **~70%** em `pcre_regex_find_captures` e **~100%** em `pcre_regex_parse`;
+> - `windows-x86 eui.exe`: redução de `.text` (`3.62 → 3.07 MiB`) e mudança de dispatch em `do_exec` (`407 → 437` `jmp *`), contribuindo para **+4.6% a +8.2%** de regressão geral em todas as suítes `windows-x86 eui`.
+>
+> **Política:** Mantenha **`GCC 14` + `MinGW-w64 14-win32`** como baseline oficial (local e CI via container `debian:trixie` ou pacote `gcc-14` explícito). Sempre compare benchmarks apenas entre binários compilados com a **mesma versão de compilador**. Qualquer upgrade futuro (ex.: `GCC 15` ou `Clang/LLVM`) deve passar primeiro por um benchmark A/B completo (`ST-01..ST-08`, `PAR-*`, `RT-*`) e verificação C23 (`-std=gnu23`).
 
 ---
 

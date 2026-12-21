@@ -4660,16 +4660,6 @@ void do_exec(intptr_t *start_pc)
 					sym = sym->u.subp.block;
 				}
 
-				/* release any remaining temps (e.g. active FOR limit/inc on early return) */
-				sym = sub->u.subp.temps;
-				while (sym != NULL) {
-					if (result_ptr == NULL || sym != (symtab_ptr)pc[3]) {
-						DeRef(sym->obj);
-						sym->obj = NOVALUE;
-					}
-					sym = sym->next;
-				}
-
 				// vacating this routine
 				sub->u.subp.resident_task = -1;
 

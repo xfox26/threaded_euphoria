@@ -6,6 +6,18 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-21
 
+### Recuperação de Performance `t.3 → t.5` & Fixação do Compilador (`INS-057`, `v4.2.0-threaded.6.test`)
+- **Diagnóstico (`v4.2.0-threaded.3` vs `v4.2.0-threaded.5`):** runtime paralelo (`be_thread.c`, `be_alloc.c`, `be_tls.*`, `be_task.c`, `be_pcre.c`) sem alterações. As regressões vinham de: (1) loop em `sub->u.subp.temps` em todo `L_RETURNF`/`L_RETURNP` (`source/be_execute.c:4663`); (2) `DeRef(_limit)` espúrio em loops `for` inteiros (`source/compile.e:3305,4697`); (3) troca acidental de compilador no CI (`GCC 14.2` / `MinGW 14-win32` em `t.3` vs `ubuntu-24.04` `GCC 13.3` / `MinGW 13-win32` em `t.5`).
+- **Política de compilador documentada:** atualizados `project_docs/human/BUILD_GUIDE.md` e `project_docs/ai/CONTEXT.md` fixando `GCC 14` + `MinGW-w64 14-win32` como baseline oficial.
+- **Correções aplicadas (zero regressão de bugs):**
+  - `source/be_execute.c` + `source/emit.e` + `source/parser.e`: removido o loop em `sub->u.subp.temps` de `return_p`; adicionado `emit_deref_temp()` e `for_save_syms_stack` para limpar apenas temps de `for` ativos em `return` antecipado (custo zero no caminho rápido).
+  - `source/compile.e`: em `opASSIGN()`, só chama `create_temp(targetsym, NEW_REFERENCE)` quando `not TypeIs(targetsym, TYPE_INTEGER) or HasDelete(targetsym) or HasDelete(sourcesym)`.
+  - `.github/workflows/euphoria.yml`: job `build` fixado em `container: debian:trixie` com validação de versão `^14` para todas as 6 plataformas.
+- **Validação & Staging (`/home/doug/thread-bench/bins/v4.2.0-threaded.6.test`):**
+  - Builds GCC 14.2 / MinGW-w64 14-win32 concluídos para `linux-x64`, `linux-x86`, `windows-x64` e `windows-x86`.
+  - Testes: Linux `eutest` **16/16 (100%)**, `make test-threads` **13/13**, `ASan` **4/4**, `TSan` **4/4**; Windows x64 e x86 `eui.exe -batch` **6/6** + cross-traduzidos `.exe` **2/2** cada; `audit_perf_symbols.sh` **30/30 PASS** (`windows-x86 do_exec jmp * = 407`, idêntico a `t.3`).
+  - Resultados A/B (`t.3` vs `t.6.test`): Linux `eui` `std_map` `21.1 → 20.7 ms`, `std_sort` `24.8 → 24.4 ms`, `tak` `46.6 → 48.3 ms` (era `56.0 ms` em `t.5`); Linux `euc` `tight_int` `3.1 → 2.7 ms`, `empty_call` `2.2 → 2.0 ms` (era `3.07 ms` em `t.5`), `multi_global` `15.8 → 7.3 ms`; Win64 `eui` `std_map` `26.4 → 26.4 ms`, `tak` `52.2 → 55.9 ms` (era `67.2 ms` em `t.5`); Win86 `eui` `tak` `54.4 → 54.6 ms` (era `76.7 ms` em `t.5`), `pcre_regex_find` `89.0 → 86.7 ms`.
+
 ### Correção `[BUG-012]` (`INS-056`) — Constantes Inicializadas em Runtime em Executáveis `eubind`/`eub`
 - **Contexto:** após a publicação do release Bundle `v4.2.0-threaded.4` (14/14 jobs verdes, 13 assets, `SHA256SUMS.txt` OK, E2E isolado zero-config Linux x64 51/51 e Windows x64 NTFS 29/29 `eui.exe` + `euc.exe` PASS), testes adicionais com `eubind`/`eub` revelaram que workers falhavam ao usar constantes inicializadas em runtime (ex.: `define_c_func` / `ext/json/doc.e` retornando `C routine mma() needs 6 arguments, not 3`, `t_process.e` travando e `t_audio_threads.e` 4/13).
 - **Causa-raiz:** `source/il.e:OutputSymTab()` substituía `NOVALUE` por `0` em `M_CONSTANT` nomeadas; `source/backend.e` então gravava `0` comprimido em `lit_string` com ponteiro não-nulo em `eu_il_raw_st[i].obj`, fazendo `eu_interp_capture_snapshot_common()` pular essas constantes ao clonar o snapshot para threads filhas. Além disso, `il.e:203-206` continha um branch dormente que deletaria entradas `M_CONSTANT` com `NOVALUE` ao preservá-lo, e `chmod +x` no Unix estava condicionado a `if not quiet then`.

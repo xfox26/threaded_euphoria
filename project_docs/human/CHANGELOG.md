@@ -6,6 +6,21 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-20
 
+### Correção `INS-053` — Alias de DLL no Windows (`euc -dll`) e Compatibilidade Estrita C23 (`-std=gnu23`)
+- **Windows `-dll` (`source/c_decl.e:1877-1888` + `source/compile.e:init_dll()`):**
+  - Movida a diretiva `#if INTPTR_MAX == INT32_MAX` para fora da string literal C em `__attribute__ ((alias (...)))` (eliminando `missing terminating " character`).
+  - Removida a decoração *stdcall* `@<bytes>` no Windows x64 (mantida `@<N*4>` no Win32).
+  - Adicionado protótipo `void EuUninit(void);` antes de `LibMain()` em `init_dll()`.
+- **Compatibilidade C23 (`include/euphoria.h` + `source/compile.e`):**
+  - Atualizados 21 protótipos sem parâmetros em `include/euphoria.h` (`Command_Line`, `show_console`, `Dpower`, `Dand_bits`, `Dand`, `Dremainder`, `Cleanup`, `init_literal`, `make_arg_cv`, `good_rand`, `setran`, `ClearScreen`, `Date`, `task_yield`, `task_list`, `task_clock_stop`, `task_clock_start`, `InitTask`, `check_has_console`, `eu_sizeof`, `getKBchar`) e `void init_literal(void);` em `source/compile.e:7606`.
+  - Adicionadas assinaturas tipadas `(void)` / `(object, ...)` nos casts de função de `CALL_FUNC`/`CALL_PROC` (`source/compile.e:4746-4788`).
+- **Validação:** recompilados `build-eubin/euc`, `build-linux-x64/euc` e `build-windows-x64/euc.exe`.
+  - **PASS** Windows x64 `euc -dll`: `libtest_w64.dll` exporta `add_one` e `noop_p`; `libint_w64.dll` carregada via `open_dll()` no `eui.exe -batch` retornou `add_one_i(41) = 42`.
+  - **PASS** Windows x86: `libtest.c` compilou limpo com `i686-w64-mingw32-gcc -c`.
+  - **PASS** Linux `euc -dll` / `-dll -debug` (`libtest.so`, `libtest_dbg.so` + `dlopen`) e Win64 `euc -debug` (`ok d=3.14 len=3`).
+  - **PASS** `gcc -std=gnu23` em todos os **23 arquivos `.c` gerados** de `t_threads.e` (incluindo `thread.c`) e nos 3 de `repro_dbg.ex` (`-debug`).
+- **Achado paralelo pré-existente (não alterado):** em DLLs MinGW-w64, `DllMainCRTStartup` invoca o stub padrão `DllMain`, não `LibMain` (`compile.e:7487`), portanto `EuInit()`/`EuUninit()` não rodam automaticamente em `DLL_PROCESS_ATTACH`/`DLL_PROCESS_DETACH`.
+
 ### Correção `INS-052` — `euc -debug` e `euc -dll` (`uninit_eu()` + `<stdlib.h>` em `include/euphoria.h`)
 - **Causa-raiz:**
   1. `source/compile.e:uninit_eu()` não incluía `<stdlib.h>` (erro `implicit declaration of function 'free'` no Linux GCC 14) nem declarava `extern void EFree(char *ptr);` em `_WIN32` (erro `implicit declaration of function 'EFree'` no MinGW-w64).

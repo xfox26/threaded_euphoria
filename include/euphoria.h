@@ -278,15 +278,15 @@ struct replace_block {
 typedef struct replace_block *replace_ptr;
 
 object call_c(int,object,object);
-object Command_Line();
-void show_console();
-object Dpower();
-object Dand_bits();
-object Dand();
-object Dremainder();
-void Cleanup();
-void init_literal();
-char **make_arg_cv();
+object Command_Line(void);
+void show_console(void);
+object Dpower(d_ptr, d_ptr);
+object Dand_bits(d_ptr, d_ptr);
+object Dand(d_ptr, d_ptr);
+object Dremainder(d_ptr, d_ptr);
+void Cleanup(int);
+void init_literal(void);
+char **make_arg_cv(char *, int *, int);
 object NewDouble(eudouble);
 void DeRef5(object, object, object, object, object);
 void de_reference(s1_ptr);
@@ -337,15 +337,15 @@ object De_tan(object a);
 object e_arctan(object);
 object De_arctan(object a);
 
-int32_t good_rand();
-void setran();
+int32_t good_rand(void);
+void setran(void);
 void eu_startup(struct routine_list *rl, struct ns_list *nl, char **ip,
 				int cps, int clk);
 int CRoutineId(int, int, object);
 object e_sqrt(object);
 void AssignSlice(object, object, object);
 void StdPrint(object, object, int);
-void ClearScreen();
+void ClearScreen(void);
 void Position(object, object);
 object CommandLine(void);
 void system_call(object, object);
@@ -462,7 +462,7 @@ object not_bits(object a);
 object Dxor(object a, object b);
 object Dor(object a, object b);
 object Xor(object a, object b);
-object Date();
+object Date(void);
 cleanup_ptr ChainDeleteRoutine( cleanup_ptr old, cleanup_ptr prev );
 cleanup_ptr DeleteRoutine( object e_index );
 void cleanup_double( d_ptr dbl );
@@ -529,15 +529,15 @@ struct tcb {
 };
 
 // TASK API:
-void task_yield();
+void task_yield(void);
 void task_schedule(object task, object sparams);
 void task_suspend(object a);
-object task_list();
+object task_list(void);
 object task_status(object a);
-void task_clock_stop();
-void task_clock_start();
+void task_clock_stop(void);
+void task_clock_start(void);
 object ctask_create(object r_id, object args);
-void InitTask();
+void InitTask(void);
 void terminate_task(int task);
 void scheduler(double now);
 double Wait(double t);
@@ -545,8 +545,8 @@ double Wait(double t);
 // be_w:
 extern int in_from_keyb;
 extern int TraceOn;
-int check_has_console();
-extern object eu_sizeof();
+int check_has_console(void);
+extern object eu_sizeof(object);
 
 #if _WIN32
 #define __global_routine __stdcall
@@ -559,5 +559,5 @@ extern object eu_sizeof();
 
 #endif
 
-int getKBchar();
+int getKBchar(void);
 

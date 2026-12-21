@@ -1875,16 +1875,16 @@ export procedure GenerateUserRoutines()
 
 							c_puts( ");\n}\n" )
 						elsif TWINDOWS then
-							-- Since we export stuff as stdcall, we have to add the standard 
-							-- @#bytes decoration to the alias. Since @ is used in c_stmt,
-							-- we have to do some direct output here to make it work:
+							-- On 32-bit Windows, stdcall exports are decorated with @<bytes>.
+							-- On 64-bit Windows, the Microsoft x64 ABI uses undecorated names.
+							m_stmtln("#if INTPTR_MAX == INT32_MAX")
 							c_stmt0( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"" )
 							CName( s )
-							c_puts("\n")
-							m_stmtln("#if INTPTR_MAX == INT32_MAX")
 							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 4 ) )
 							m_stmtln("#else")
-							c_puts( sprintf( "@%d\")));\n", SymTab[s][S_NUM_ARGS] * 8 ) )
+							c_stmt0( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"" )
+							CName( s )
+							c_puts( "\")));\n" )
 							m_stmtln("#endif")
 						else
 							c_stmt( ret_type & SymTab[s][S_NAME] & "() __attribute__ ((alias (\"@\")));\n", s )

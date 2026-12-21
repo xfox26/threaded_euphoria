@@ -4744,6 +4744,13 @@ procedure opCALL_PROC()
 				-- N.B. have to Ref all the args too
 			end if
 			if len = NOVALUE or len = i then
+				sequence call_sig = "void"
+				if i > 0 then
+					call_sig = "object"
+					for p = 2 to i do
+						call_sig &= ", object"
+					end for
+				end if
 				for k = 1 to i do
 					c_stmt0( sprintf( "Ref( *(( (intptr_t*)_2) + %d) );\n", k ) )
 				end for
@@ -4751,25 +4758,25 @@ procedure opCALL_PROC()
 			    m_stmtln("#if _WIN32")
 					c_stmt("if (_00[@].convention) {\n", Code[pc+1])
 					if Code[pc] = CALL_FUNC then
-						c_stmt0("_1 = (*(intptr_t (__stdcall *)())_0)(\n")
+						c_stmt0("_1 = (*(intptr_t (__stdcall *)(" & call_sig & "))_0)(\n")
 						arg_list(i)
 						c_stmt0("}\n")
 						c_stmt0("else {\n")
-						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
+						c_stmt0("_1 = (*(intptr_t (*)(" & call_sig & "))_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (__stdcall *)())_0)(\n")
+						c_stmt0("(*(intptr_t (__stdcall *)(" & call_sig & "))_0)(\n")
 						arg_list(i)
 						c_stmt0("}\n")
 						c_stmt0("else {\n")
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(intptr_t (*)(" & call_sig & "))_0)(\n")
 					end if
 					arg_list(i)
 					c_stmt0("}\n")
 				m_stmtln("#else // _WIN32")
 					if Code[pc] = CALL_FUNC then
-						c_stmt0("_1 = (*(intptr_t (*)())_0)(\n")
+						c_stmt0("_1 = (*(intptr_t (*)(" & call_sig & "))_0)(\n")
 					else
-						c_stmt0("(*(intptr_t (*)())_0)(\n")
+						c_stmt0("(*(intptr_t (*)(" & call_sig & "))_0)(\n")
 					end if
 					arg_list(i)
 				m_stmtln("#endif // _WIN32")
@@ -7474,6 +7481,7 @@ end procedure
 -- Creates the initialize / uninitialize code for a translated dynamic library
 procedure init_dll()
 	m_stmtln("#if defined(_WIN32)")
+		c_stmt0("void EuUninit(void);\n")
 		-- Lcc and WATCOM seem to need this instead
 		-- (Lcc had __declspec(dllexport))
 		c_stmt0("int __stdcall LibMain(int hDLL, int Reason, void *Reserved)\n")
@@ -7603,7 +7611,7 @@ procedure BackEnd(atom ignore)
 	c_puts("char *stack_base;\n")
 	c_hputs("extern char *stack_base;\n")
 	
-	c_puts("void init_literal();\n")
+	c_puts("void init_literal(void);\n")
 	c_puts("void _0tls_pack(eu_msg_t ***out_msgs, size_t *out_count);\n")
 	c_puts("void _0tls_unpack(eu_msg_t **msgs, size_t count);\n")
 	c_puts("void _0tls_cleanup(void);\n")

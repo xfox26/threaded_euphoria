@@ -1829,6 +1829,32 @@ struct eu_interp_snapshot {
 	eu_msg_t *argv_msg;
 };
 
+static int eu_symtab_is_snapshot_slot(intptr_t idx, const struct symtab_entry *s)
+{
+	if (s->obj == NOVALUE) {
+		return 0;
+	}
+	if (s->mode == M_NORMAL &&
+	    s->token != PROC && s->token != FUNC && s->token != TYPE &&
+	    s->scope != S_PRIVATE && s->scope != S_LOOP_VAR) {
+		return 1;
+	}
+	if (s->mode == M_CONSTANT) {
+		if (eu_il_raw_st[idx].obj == 0) {
+			return 1;
+		}
+		/* Backwards compatibility with legacy .il files produced by older
+		 * eubind/eushroud that encoded runtime-initialized constant NOVALUE
+		 * as compressed integer 0 (byte 2 = 0 - MIN1B). */
+		if (s->name != NULL &&
+		    *(const unsigned char *)eu_il_raw_st[idx].obj == 2 &&
+		    s->obj != 0) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 static eu_interp_snapshot_t *eu_interp_capture_snapshot_common(intptr_t target_idx)
 {
 	eu_interp_snapshot_t *snap;
@@ -1861,11 +1887,7 @@ static eu_interp_snapshot_t *eu_interp_capture_snapshot_common(intptr_t target_i
 	/* Count initialized globals and runtime-initialized constants */
 	for (i = 1; i <= eu_il_raw_st_len; i++) {
 		struct symtab_entry *s = &fe.st[i];
-		if ((s->mode == M_NORMAL &&
-		     s->token != PROC && s->token != FUNC && s->token != TYPE &&
-		     s->scope != S_PRIVATE && s->scope != S_LOOP_VAR &&
-		     s->obj != NOVALUE) ||
-		    (s->mode == M_CONSTANT && eu_il_raw_st[i].obj == 0 && s->obj != NOVALUE)) {
+		if (eu_symtab_is_snapshot_slot(i, s)) {
 			count++;
 		}
 	}
@@ -1881,11 +1903,7 @@ static eu_interp_snapshot_t *eu_interp_capture_snapshot_common(intptr_t target_i
 		snap->globals_count = count;
 		for (i = 1; i <= eu_il_raw_st_len; i++) {
 			struct symtab_entry *s = &fe.st[i];
-			if ((s->mode == M_NORMAL &&
-			     s->token != PROC && s->token != FUNC && s->token != TYPE &&
-			     s->scope != S_PRIVATE && s->scope != S_LOOP_VAR &&
-			     s->obj != NOVALUE) ||
-			    (s->mode == M_CONSTANT && eu_il_raw_st[i].obj == 0 && s->obj != NOVALUE)) {
+			if (eu_symtab_is_snapshot_slot(i, s)) {
 				snap->globals[k].idx = i;
 				snap->globals[k].msg = eu_msg_pack(s->obj);
 				if (snap->globals[k].msg == NULL) {

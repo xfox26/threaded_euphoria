@@ -3,6 +3,11 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [Unreleased]
+
+### Fixed
+- `BUG-012` (`INS-056`): bound/shrouded executables (`eubind`/`eushroud` + `eub`) now properly clone runtime-initialized named `M_CONSTANT` values (such as `define_c_func` handles) into worker thread snapshots (`source/il.e`, `source/be_execute.c`), with backwards compatibility for legacy `.il` files. Also ensures Unix `chmod +x` runs even when `-quiet` is passed to `eubind`.
+
 ## [v4.2.0-threaded.4] - 2026-12-20
 
 ### Added

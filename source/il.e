@@ -164,8 +164,10 @@ procedure OutputSymTab(file f)
 	-- strip down to the essential fields
 	for i = 1 to length(SymTab) do
 		if equal(SymTab[i][S_OBJ], NOVALUE) then
-			if SymTab[i][S_MODE] != M_CONSTANT or length(SymTab[i]) >= S_NAME then
-				-- only a literal NOVALUE will be retained
+			if SymTab[i][S_MODE] != M_CONSTANT then
+				-- preserve NOVALUE for M_CONSTANT (both literals and runtime-initialized
+				-- named constants) so backend.e leaves raw st[i].obj == 0 for runtime
+				-- constants (matching eui and enabling thread snapshot cloning)
 				SymTab[i][S_OBJ] = 0 -- saves space, will be set to C "no value"
 									 -- by back end
 			end if
@@ -197,24 +199,16 @@ procedure OutputSymTab(file f)
 							SymTab[i][S_STACK_SPACE]}
 
 			else
-				-- variable
-				-- constants are deleted (but there will be an OBJ field
-				-- to hold their value at run-time)
-				if SymTab[i][S_MODE] = M_CONSTANT and equal( SymTab[i][S_OBJ], NOVALUE ) then
-					-- constant
-					SymTab[i] = SymTab[i][S_NEXT] -- "deleted"
-				else
-					-- regular variable (can't delete the namespace name)
-					if not full_debug  and SymTab[i][S_TOKEN] != NAMESPACE then
-						SymTab[i][S_NAME] = 0
-					end if
-
-					SymTab[i] = SymTab[i][1..4] & {SymTab[i][S_NEXT_IN_BLOCK],
-								SymTab[i][S_FILE_NO],
-								SymTab[i][S_NAME],
-								SymTab[i][S_TOKEN],{},
-								SymTab[i][S_BLOCK]}
+				-- regular variable or declared constant (can't delete the namespace name)
+				if not full_debug and SymTab[i][S_TOKEN] != NAMESPACE then
+					SymTab[i][S_NAME] = 0
 				end if
+
+				SymTab[i] = SymTab[i][1..4] & {SymTab[i][S_NEXT_IN_BLOCK],
+							SymTab[i][S_FILE_NO],
+							SymTab[i][S_NAME],
+							SymTab[i][S_TOKEN],{},
+							SymTab[i][S_BLOCK]}
 			end if
 
 		end if
@@ -611,11 +605,12 @@ procedure OutputIL()
 
 	store_checksum(out_name)
 
+	ifdef UNIX then
+		system("chmod +x " & out_name, 2)
+	end ifdef
+
 	if not quiet then
 		ShowMsg(1, DELETED_1_UNUSED_ROUTINES_AND_2_UNUSED_VARIABLES, {del_routines, del_vars})
-		ifdef UNIX then
-			system("chmod +x " & out_name, 2)
-		end ifdef
 
 		if shroud_only then
 			sequence filename = "eub"

@@ -136,4 +136,27 @@ test_equal("fpu worker JOIN_OK", JOIN_OK, r_fpu[1])
 test_equal("fpu precision bit-exact parity (1.0 + 1e-17 > 1.0)", fpu_main[1], r_fpu[2][1])
 test_equal("fpu iterative checksum bit-exact parity", fpu_main[2], r_fpu[2][2])
 
+-- 8. Runtime-initialized named constants visible in worker threads (BUG-012)
+--    Guards eubind/eub snapshot cloning (e.g., define_c_func/bind constants)
+function make_rt_const_int()
+	return 12345 + 678
+end function
+
+function make_rt_const_seq()
+	return {"rt-const", 99}
+end function
+
+constant RT_CONST_INT = make_rt_const_int()
+constant RT_CONST_SEQ = make_rt_const_seq()
+
+function rt_const_worker(integer add)
+	return {RT_CONST_INT + add, RT_CONST_SEQ}
+end function
+
+atom t_rtc = thread_create(routine_id("rt_const_worker"), {7}, 1)
+sequence r_rtc = thread_join(t_rtc)
+test_equal("rt const worker JOIN_OK", JOIN_OK, r_rtc[1])
+test_equal("rt const int visible in worker", 13030, r_rtc[2][1])
+test_equal("rt const seq visible in worker", {"rt-const", 99}, r_rtc[2][2])
+
 test_report()

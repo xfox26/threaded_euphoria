@@ -4,6 +4,19 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-21
+
+### Correção `[BUG-012]` (`INS-056`) — Constantes Inicializadas em Runtime em Executáveis `eubind`/`eub`
+- **Contexto:** após a publicação do release Bundle `v4.2.0-threaded.4` (14/14 jobs verdes, 13 assets, `SHA256SUMS.txt` OK, E2E isolado zero-config Linux x64 51/51 e Windows x64 NTFS 29/29 `eui.exe` + `euc.exe` PASS), testes adicionais com `eubind`/`eub` revelaram que workers falhavam ao usar constantes inicializadas em runtime (ex.: `define_c_func` / `ext/json/doc.e` retornando `C routine mma() needs 6 arguments, not 3`, `t_process.e` travando e `t_audio_threads.e` 4/13).
+- **Causa-raiz:** `source/il.e:OutputSymTab()` substituía `NOVALUE` por `0` em `M_CONSTANT` nomeadas; `source/backend.e` então gravava `0` comprimido em `lit_string` com ponteiro não-nulo em `eu_il_raw_st[i].obj`, fazendo `eu_interp_capture_snapshot_common()` pular essas constantes ao clonar o snapshot para threads filhas. Além disso, `il.e:203-206` continha um branch dormente que deletaria entradas `M_CONSTANT` com `NOVALUE` ao preservá-lo, e `chmod +x` no Unix estava condicionado a `if not quiet then`.
+- **Correção:**
+  - `source/il.e`: preserva `NOVALUE` para todos os `M_CONSTANT`, remove o branch dormente de deleção e move `chmod +x` para fora de `if not quiet then`.
+  - `source/be_execute.c`: extrai `eu_symtab_is_snapshot_slot()` com compatibilidade retroativa para arquivos `.il` legados onde o byte comprimido `2` (`0 - MIN1B`) representa `NOVALUE` de constante inicializada em runtime.
+  - `tests/t_threads.e`: adicionada seção 8 cobrindo constantes inteiras e sequences inicializadas em runtime em workers (`eui`, `euc` e `eubind`/`eub`).
+- **Validação:** recompilados `eubin`, `linux-x64` (`eub`, `eui`, `eubind`, `eushroud`) e `windows-x64` (`eub.exe`, `eubw.exe`, `eui.exe`, `euiw.exe`, `eubind.exe`, `eushroud.exe`). **PASS** em `make test-threads` (13/13), Linux `euc t_threads.e`, Linux `eubind`+`eub` (`t_threads.e` default/`-quiet` com `chmod +x`/`-full_debug`, `t_process.e`, `diag6.ex` com `ext/json` `r2={1,42}`, `t_audio_threads.e` **13/13 100%**), compatibilidade `eushroud` antigo + `eub` novo (`r2={1,42}`), e Windows x64 NTFS (`eui.exe` + `eubind.exe`+`eub.exe` em `t_threads.e` e `WIN64_NOCFG_BUNDLE_OK=42`). *(Nenhuma nova tag gerada ainda — aguardando decisão para `v4.2.0-threaded.5`.)*
+
+---
+
 ## 2026-12-20
 
 ### Zero-Config Real (`eui`/`euc`/`eubind`) e Bundle de 5 Extensões (`v4.2.0-threaded.4`, `INS-055`)

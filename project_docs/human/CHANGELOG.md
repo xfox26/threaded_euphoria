@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-21
 
+### Release `v4.2.0-threaded.6`
+- Promovido `CHANGELOG.md` para `[v4.2.0-threaded.6]` incluindo a tabela de performance corrigida via `ABBA` (sem *thermal throttling*) e a política GCC 14 / MinGW-w64 14-win32 (`debian:trixie`).
+- Atualizado `.github/workflows/euphoria.yml` para extrair automaticamente a seção `[<tag>]` de `CHANGELOG.md` para `body_path` do GitHub Release.
+- Adicionado TODO de pausa térmica / modo `--abba` / `runs=5+` em `/home/doug/thread-bench/BENCHMARK_NOTES.md`.
+- Criada e enviada a tag anotada `v4.2.0-threaded.6` para disparo do build oficial.
+
 ### Triagem `ABBA` de `REPORT_REGRESSIONS_T3_TO_T6.md` (`INS-058`)
 - **Conclusão:** re-execução controlada em ordem `ABBA` (mitigando *thermal throttling* do i7-10510U e comparação não intercalada de `--skip-cached`) mostrou que **quase todas** as regressões `P0/P1` reportadas (`shared_get_20k_1T`, `shared_add_1T`, `frozen_at_20k_1T`, `cond_var_pingpong`, `yield_storm_8T`, `io_mixed_pool_8T`, `file_io_hash_*`, `mandelbrot_static_split`, `win-x86 tight_int`, `seq_loop_local_privates`) eram artefatos térmicos/de scheduler — com `t.6.test` **igualando ou superando `t.3`** (ex.: `win-x64 euc shared_get_20k_1T` `-8.0%`, `linux-x64 euc shared_get_20k_1T` `-16.7%`, `linux-x64 eui yield_storm_8T` `-13.6%`, `win-x86 eui io_mixed_pool_8T` `~-11%`, `win-x86 eui yield_storm_8T` `~-6%`).
 - **Único delta real isolado:** `linux-x64 eui tight_int_loop_dispatch` (`+10.8%`, `28.0/28.7 → 31.4/31.5 ms`), causado exclusivamente pelo deslocamento de fronteira de 32B (DSB/JCC) no `do_exec` após a correção `L_MULTIPLY` (`BUG-006`, 5 instruções mais curto). O mesmo `be_execute.c` no `t.6.test eub` rodou em **`26.5 ms`** (mais rápido que `t.3 eui`).

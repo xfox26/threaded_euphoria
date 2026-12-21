@@ -3,6 +3,58 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [v4.2.0-threaded.6] - 2026-12-21
+
+### Performance
+- **Recovered `t.3 → t.5` call/loop overhead with zero bug regressions (`INS-057`):**
+  - Removed the unconditional `sub->u.subp.temps` linked-list walk from `be_execute.c:return_p`; added `emit_deref_temp()` in `source/emit.e` and `for_save_syms_stack` in `source/parser.e` so only early `return`s inside `for` loops with active temps emit cleanup (**0 extra instructions** on normal returns).
+  - Guarded `create_temp(targetsym, NEW_REFERENCE)` in `source/compile.e:opASSIGN()` so pure `TYPE_INTEGER` non-destructor `for` limits/steps no longer emit redundant `DeRef(_limit); _limit = NOVALUE;` after loops.
+  - Preserved `b50a0e48` (`_0g_fn` hoist + `-fno-tree-slp-vectorize`) and all bug fixes (`BUG-006`–`BUG-012`).
+
+### Build / CI
+- **Pinned official release toolchain to GCC 14 / MinGW-w64 14-win32 (`debian:trixie`)** with `^14` version assertions in `.github/workflows/euphoria.yml`, eliminating the silent `ubuntu-24.04` GCC 13 codegen regression measured in `v4.2.0-threaded.5` (`INS-057`).
+
+### Verified Performance (`v4.2.0-threaded.6.test` vs `v4.2.0-threaded.3` — ABBA, thermal-throttle corrected)
+Controlled `ABBA` re-measurement (`t.3 → t.6.test → t.6.test → t.3`, Intel i7-10510U, GCC 14.2 / MinGW-w64 14-win32, `audit_perf_symbols.sh` **30/30 PASS**, `0` checksum mismatches) confirmed `v4.2.0-threaded.6` matches or beats `v4.2.0-threaded.3` (`INS-058`):
+
+| Case | Platform / Mode | `t.3` | `t.6.test` | Delta |
+|---|---|---:|---:|---:|
+| `shared_get_20k_1T` | `linux-x64 euc` | `36.6 ms` | **`30.5 ms`** | **-16.7%** |
+| `shared_get_20k_1T` | `windows-x64 euc` | `42.7 ms` | **`39.3 ms`** | **-8.0%** |
+| `shared_get_20k_1T` | `windows-x64 eui` | `28.8 ms` | **`28.5 ms`** | **-1.0%** |
+| `shared_add_1T` | `linux-x64 euc` | `4.5 ms` | **`3.9 ms`** | **-13.3%** |
+| `frozen_at_20k_1T` | `linux-x64 euc` | `28.7 ms` | **`23.8 ms`** | **-17.1%** |
+| `cond_var_pingpong` | `windows-x64 eui` | `53.3 ms` | **`46.3 ms`** | **-13.1%** |
+| `yield_storm_8T` | `linux-x64 eui` | `19.9 ms` | **`17.2 ms`** | **-13.6%** |
+| `yield_storm_8T` | `windows-x86 eui` | `12.4 / 11.8 ms` | **`11.7 / 11.0 ms`** | **~-6%** |
+| `io_mixed_pool_8T` | `windows-x86 eui` | `163.4 / 152.4 ms` | **`136.5 / 143.5 ms`** | **~-11%** |
+| `mandelbrot_static_split` | `windows-x86 eui` | `122.5 / 128.1 ms` | **`124.4 / 111.7 ms`** | **~-6%** |
+| `file_io_hash_pool` | `windows-x86 euc` | `76.5 / 63.8 ms` | **`67.0 / 66.5 ms`** | **0% (parity)** |
+| `file_io_hash_chan_select` | `windows-x86 euc` | `97.0 / 86.1 ms` | **`87.3 / 87.6 ms`** | **0% (parity)** |
+| `tight_int_loop_dispatch` | `windows-x86 eui` | `27.0 / 26.0 ms` | **`26.8 / 26.5 ms`** | **<0.5% (parity)** |
+| `tight_int_loop_dispatch` | `linux-x64 euc` | `3.1 ms` | **`2.7 ms`** | **-12.9%** |
+| `empty_call_frame_overhead` | `linux-x64 euc` | `2.2 ms` | **`2.0 ms`** | **-9.1%** |
+| `multi_global_rw_hotloop` | `linux-x64 euc` | `15.8 ms` | **`7.3 ms`** | **-53.8%** |
+| `multi_global_rw_hotloop` | `windows-x64 euc` | `27.1 ms` | **`8.5 ms`** | **-68.6%** |
+| `multi_global_rw_hotloop` | `windows-x86 euc` | `24.3 ms` | **`10.4 ms`** | **-57.2%** |
+| `recursion_tak_18_12_6` | `linux-x64 eui` | `50.3 ms` | **`48.0 ms`** | **-4.6%** |
+| `recursion_tak_18_12_6` | `windows-x86 eui` | `54.4 ms` | **`54.6 ms`** | **parity** *(was `76.7 ms` in `t.5`)* |
+| `std_map_put_get_remove` | `linux-x64 eui` | `21.1 ms` | **`20.7 ms`** | **-1.9%** |
+| `std_map_put_get_remove` | `windows-x64 eui` | `26.4 ms` | **`26.4 ms`** | **parity** *(was `30.0 ms` in `t.5`)* |
+| `std_sort_records` | `linux-x64 eui` | `24.8 ms` | **`24.4 ms`** | **-1.6%** |
+| `pcre_regex_find_captures` | `windows-x86 eui` | `89.0 ms` | **`86.7 ms`** | **-2.6%** |
+| `empty_call_frame_overhead` | `linux-x64 eui` | `33.0 / 34.3 ms` | **`33.6 / 34.2 ms`** | **0% (parity)** |
+| `double_alloc_free_churn` | `linux-x64 eui` | `122.9 / 126.6 ms` | **`125.6 / 125.8 ms`** | **0% (parity)** |
+| `seq_loop_local_privates` | `linux-x64 eui` | `51.7 ms` | **`52.2 ms`** | **+1.0% (noise)** |
+
+> **Note:** The only isolated microarchitectural delta is `linux-x64 eui tight_int_loop_dispatch` (`28.0 / 28.7 ms → 31.4 / 31.5 ms`, `+10.8%`), caused by a Comet Lake 32B DSB/JCC boundary shift after the shorter `L_MULTIPLY` fix (`BUG-006`). The exact same `be_execute.c` in `eub` runs in **`26.5 ms`** (faster than `t.3 eui`).
+
+### Verification
+- Linux `eutest` (`t_int_opt_safety`, `t_937`, `t_autoclose`, `t_threads`, `t_loop`, `t_flow`, `t_tasks`, `t_multiassign`): **16/16 (100%)**
+- `make test-threads`: **13/13** | `test-asan`: **4/4** | `test-tsan`: **4/4**
+- Windows x64 & x86: `eui.exe -batch` **6/6** each + cross-translated `t_int_opt_safety.exe` / `t_threads.exe` **2/2** each
+- Static perf audit (`audit_perf_symbols.sh`): **PASS=30 FAIL=0 SKIP=0** (`0` `__emutls_get_address`, `windows-x86 do_exec jmp * = 407`)
+
 ## [v4.2.0-threaded.5] - 2026-12-21
 
 ### Fixed

@@ -5,36 +5,36 @@
       "name": "json",
       "repo": "xfox26/eu-json",
       "prefix": "eu-json",
-      "tag": "v0.1.0",
-      "enabled": false
+      "tag": "v0.1.1",
+      "enabled": true
     },
     {
       "name": "sqlite",
       "repo": "xfox26/eu-sqlite",
       "prefix": "eu-sqlite",
-      "tag": "v0.1.0",
-      "enabled": false
+      "tag": "v0.1.1",
+      "enabled": true
     },
     {
       "name": "audio",
       "repo": "xfox26/eu-audio",
       "prefix": "eu-audio",
       "tag": "v0.1.0",
-      "enabled": false
+      "enabled": true
     },
     {
       "name": "eulibcurl",
       "repo": "xfox26/EULibCurl",
       "prefix": "eu-libcurl",
       "tag": "v0.1.0",
-      "enabled": false
+      "enabled": true
     },
     {
       "name": "mqtt",
       "repo": "xfox26/paho.mqtt.euphoria",
       "prefix": "eu-mqtt",
       "tag": "v0.1.0",
-      "enabled": false
+      "enabled": true
     },
     {
       "name": "lvgl",

@@ -6,6 +6,14 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-20
 
+### Zero-Config Real (`eui`/`euc`/`eubind`) e Bundle de 5 Extensões (`v4.2.0-threaded.4`, `INS-055`)
+- **`source/pathopen.e`:** `exe_path()` agora resolve nomes via `e_path_find()` + `fs:canonical_path()`, e `GetDefaultArgs()` injeta automaticamente `-i <eu_root>/include` e `-eudir <eu_root>` (quando `include/euphoria.h` existe), garantindo funcionamento sem `eu.cfg` nem `EUDIR`.
+- **`source/traninit.e`:** default de `compiler_type` no Windows alterado de `COMPILER_WATCOM` para `COMPILER_GCC`.
+- **`source/il.e`:** no Unix, `eubind` agora procura `<eu_dir>/bin/eub` antes de `/usr/bin/eub` e `/usr/local/bin/eub`.
+- **`bundle.json`:** habilitadas as 5 extensões prontas (`json v0.1.1`, `sqlite v0.1.1`, `audio v0.1.0`, `eulibcurl v0.1.0`, `mqtt v0.1.0`); `lvgl` permanece desabilitada (postergada).
+- **`.github/workflows/euphoria.yml`:** `bin/eu.cfg` portátil sem caminhos fixos (`/usr/local/threaded-euphoria` / `C:\threaded-euphoria` removidos) e extração em staging por pacote para consolidar `THIRD_PARTY_NOTICES.txt` sem sobrescrita.
+- **Validação local:** recompilados `eubin`, `linux-x64` (`eui`/`euc`/`tools`) e `windows-x64` (`eui.exe`/`euc.exe`/`tools`). Smoke tests zero-config **sem `eu.cfg`** e **sem `EUDIR`/`EUINC`/`EUCOMPILEDIR`** passaram no Linux x64 (`eui` direto, `./eui`, via `PATH`, `euc`, `eubind`) e Windows x64 (`eui.exe`, `euc.exe -nobuild`, `eubind.exe -con`), além de `make test-threads` **13/13 PASS**.
+
 ### Correção `INS-054` — Entry Point `DllMain` em DLLs MinGW-w64 (`euc -dll`)
 - **Causa-raiz:** em DLLs Windows compiladas com MinGW-w64, `DllMainCRTStartup` chama `DllMain`, não `LibMain` (`source/compile.e:7487`), deixando `EuInit()`/`EuUninit()` sem execução automática em `DLL_PROCESS_ATTACH`/`DLL_PROCESS_DETACH`.
 - **Correção (`source/compile.e:7482-7502,7644`):** emitido `BOOL WINAPI DllMain(HINSTANCE hDLL, DWORD Reason, LPVOID Reserved)` sob `#if defined(__GNUC__)` (mantendo `LibMain` para compiladores legados), chamando `EuInit()` em `DLL_PROCESS_ATTACH` e `EuUninit()` em `DLL_PROCESS_DETACH && Reserved == NULL`; atualizado `int EuInit()` para `int EuInit(void)`.

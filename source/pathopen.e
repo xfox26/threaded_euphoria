@@ -73,7 +73,19 @@ export function exe_path()
 
 	exe_path_cache = command_line()
 	exe_path_cache = exe_path_cache[1]
-	
+
+	if length(exe_path_cache) > 0 then
+		if not find('/', exe_path_cache) and not find('\\', exe_path_cache) then
+			object found = e_path_find(exe_path_cache)
+			if sequence(found) then
+				exe_path_cache = found
+			end if
+		end if
+		if file_exists(exe_path_cache) then
+			exe_path_cache = fs:canonical_path(exe_path_cache)
+		end if
+	end if
+
 	return exe_path_cache
 end function
 
@@ -429,17 +441,23 @@ export function GetDefaultArgs( sequence user_files )
 		default_args = merge_parameters( load_euphoria_config(env & "/" & conf_file), default_args, cmd_options, 1 )
 	end if
 
-	-- Zero-config fallback: derive <eu_root>/include relative to executable path
-	-- so extracted release archives work without running makecfg or setting EUDIR.
+	-- Zero-config fallback: derive <eu_root>/include and -eudir <eu_root> relative
+	-- to executable path so extracted archives work without eu.cfg or EUDIR.
 	sequence exe_dir = strip_file_from_path( exe_path() )
 	while length(exe_dir) > 1 and (exe_dir[$] = '/' or exe_dir[$] = '\\') do
 		exe_dir = exe_dir[1..$-1]
 	end while
 	sequence eu_root = strip_file_from_path( exe_dir )
+	while length(eu_root) > 1 and (eu_root[$] = '/' or eu_root[$] = '\\') do
+		eu_root = eu_root[1..$-1]
+	end while
 	if length(eu_root) > 0 then
-		sequence auto_inc = eu_root & "include"
+		sequence auto_inc = eu_root & SLASH & "include"
 		if file_exists( auto_inc ) then
 			default_args = merge_parameters( { "-i", auto_inc }, default_args, cmd_options, 1 )
+		end if
+		if file_exists( auto_inc & SLASH & "euphoria.h" ) then
+			default_args = merge_parameters( { "-eudir", eu_root }, default_args, cmd_options, 1 )
 		end if
 	end if
 

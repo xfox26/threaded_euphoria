@@ -193,37 +193,18 @@ jobs:
 
           cp -p "${BUILDDIR}"/*.a "${PKG_DIR}/bin/"
 
-          if [[ "$PLATFORM" == linux-* ]]; then
-            cat > "${PKG_DIR}/bin/eu.cfg" <<EOF
-          [all]
-          -eudir /usr/local/threaded-euphoria
-          -i /usr/local/threaded-euphoria/include
+          cat > "${PKG_DIR}/bin/eu.cfg" <<EOF
+          -- Portable defaults (include, eudir, lib, and backend paths are auto-resolved
+          -- relative to this binary; run makecfg.sh / makecfg.bat only to override).
           [translate]
           -arch ${CFG_ARCH}
           -gcc
           -con
-          -com /usr/local/threaded-euphoria
-          -lib-pic /usr/local/threaded-euphoria/bin/euso.a
-          -lib /usr/local/threaded-euphoria/bin/eu.a
-          [bind]
-          -eub /usr/local/threaded-euphoria/bin/eub
           EOF
+          if [[ "$PLATFORM" == linux-* ]]; then
             cp -p ../makecfg.sh "${PKG_DIR}/"
             chmod +x "${PKG_DIR}/makecfg.sh"
           else
-            cat > "${PKG_DIR}/bin/eu.cfg" <<EOF
-          [all]
-          -eudir C:\\threaded-euphoria
-          -i C:\\threaded-euphoria\\include
-          [translate]
-          -arch ${CFG_ARCH}
-          -gcc
-          -com C:\\threaded-euphoria
-          -con
-          -lib C:\\threaded-euphoria\\bin\\eu.a
-          [bind]
-          -eub C:\\threaded-euphoria\\bin\\eub.exe
-          EOF
             cp -p ../makecfg.bat "${PKG_DIR}/"
           fi
 
@@ -287,6 +268,9 @@ jobs:
           fi
           ROOT_DIR=$(ls -d work/extracted/* | head -n 1)
 
+          NOTICES_FILE="$ROOT_DIR/THIRD_PARTY_NOTICES.txt"
+          printf "Threaded Euphoria Bundle — Third-Party Notices\n==============================================\n" > "$NOTICES_FILE"
+
           jq -c '.packages[] | select(.enabled == true)' bundle.json | while read -r pkg; do
             NAME=$(echo "$pkg" | jq -r '.name')
             REPO=$(echo "$pkg" | jq -r '.repo')
@@ -302,11 +286,19 @@ jobs:
             curl -fSL "${BASE_URL}/${FILE}" -o "work/ext_dl/${FILE}"
             curl -fSL "${BASE_URL}/SHA256SUMS.txt" -o "work/ext_dl/SHA256SUMS-${NAME}.txt"
             (cd work/ext_dl && grep " ${FILE}$" "SHA256SUMS-${NAME}.txt" | sha256sum -c -)
+            PKG_STAGE="work/pkg_stage/${NAME}"
+            rm -rf "$PKG_STAGE" && mkdir -p "$PKG_STAGE"
             if [[ "$PLATFORM" == linux-* ]]; then
-              tar -C "$ROOT_DIR" -xzf "work/ext_dl/${FILE}"
+              tar -C "$PKG_STAGE" -xzf "work/ext_dl/${FILE}"
             else
-              unzip -qo "work/ext_dl/${FILE}" -d "$ROOT_DIR"
+              unzip -qo "work/ext_dl/${FILE}" -d "$PKG_STAGE"
             fi
+            if [ -f "$PKG_STAGE/THIRD_PARTY_NOTICES.txt" ]; then
+              printf "\n\n=== %s (%s) — https://github.com/%s ===\n\n" "$NAME" "$TAG" "$REPO" >> "$NOTICES_FILE"
+              cat "$PKG_STAGE/THIRD_PARTY_NOTICES.txt" >> "$NOTICES_FILE"
+              rm -f "$PKG_STAGE/THIRD_PARTY_NOTICES.txt"
+            fi
+            cp -a "$PKG_STAGE/." "$ROOT_DIR/"
           done
 
           if [ -f tools/build_bundle_docs.py ]; then

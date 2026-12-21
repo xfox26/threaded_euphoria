@@ -375,7 +375,7 @@ procedure InitBackEnd(integer c)
 	
 	if compiler_type = COMPILER_UNKNOWN then
 		if TWINDOWS then
-			compiler_type = COMPILER_WATCOM
+			compiler_type = COMPILER_GCC
 		elsif TUNIX then
 			compiler_type = COMPILER_GCC
 		end if

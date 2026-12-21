@@ -3,23 +3,36 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
-## [Unreleased]
+## [v4.2.0-threaded.4] - 2026-12-20
 
 ### Added
-- Community threading reference guide in English (`docs/THREADING.md`).
-- Zero-config portable startup: automatic `<eu_root>/include` fallback in `source/pathopen.e` and thread-safe `<eu_root>/lib/` resolution in `OpenDll()` (`source/be_machine.c`, without `SetDllDirectoryW`).
-- Root convenience `Makefile` (`linux`, `windows`, `test-threads`, `test-tsan`, `test-asan`, `bench`, `release`, `clean`).
-- `bundle.json` manifest defining the 6 official ecosystem extensions (`linux-arm` naming).
-- Multi-platform CI workflow (`.github/workflows/ci.yml`) with mandatory TSan/ASan jobs and `assemble-bundle` release stage in `.github/workflows/euphoria.yml`.
-- Issue templates (`.github/ISSUE_TEMPLATE/`), `CONTRIBUTING.md`, and this `CHANGELOG.md`.
+- **First Official 5-Extension Bundle (`bundle.json`):** `eu-json v0.1.1`, `eu-sqlite v0.1.1`, `eu-audio v0.1.0`, `EULibCurl v0.1.0`, and `paho.mqtt.euphoria v0.1.0` (`eu-lvgl` postponed and disabled).
+- Unified offline Bundle HTML documentation generator (`tools/build_bundle_docs.py`), matching the base manual layout and `style.css` under `docs/ext/`.
+- Cumulative `THIRD_PARTY_NOTICES.txt` merging per extension in `.github/workflows/euphoria.yml` (`assemble-bundle`).
+- Cooperative `cancel_token` (`cancel_create`, `cancel_fire`, `cancel_is_set`, `cancel_chan`, `cancel_wait`, `cancel_destroy`) and `thread_dump()` in `include/std/thread.e`.
+- `include/std/parallel.e` (`par_map`, `par_filter`, `par_reduce`, `par_sort`, `par_walk_dir`), `include/std/process.e` (`process_run`), and `include/std/sync/map.e` (16-shard concurrent map).
+- Community threading reference guide in English (`docs/THREADING.md`), issue templates (`.github/ISSUE_TEMPLATE/`), `CONTRIBUTING.md`, root `Makefile`, and `.github/workflows/ci.yml` (with TSan/ASan jobs).
 
 ### Changed
-- Moved `demo/thread-bench/` to `benchmarks/`.
-- Overhauled root `README.md` with badges, Pure vs. Bundle table, OpenEuphoria 4.2.0 comparison, benchmark summary, and root `Makefile` instructions.
+- **True zero-config portability (`eui`, `euc`, `eubind`, `OpenDll`):**
+  - `source/pathopen.e`: `exe_path()` resolves bare executable names via `e_path_find()` + `fs:canonical_path()`, and `GetDefaultArgs()` auto-derives both `-i <eu_root>/include` and `-eudir <eu_root>`.
+  - `source/traninit.e`: defaults `compiler_type` on Windows to `COMPILER_GCC` (replacing removed OpenWatcom default).
+  - `source/il.e`: `eubind` searches `<eu_dir>/bin/eub` before `/usr/bin/eub` and `/usr/local/bin/eub` on Unix.
+  - `source/be_machine.c`: thread-safe `<eu_root>/lib/` resolution in `OpenDll()` (without `SetDllDirectoryW`).
+  - `.github/workflows/euphoria.yml`: ships portable path-free `bin/eu.cfg` (no hardcoded `/usr/local/threaded-euphoria` or `C:\threaded-euphoria`).
+- Moved `demo/thread-bench/` to `benchmarks/` and overhauled root `README.md`.
 - Fixed `ST-08 multi_global_rw_hotloop` `euc` regression via `_0g_fn` hoist on Windows and `-fno-tree-slp-vectorize` (`b50a0e48`).
 
 ### Fixed
-- Resolved `INS-039` upstream refcount leaks in `inline.e`, `compile.e`, `be_execute.c`, and related `c_decl.e` bugs (`c90e9fd0`).
+- `INS-039` / `INS-044`: upstream refcount leaks in `inline.e`, `compile.e`, `be_execute.c`, and related `c_decl.e` fixes (`c90e9fd0`).
+- `BUG-006` (`INS-046`): 64-bit integer multiplication overflow in `compile.e` and `be_execute.c`.
+- `BUG-007` (`INS-047`): non-inlined `delete_routine()` losing `S_HAS_DELETE` in `c_decl.e:HasDelete()` and `compile.e`.
+- `BUG-008` (`INS-048`): `udt_clean_rt()` refcount UAF/leak in `be_runtime.c`.
+- `BUG-009` (`INS-049`): `exit_block()` refcount leak for `U_UNUSED` routine parameters in `compile.e`.
+- `BUG-010` / `RISK-005` (`INS-048`, `INS-053`): strict C23 (`-std=gnu23`) prototypes/casts across `include/euphoria.h` and `compile.e`.
+- `BUG-011` (`INS-051`): empty/wildcard multi-assign (`{} = fn()` / `{?} = fn()`) corrupting following initialized declaration in `eui`/`euc`.
+- `INS-050`: parallel `make` race on PCRE targets via `.stamp` file.
+- `INS-052`, `INS-053`, `INS-054`: `euc -debug` / `euc -dll` fixes (`uninit_eu()` `<stdlib.h>` / `eu_alloc_thread_cleanup()`, Windows `-dll` export alias, and MinGW-w64 `DllMain` entry point).
 
 ### Removed
 - Legacy Mercurial files (`.hgeol`, `.hgignore`, `source/.hgeol`), `file_id.diz`, OpenWatcom files (`source/Makefile.wat`, `euphoria-ow.iss`, `setenv-ow.bat`), and obsolete `packaging/` directories (portable `.tar.gz`/`.zip` archives only).

@@ -487,12 +487,6 @@ procedure OutputIL()
 			end ifdef
 			ifdef UNIX then
 					backend_name = "eub"
-					-- try to get the installed backend, if it exists:
-					be = open( "/usr/bin/eub", "r" )
-					if be = -1 then
-						-- try an obvious other path
-						be = open( "/usr/local/bin/eub", "r" )
-					end if
 			end ifdef
 
 			sequence ondisk_name = locate_file( backend_name,
@@ -501,6 +495,19 @@ procedure OutputIL()
 			ifdef UNIX then
 				if not equal( backend_name,  ondisk_name) then
 					backend_name = ondisk_name
+				end if
+				be = open( backend_name, "rb" )
+				if be = -1 then
+					-- fallback to system-installed backend only if not beside this binary
+					be = open( "/usr/bin/eub", "rb" )
+					if be != -1 then
+						backend_name = "/usr/bin/eub"
+					else
+						be = open( "/usr/local/bin/eub", "rb" )
+						if be != -1 then
+							backend_name = "/usr/local/bin/eub"
+						end if
+					end if
 				end if
 			elsedef
 				-- do case-insensitive check on WIN

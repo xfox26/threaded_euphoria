@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-21
 
+### Triagem `ABBA` de `REPORT_REGRESSIONS_T3_TO_T6.md` (`INS-058`)
+- **Conclusão:** re-execução controlada em ordem `ABBA` (mitigando *thermal throttling* do i7-10510U e comparação não intercalada de `--skip-cached`) mostrou que **quase todas** as regressões `P0/P1` reportadas (`shared_get_20k_1T`, `shared_add_1T`, `frozen_at_20k_1T`, `cond_var_pingpong`, `yield_storm_8T`, `io_mixed_pool_8T`, `file_io_hash_*`, `mandelbrot_static_split`, `win-x86 tight_int`, `seq_loop_local_privates`) eram artefatos térmicos/de scheduler — com `t.6.test` **igualando ou superando `t.3`** (ex.: `win-x64 euc shared_get_20k_1T` `-8.0%`, `linux-x64 euc shared_get_20k_1T` `-16.7%`, `linux-x64 eui yield_storm_8T` `-13.6%`, `win-x86 eui io_mixed_pool_8T` `~-11%`, `win-x86 eui yield_storm_8T` `~-6%`).
+- **Único delta real isolado:** `linux-x64 eui tight_int_loop_dispatch` (`+10.8%`, `28.0/28.7 → 31.4/31.5 ms`), causado exclusivamente pelo deslocamento de fronteira de 32B (DSB/JCC) no `do_exec` após a correção `L_MULTIPLY` (`BUG-006`, 5 instruções mais curto). O mesmo `be_execute.c` no `t.6.test eub` rodou em **`26.5 ms`** (mais rápido que `t.3 eui`).
+- **Flags rejeitadas (nenhuma alteração em código):** `-falign-labels=16/32`, `-falign-jumps=16`, `-O3` e remoção de `-fno-gcse -fno-crossjumping` em `be_execute.c` pioraram `empty_call`, `double_alloc`, `fp_trig` e `recursion_tak`, mantendo `-O2 -DNDEBUG -fno-gcse -fno-crossjumping`.
+
 ### Recuperação de Performance `t.3 → t.5` & Fixação do Compilador (`INS-057`, `v4.2.0-threaded.6.test`)
 - **Diagnóstico (`v4.2.0-threaded.3` vs `v4.2.0-threaded.5`):** runtime paralelo (`be_thread.c`, `be_alloc.c`, `be_tls.*`, `be_task.c`, `be_pcre.c`) sem alterações. As regressões vinham de: (1) loop em `sub->u.subp.temps` em todo `L_RETURNF`/`L_RETURNP` (`source/be_execute.c:4663`); (2) `DeRef(_limit)` espúrio em loops `for` inteiros (`source/compile.e:3305,4697`); (3) troca acidental de compilador no CI (`GCC 14.2` / `MinGW 14-win32` em `t.3` vs `ubuntu-24.04` `GCC 13.3` / `MinGW 13-win32` em `t.5`).
 - **Política de compilador documentada:** atualizados `project_docs/human/BUILD_GUIDE.md` e `project_docs/ai/CONTEXT.md` fixando `GCC 14` + `MinGW-w64 14-win32` como baseline oficial.

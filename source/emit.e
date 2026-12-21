@@ -679,11 +679,6 @@ export procedure clear_last()
 	last_pc = 0
 end procedure
 
-export procedure clear_op()
-	previous_op = -1
-	assignable = FALSE
-end procedure
-
 boolean inlined = FALSE
 export procedure inlined_function()
 	previous_op = PROC
@@ -698,6 +693,13 @@ end procedure
 
 export procedure clear_inline_targets()
 	inlined_targets = {}
+end procedure
+
+export procedure clear_op()
+	previous_op = -1
+	assignable = FALSE
+	inlined = FALSE
+	clear_inline_targets()
 end procedure
 
 export procedure emit_inline( sequence code )
@@ -1848,10 +1850,12 @@ export procedure emit_op(integer op)
 		-- Used by the Translator to save temps
 		emit_opcode( REF_TEMP )
 		emit_addr( Pop() )
+		assignable = FALSE
 	
 	case DEREF_TEMP then
 		emit_opcode( DEREF_TEMP )
 		emit_addr( Pop() )
+		assignable = FALSE
 		
 	case else
 		InternalErr(259, {op})

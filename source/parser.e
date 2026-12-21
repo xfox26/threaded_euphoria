@@ -1886,6 +1886,7 @@ procedure Multi_assign()
 		emit_opnd( temp_sym )
 		emit_op( DEREF_TEMP )
 	end if
+	clear_op()
 end procedure
 
 

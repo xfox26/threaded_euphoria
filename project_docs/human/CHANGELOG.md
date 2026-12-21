@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-20
 
+### Correção `[BUG-011]` (`INS-051`) — `{} = fn()` / `{?} = fn()` Corrompia Declaração Inicializada Seguinte (`euc` e `eui`)
+- **Causa-raiz:** `Multi_assign()` (`source/parser.e:1807`) não chamava `clear_op()`, `clear_op()` (`source/emit.e:682`) não limpava `inlined`/`inlined_targets`, e os casos `REF_TEMP`/`DEREF_TEMP` em `emit_op()` (`source/emit.e:1847`) deixavam `assignable = TRUE`. Como declarações de variáveis (`integer x = 0`, `atom a = ...`, `sequence s = ...`) usam `StartSourceLine(FALSE)` (sem `STARTLINE`), o `emit_op(ASSIGN)` da declaração seguinte reaproveitava o estado residual:
+  - No `euc`: sobrescrevia o operando de `DEREF_TEMP <temp>` pelo alvo `<var>`, descartando `_1x = 0;` (SIGSEGV ao desempacotar `NOVALUE`) e vazando `<temp>`.
+  - No `eui`: sobrescrevia o slot de retorno de função *inlined* (valor errado) ou disparava `variable has not been assigned a value` para funções não-*inlined*.
+- **Correção:**
+  - `source/emit.e`: movida `clear_op()` para depois de `clear_inline_targets()` para também zerar `inlined` e `inlined_targets`; adicionado `assignable = FALSE` em `case REF_TEMP` e `case DEREF_TEMP`.
+  - `source/parser.e`: chamado `clear_op()` ao final de `Multi_assign()`.
+- **Testes & validação:** adicionados testes de regressão em `tests/t_multiassign.e` (`{} =` e `{?} =` com funções *inlined*, não-*inlined*, `delete_routine`, literais, `atom`/`sequence` e escopo local); recompilados `build-eubin`, `build-linux-x64` e `build-windows-x64` (`eui`/`euc`). **PASS** em todos os scripts de reprodução (incluindo confirmação de `DeRef1(_50); _50 = NOVALUE; _1v4_218 = 0;` no C gerado), `t_multiassign.e` (Linux `eui`/`euc`, Win64 `eui.exe -batch` e `t_multiassign_w64.exe` cross-traduzido), `t_int_opt_safety.e` e `t_complex_assignment.e` (Linux `eui`/`euc`).
+- **Observação paralela (pré-existente, não alterada):** `euc -debug` falhou ao compilar `main-.c` em `eu_uninit()` por declaração implícita de `free` (`#define EFree free` sem `<stdlib.h>`).
+
 ### Correção de CI (`INS-050`) — Condição de Corrida no Build Paralelo do PCRE (`make -j$(nproc)`)
 - **Causa-raiz:** no run `50568512300` do `Threaded Euphoria CI` (`bd0f57e5`), o job `Build & Test (Linux x64 + Sanitizers)` falhou em `27s` com `ccache: error: Failed to read .../build-eubin/pcre/pcre_valid_utf8.o: No such file or directory`. A regra em `source/Makefile.gnu:1182` listava múltiplos alvos explícitos (`$(PREFIXED_PCRE_OBJECTS) : ...`), fazendo o GNU Make disparar **4 instâncias paralelas** de `make -C .../source/pcre all` sobre os mesmos arquivos `.o` sob `make JOBS=$(nproc) linux`.
 - **Correção:**

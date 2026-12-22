@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-21
 
+### Release `v4.2.0-threaded.7`
+- Atualizado `bundle.json` com as 5 novas releases publicadas (7/7 assets cada verificados no GitHub): `eu-json v0.1.2`, `eu-sqlite v0.1.2`, `eu-audio v0.1.1`, `EULibCurl v0.1.1` e `paho.mqtt.euphoria v0.1.1`.
+- Promovido `CHANGELOG.md` para `[v4.2.0-threaded.7]` cobrindo o Bundle atualizado, o sync de `tools/build_bundle_docs.py` (`70e2843e`) e o fix de CI `5aef3748` (`checkout` no job `release`).
+- Criada e enviada a tag anotada `v4.2.0-threaded.7` para disparar o build/release oficial no GitHub Actions.
+
 ### Sincronização de `tools/build_bundle_docs.py` e `.gitignore`
 - Atualizado `tools/build_bundle_docs.py` a partir de `eu-ecosystem/build_bundle_docs.py` (commits `e32c0725` e `17f07a1d`):
   - `slugify()` alinhado ao padrão GFM / `gen_ext_docs.py` (corrige o `[BUG-011]` de âncoras quebradas na tabela `## Modules` do manual HTML offline).

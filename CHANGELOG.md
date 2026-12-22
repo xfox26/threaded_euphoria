@@ -3,6 +3,25 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [v4.2.0-threaded.7] - 2026-12-21
+
+### Bundle Extensions
+Updated all 5 enabled official Bundle extensions in `bundle.json` to their latest published releases (enriched 3-layer documentation, fixed GFM/HTML `#anchor` links, deduplicated constants, and native Win32 TLS in `eu-sqlite`):
+- **`eu-json`:** `v0.1.1` → **`v0.1.2`**
+- **`eu-sqlite`:** `v0.1.1` → **`v0.1.2`**
+- **`eu-audio`:** `v0.1.0` → **`v0.1.1`**
+- **`EULibCurl`:** `v0.1.0` → **`v0.1.1`**
+- **`paho.mqtt.euphoria`:** `v0.1.0` → **`v0.1.1`**
+
+### Documentation & Tooling
+- **Synced `tools/build_bundle_docs.py` with `eu-ecosystem` (`70e2843e`):**
+  - Aligned `slugify()` with GitHub Flavored Markdown / `gen_ext_docs.py` so `## Modules` anchor links work properly in the offline Bundle HTML manual.
+  - Preserved `#anchor` fragments when rewriting `.md` links to `.html` (e.g., `./API.md#anchor` → `./api.html#anchor`).
+- Added `__pycache__/` to `.gitignore`.
+
+### CI / Release
+- Included `5aef3748` (`fix(ci): checkout repository before downloading artifacts in release job`) on the release tag so the `release` job extracts `CHANGELOG.md` notes cleanly.
+
 ## [v4.2.0-threaded.6] - 2026-12-21
 
 ### Performance

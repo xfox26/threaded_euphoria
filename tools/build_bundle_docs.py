@@ -39,11 +39,17 @@ def format_inline(text: str) -> str:
 
     def _link_sub(m: re.Match) -> str:
         label, href = m.group(1), m.group(2)
-        if href.endswith(".md"):
-            if href.lower().endswith("readme.md"):
-                href = href[:-9] + "index.html"
+        if "#" in href:
+            path_part, frag = href.split("#", 1)
+            frag_suffix = "#" + frag
+        else:
+            path_part, frag_suffix = href, ""
+        if path_part.endswith(".md"):
+            if path_part.lower().endswith("readme.md"):
+                path_part = path_part[:-9] + "index.html"
             else:
-                href = href[:-3].lower() + ".html"
+                path_part = path_part[:-3].lower() + ".html"
+            href = path_part + frag_suffix
         return f'<a href="{html.escape(href, quote=True)}">{label}</a>'
 
     s = LINK_RE.sub(_link_sub, s)
@@ -53,9 +59,11 @@ def format_inline(text: str) -> str:
 
 
 def slugify(text: str) -> str:
-    s = re.sub(r"[`*_]", "", text).strip().lower()
-    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
-    return s or "section"
+    """Match GitHub Flavored Markdown heading anchors (used by gen_ext_docs.py)."""
+    s = text.replace("`", "").strip().lower()
+    s = re.sub(r"[^a-z0-9 _-]+", "", s)
+    s = re.sub(r"\s+", "-", s)
+    return s.strip("-") or "section"
 
 
 def markdown_to_html(md_text: str) -> str:

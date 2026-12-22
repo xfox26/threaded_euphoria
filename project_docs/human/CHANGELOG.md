@@ -6,6 +6,13 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-21
 
+### Sincronização de `tools/build_bundle_docs.py` e `.gitignore`
+- Atualizado `tools/build_bundle_docs.py` a partir de `eu-ecosystem/build_bundle_docs.py` (commits `e32c0725` e `17f07a1d`):
+  - `slugify()` alinhado ao padrão GFM / `gen_ext_docs.py` (corrige o `[BUG-011]` de âncoras quebradas na tabela `## Modules` do manual HTML offline).
+  - `format_inline()` / `_link_sub()` agora separam fragmentos `#anchor` antes de checar `.endswith(".md")`, reescrevendo `./API.md#anchor` → `./api.html#anchor`.
+- Adicionado `__pycache__/` ao `.gitignore`.
+- Verificado que nenhum outro script/template do `eu-ecosystem` está copiado no repositório; apenas as tags em `bundle.json` permanecem atrás das novas releases publicadas das 5 extensões (`eu-json v0.1.2`, `eu-sqlite v0.1.2`, `eu-audio v0.1.1`, `EULibCurl v0.1.1`, `paho.mqtt.euphoria v0.1.1`).
+
 ### Release `v4.2.0-threaded.6`
 - Promovido `CHANGELOG.md` para `[v4.2.0-threaded.6]` incluindo a tabela de performance corrigida via `ABBA` (sem *thermal throttling*) e a política GCC 14 / MinGW-w64 14-win32 (`debian:trixie`).
 - Atualizado `.github/workflows/euphoria.yml` para extrair automaticamente a seção `[<tag>]` de `CHANGELOG.md` para `body_path` do GitHub Release.

@@ -33,3 +33,4 @@ builds
 *.tmp
 benchmarks/results/
 benchmarks/build_tmp_*/
+__pycache__/

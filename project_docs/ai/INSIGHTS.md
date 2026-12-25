@@ -276,3 +276,14 @@
     - **Regression caught by `ST-09` + `objdump`:** `linux-x64 euc find_from_int_scan` regressed **`+22.3%` vs `t.7`** (`121.86 → 149.02 ms`, `CV=0.7/0.9%`) because removing `fldz`/`fildll` shifted `find_from`'s INT loop header from 16B-aligned `0x9eb0` to unaligned `0x9eb2`, crossing a 32B boundary at `0x9ec0`.
     - **`CV%` (`stddev_s`) cleanly filtered false alarms:** `cpu_oversub_8T` (`CV=34.1%`), `fpu_sin_cos_sqrt_math` (`CV=34.7%`), `std_sort_records` (`CV=33.7%`), `chan_unbuf_pingpong` (`CV=64.2%`).
     - **Low-CV real targets vs `v4.1.0`:** `windows-x86 euc aliased_rhs_slice_cow` (`+39.3%`, `CV=0.2%`), `windows-x86 euc empty_call_frame_overhead` (`+25.9%`, `CV=3.7%`), `string_concat_append_120x` (`+20.0%` Win86 `eui`, `+11.6%` Win64 `euc`), `int_floor_div_and_bits` (`+17.2%` Win64 `euc`, `+10.3%` Linux `euc` — x87 80-bit `EUFLOOR`), `recursion_tak_18_12_6` (`+5.5%..+10.5%` `eui`).
+
+- **[INS-061]** | `2026-12-25` | `perf/p0-find-from-and-floor-div` | `high` | `source/be_runtime.c`, `source/compile.e`
+  - **Summary:** Implemented both `[INS-060]` P0 optimizations:
+    1. **`opFLOOR_DIV()` (`source/compile.e:4222-4254`):** replaced slow 80-bit x87 `EUFLOOR((eudouble)a / (eudouble)b)` with exact overflow-free integer floor division (`b > 0`: `a >= 0 ? a/b : ((a+1)/b)-1`; `b < 0`: `a <= 0 ? a/b : ((a-1)/b)-1`, preserving `NewDouble(-(eudouble)MININT)` for `MININT / -1`).
+    2. **`find_from()` (`source/be_runtime.c:6153-6215`):** added `__attribute__((aligned(32)))` and a 4×-unrolled integer fast-path loop (`b0..b3`) breaking cleanly to the proven `while (TRUE)` fallback on any non-integer (`NOVALUE`, sequence, or double) or tail `< 4` elements.
+  - **Measured wins (all exact checksums):**
+    - `int_floor_div_and_bits` (`euc`): Linux `16.3 → 2.9 ms` (**5.62× vs `t.7`**, **3.94× vs `v4.1.0`**), Win64 **`3.9 ms`**, Win86 **`3.4 ms`**.
+    - `find_from_int_scan` (`euc`): Linux `123.0 → 64.2 ms` (**1.92× vs `t.7`**), Win64 `137.28 → 69.2 ms` (**1.98×**), Win86 `149.61 → 74.6 ms` (**2.01×**).
+    - `sieve8k_cow_find` (`euc`): Linux `73.5 → 49.2 ms` (**1.49×**), Win64 `92.41 → 51.0 ms` (**1.81×**), Win86 `85.96 → 40.7 ms` (**2.11×**).
+    - `find_from_int_scan` (`eui`): Linux `210.2 → 156.8 ms` (**1.34×**), Win64 `225.92 → 166.1 ms` (**1.36×**), Win86 `251.77 → 187.9 ms` (**1.34×**).
+  - **Verified:** rebuilt `linux-x64`, `windows-x64`, `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; Linux `eutest` **12/12 (100%)** (`t_search`, `t_sequence`, `t_loop`, `t_math`, `t_int_opt_safety`, `t_threads` — interpreted + translated); `test_fdiv.ex` (incl. `MININT/-1` & `-50..50×-13..13` sweep) & `test_find_edge.ex` PASS; Win64 & Win86 `eui.exe -batch` **6/6 PASS**.

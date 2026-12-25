@@ -6150,6 +6150,9 @@ static EU_NOINLINE_COLD object find_from_int_slow(object a, s1_ptr b, object_ptr
 	}
 }
 
+#if defined(__GNUC__)
+__attribute__((aligned(32)))
+#endif
 object find_from(object a, object bobj, object c)
 /* find object a as an element of sequence b starting from c*/
 {
@@ -6183,6 +6186,24 @@ object find_from(object a, object bobj, object c)
 	bp = b->base;
 	bp += c - 1;
 	if (IS_ATOM_INT(a)) {
+		object_ptr base = b->base;
+		intptr_t i = c;
+		while (i + 3 <= length) {
+			object b0 = base[i];
+			object b1 = base[i + 1];
+			object b2 = base[i + 2];
+			object b3 = base[i + 3];
+			if (__builtin_expect(b0 == a, 0)) return i;
+			if (__builtin_expect(b1 == a, 0)) return i + 1;
+			if (__builtin_expect(b2 == a, 0)) return i + 2;
+			if (__builtin_expect(b3 == a, 0)) return i + 3;
+			if (__builtin_expect(
+				(!IS_ATOM_INT(b0)) | (!IS_ATOM_INT(b1)) | (!IS_ATOM_INT(b2)) | (!IS_ATOM_INT(b3)), 0)) {
+				break;
+			}
+			i += 4;
+		}
+		bp = base + (i - 1);
 		while (TRUE) {
 			bv = *(++bp);
 			if (IS_ATOM_INT(bv)) {

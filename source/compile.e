@@ -4219,14 +4219,16 @@ procedure opFLOOR_DIV()
 			  "@1 = unary_op(FLOOR, _2);\n" &
 			  "DeRef(_2);\n"
 
-	-- N.B. floor_div(MININT/-1) is not an integer
+	-- N.B. floor_div(MININT/-1) is not an integer.
+	-- Use exact integer floor division (no x87/FP conversion or rounding):
+	--   b > 0, a < 0  => ((a + 1) / b) - 1   (never overflows: a >= MININT)
+	--   b < 0, a > 0  => ((a - 1) / b) - 1   (never overflows: a >= 1)
 
-	intcode2 = "if (@3 > 0 && @2 >= 0) {\n" &
-			   "@1 = @2 / @3;\n" &
+	intcode2 = "if (@3 > 0) {\n" &
+			   "@1 = (@2 >= 0) ? (@2 / @3) : (((@2 + 1) / @3) - 1);\n" &
 			   "}\n" &
 			   "else {\n" &
-			   "eudouble temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-			   "@1 = (object)temp_dbl;\n" &
+			   "@1 = (@2 <= 0) ? (@2 / @3) : (((@2 - 1) / @3) - 1);\n" &
 			   "}\n"
 
 	if GType(Code[pc+1]) = TYPE_INTEGER and
@@ -4236,15 +4238,14 @@ procedure opFLOOR_DIV()
 		intcode = intcode2
 		intresult = TRUE
 	else
-		intcode = "if (@3 > 0 && @2 >= 0) {\n" &
-				  "@1 = @2 / @3;\n" &
+		intcode = "if (@3 > 0) {\n" &
+				  "@1 = (@2 >= 0) ? (@2 / @3) : (((@2 + 1) / @3) - 1);\n" &
+				  "}\n" &
+				  "else if (@2 == MININT && @3 == -1) {\n" &
+				  "@1 = NewDouble(-(eudouble)MININT);\n" &
 				  "}\n" &
 				  "else {\n" &
-				  "eudouble temp_dbl = EUFLOOR((eudouble)@2 / (eudouble)@3);\n" &
-				  "if (@2 != MININT)\n" &
-				  "@1 = (object)temp_dbl;\n" &
-				  "else\n" &
-				  "@1 = NewDouble(temp_dbl);\n" &
+				  "@1 = (@2 <= 0) ? (@2 / @3) : (((@2 - 1) / @3) - 1);\n" &
 				  "}\n"
 		intresult = FALSE
 	end if

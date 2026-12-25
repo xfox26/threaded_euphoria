@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Correções P0 de Performance: `opFLOOR_DIV` Inteiro Exato & `find_from` 4× Unroll (`INS-061`)
+- **`source/compile.e` (`opFLOOR_DIV`):** substituído o `EUFLOOR((eudouble)a / (eudouble)b)` (x87 80-bit) por divisão inteira exata sem overflow (`((a + 1) / b) - 1` para `b > 0, a < 0`; `((a - 1) / b) - 1` para `b < 0, a > 0`; `NewDouble(-(eudouble)MININT)` preservado para `MININT / -1`).
+- **`source/be_runtime.c` (`find_from`):** adicionado `__attribute__((aligned(32)))` e caminho rápido inteiro com *unroll* 4× (com fallback exato para `NOVALUE`, sequências e `INT-DBL`).
+- **Resultados (vs `v4.2.0-threaded.7`, checksums idênticos):**
+  - `int_floor_div_and_bits` (`euc`): Linux `16.3 → 2.9 ms` (**5.62×**), Win64 **`3.9 ms`**, Win86 **`3.4 ms`**.
+  - `find_from_int_scan` (`euc`): Linux `123.0 → 64.2 ms` (**1.92×**), Win64 `137.28 → 69.2 ms` (**1.98×**), Win86 `149.61 → 74.6 ms` (**2.01×**).
+  - `sieve8k_cow_find` (`euc`): Linux `73.5 → 49.2 ms` (**1.49×**), Win64 `92.41 → 51.0 ms` (**1.81×**), Win86 `85.96 → 40.7 ms` (**2.11×**).
+  - `find_from_int_scan` (`eui`): Linux `210.2 → 156.8 ms` (**1.34×**), Win64 `225.92 → 166.1 ms` (**1.36×**), Win86 `251.77 → 187.9 ms` (**1.34×**).
+- **Validação:** rebuilds `linux-x64`, `windows-x64` e `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; `eutest` Linux **12/12 (100%)**; Win64/Win86 `eui.exe -batch` **6/6 PASS**; testes de borda `INT-DBL` e `MININT / -1` (+ grade `-50..50 × -13..13`) aprovados.
+
 ### Unificação da Suíte `benchmarks/` & Rodada Completa (`v4.1.0` × `v4.2.0-threaded.7` × `unreleased`, `INS-060`)
 - **Unificação:** sincronizados scripts e notas de `/home/doug/thread-bench/` em `benchmarks/` (`audit_perf_symbols.sh`, `BENCHMARK_NOTES.md`, `REPORT_REGRESSIONS_T3_TO_T6.md`, `run_bench.sh`, `lib/gen_*_report.ex`, `lib/old_glibc_math_shim.c`, `runtime/02_*` e `runtime/05_*`). Adicionado `benchmarks/bins/` ao `.gitignore`.
 - **Correções na suíte:**

@@ -256,3 +256,22 @@ Suíte unificada dentro de `threaded_euphoria/benchmarks/` com todas as correç�
 5. **`string_concat_append_120x`**: `+20.0%` (`windows-x86 eui`, `CV=1.4%`), `+11.6%` (`windows-x64 euc`, `CV=1.9%`) vs `v4.1.0`.
 6. **Gaps `eui/euc` (maior potencial absoluto no interpretador)**: `recursion_tak` (`21.6×`), `seq_inplace_mutate_256` (`19.5×`), `empty_call_frame_overhead` (`18.5×`), `tight_int_loop_dispatch` (`11.9×`).
 7. **Ruído descartado pelo novo `CV%` (`stddev_s`)**: `cpu_oversub_8T` (`CV=34.1%`), `fpu_sin_cos_sqrt_math` (`CV=34.7%`), `std_sort_records` (`CV=33.7%`), `chan_unbuf_pingpong` (`CV=64.2%`), `cond_var_pingpong` (`CV=34.0%`).
+
+---
+
+## 10. Correções P0 Aplicadas (`find_from` 4× unroll + `opFLOOR_DIV` inteiro exato)
+
+| Alvo | Plataforma | Modo | `v4.1.0` | `t.7` | **Novo** | vs `t.7` | vs `v4.1.0` |
+|---|---|---|---:|---:|---:|---:|---:|
+| `int_floor_div_and_bits` | `linux-x64` | `euc` | `11.42 ms` | `16.3 ms` | **`2.9 ms`** | **5.62× (−82.2%)** | **3.94× (−74.6%)** |
+| `int_floor_div_and_bits` | `windows-x64` | `euc` | `11.47 ms` | ~`13.4 ms` | **`3.9 ms`** | **3.44× (−70.9%)** | **2.94× (−66.0%)** |
+| `int_floor_div_and_bits` | `windows-x86` | `euc` | — | — | **`3.4 ms`** | — | — |
+| `find_from_int_scan` | `linux-x64` | `euc` | `139.89 ms` | `123.0 ms` | **`64.2 ms`** | **1.92× (−47.8%)** | **2.18× (−54.1%)** |
+| `sieve8k_cow_find` | `linux-x64` | `euc` | `85.49 ms` | `73.5 ms` | **`49.2 ms`** | **1.49× (−33.1%)** | **1.74× (−42.4%)** |
+| `find_from_int_scan` | `linux-x64` | `eui` | `238.13 ms` | `210.2 ms` | **`156.8 ms`** | **1.34× (−25.4%)** | **1.52× (−34.2%)** |
+| `find_from_int_scan` | `windows-x64` | `euc` | `147.05 ms` | `137.28 ms` | **`69.2 ms`** | **1.98× (−49.6%)** | **2.13× (−52.9%)** |
+| `sieve8k_cow_find` | `windows-x64` | `euc` | `90.46 ms` | `92.41 ms` | **`51.0 ms`** | **1.81× (−44.8%)** | **1.77× (−43.6%)** |
+| `find_from_int_scan` | `windows-x64` | `eui` | `255.02 ms` | `225.92 ms` | **`166.1 ms`** | **1.36× (−26.5%)** | **1.54× (−34.9%)** |
+| `find_from_int_scan` | `windows-x86` | `euc` | `153.10 ms` | `149.61 ms` | **`74.6 ms`** | **2.01× (−50.1%)** | **2.05× (−51.3%)** |
+| `sieve8k_cow_find` | `windows-x86` | `euc` | `88.82 ms` | `85.96 ms` | **`40.7 ms`** | **2.11× (−52.7%)** | **2.18× (−54.2%)** |
+| `find_from_int_scan` | `windows-x86` | `eui` | `263.26 ms` | `251.77 ms` | **`187.9 ms`** | **1.34× (−25.4%)** | **1.40× (−28.6%)** |

@@ -157,6 +157,9 @@ long getpagesize (void) {
 }
 #endif
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, cold))
+#endif
 void eu_alloc_thread_init(void)
 /* initialize thread-local allocator caches */
 {

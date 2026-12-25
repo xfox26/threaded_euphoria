@@ -275,3 +275,22 @@ Suíte unificada dentro de `threaded_euphoria/benchmarks/` com todas as correç�
 | `find_from_int_scan` | `windows-x86` | `euc` | `153.10 ms` | `149.61 ms` | **`74.6 ms`** | **2.01× (−50.1%)** | **2.05× (−51.3%)** |
 | `sieve8k_cow_find` | `windows-x86` | `euc` | `88.82 ms` | `85.96 ms` | **`40.7 ms`** | **2.11× (−52.7%)** | **2.18× (−54.2%)** |
 | `find_from_int_scan` | `windows-x86` | `eui` | `263.26 ms` | `251.77 ms` | **`187.9 ms`** | **1.34× (−25.4%)** | **1.40× (−28.6%)** |
+
+---
+
+## 11. Correções P1 Aplicadas (`be_alloc.c`, `be_runtime.c` `RHS_Slice`, `be_execute.c`)
+
+- `source/be_alloc.c`: `eu_alloc_thread_init()` marcado `noinline, cold` (`EFree` TEB loads `2 → 1`; hot path de `EMalloc` = `1`).
+- `source/be_runtime.c`: `slice_tgt` cacheado em `RHS_Slice()` (`5 → 1` load TEB em Win86 & Win64) + *unroll* 4× do loop de cópia.
+- `source/be_execute.c`: guard inline `resident_task != EU_CURRENT_TASK` antes de `restore_privates()` em `L_RETURNF`/`L_RETURNP`.
+
+| Benchmark | Plataforma | Modo | `v4.1.0` | `t.7` | Antes (P0) | **Agora (P1)** | vs antes | vs `t.7` | vs `v4.1.0` |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `aliased_rhs_slice_cow` | `windows-x86` | `euc` | `31.16 ms` | `43.03 ms` | `43.42 ms` | **`39.5 ms`** | **`−9.0%`** | **`−8.2%`** | `+26.8%` |
+| `aliased_rhs_slice_cow` | `windows-x64` | `euc` | `34.57 ms` | `32.41 ms` | `33.19 ms` | **`30.9 ms`** | **`−6.9%`** | **`−4.7%`** | **`−10.6%`** |
+| `seq_alloc_append_nested` | `windows-x86` | `euc` | `22.56 ms` | `22.94 ms` | `26.15 ms` | **`23.5 ms`** | **`−10.1%`** | `+2.4%` | `+4.2%` |
+| `seq_alloc_append_nested` | `windows-x64` | `euc` | `16.95 ms` | `18.18 ms` | `17.24 ms` | **`16.6 ms`** | **`−3.7%`** | **`−8.7%`** | **`−2.1%`** |
+| `empty_call_frame_overhead` | `windows-x86` | `euc` | `9.68 ms` | `11.07 ms` | `12.18 ms` | **`11.3 ms`** | **`−7.2%`** | `+2.1%` | `+16.7%` |
+| `empty_call_frame_overhead` | `windows-x64` | `euc` | `16.22 ms` | `16.84 ms` | `14.91 ms` | **`16.0 ms`** | `+7.3%` | **`−5.0%`** | **`−1.4%`** |
+
+*(Nota: os 5 loads `%fs:`/`%gs:` restantes em `EMalloc` estão no caminho frio `Out_Of_Space()` inlined pelo GCC.)*

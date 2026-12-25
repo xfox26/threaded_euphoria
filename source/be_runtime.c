@@ -3452,7 +3452,8 @@ void RHS_Slice( object a, object start, object end)
 #endif
 
 
-	if (*rhs_slice_target == a &&
+	object_ptr slice_tgt = rhs_slice_target;
+	if (*slice_tgt == a &&
 		olda->ref == 1 &&
 		(olda->base + olda->length - (object_ptr)olda) < 8 * (length+1)) {
 								   // we must limit the wasted space
@@ -3485,6 +3486,26 @@ void RHS_Slice( object a, object start, object end)
 		sentinel = q + length;
 		(void)save;
 
+		while (q + 4 <= sentinel) {
+			object t0 = q[0];
+			object t1 = q[1];
+			object t2 = q[2];
+			object t3 = q[3];
+			p[1] = t0;
+			p[2] = t1;
+			p[3] = t2;
+			p[4] = t3;
+			if (__builtin_expect(
+				IS_DBL_OR_SEQUENCE(t0) | IS_DBL_OR_SEQUENCE(t1) |
+				IS_DBL_OR_SEQUENCE(t2) | IS_DBL_OR_SEQUENCE(t3), 0)) {
+				if (IS_DBL_OR_SEQUENCE(t0)) RefDS(t0);
+				if (IS_DBL_OR_SEQUENCE(t1)) RefDS(t1);
+				if (IS_DBL_OR_SEQUENCE(t2)) RefDS(t2);
+				if (IS_DBL_OR_SEQUENCE(t3)) RefDS(t3);
+			}
+			q += 4;
+			p += 4;
+		}
 		while (q < sentinel) {
 			temp = *q++;
 			*(++p) = temp;
@@ -3493,7 +3514,7 @@ void RHS_Slice( object a, object start, object end)
 			}
 		}
 
-		ASSIGN_SEQ(rhs_slice_target, newa);
+		ASSIGN_SEQ(slice_tgt, newa);
 	}
 }
 

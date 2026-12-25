@@ -4540,7 +4540,10 @@ void do_exec(intptr_t *start_pc)
 					pc = (intptr_t *)EU_EXPR_TOP[-2];
 					EU_EXPR_TOP -= 2;
 					top = EU_EXPR_TOP[-1];
-					restore_privates((symtab_ptr)top);
+					if (__builtin_expect(
+						top != 0 && ((symtab_ptr)top)->u.subp.resident_task != EU_CURRENT_TASK, 0)) {
+						restore_privates((symtab_ptr)top);
+					}
 
 					if (result_ptr != NULL) {
 						// store function result

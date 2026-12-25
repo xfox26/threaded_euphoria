@@ -287,3 +287,11 @@
     - `sieve8k_cow_find` (`euc`): Linux `73.5 → 49.2 ms` (**1.49×**), Win64 `92.41 → 51.0 ms` (**1.81×**), Win86 `85.96 → 40.7 ms` (**2.11×**).
     - `find_from_int_scan` (`eui`): Linux `210.2 → 156.8 ms` (**1.34×**), Win64 `225.92 → 166.1 ms` (**1.36×**), Win86 `251.77 → 187.9 ms` (**1.34×**).
   - **Verified:** rebuilt `linux-x64`, `windows-x64`, `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; Linux `eutest` **12/12 (100%)** (`t_search`, `t_sequence`, `t_loop`, `t_math`, `t_int_opt_safety`, `t_threads` — interpreted + translated); `test_fdiv.ex` (incl. `MININT/-1` & `-50..50×-13..13` sweep) & `test_find_edge.ex` PASS; Win64 & Win86 `eui.exe -batch` **6/6 PASS**.
+
+- **[INS-062]** | `2026-12-25` | `perf/p1-rhs-slice-alloc-call` | `medium` | `source/be_alloc.c`, `source/be_runtime.c`, `source/be_execute.c`
+  - **Summary:** Implemented P1 TLS/allocation/call-return optimizations:
+    1. **`source/be_alloc.c:160`:** marked `eu_alloc_thread_init()` `noinline, cold` (`EFree` TEB loads `2 → 1`; `EMalloc` hot path = `1`, remaining `5` are inside cold inlined `Out_Of_Space()`).
+    2. **`source/be_runtime.c:3455-3515` (`RHS_Slice`):** cached `object_ptr slice_tgt = rhs_slice_target;` (`5 → 1` TEB load on Win86 & Win64) + 4× unrolled the copy loop with combined `IS_DBL_OR_SEQUENCE` check.
+    3. **`source/be_execute.c:4542` (`L_RETURNF`/`L_RETURNP`):** guarded `restore_privates((symtab_ptr)top)` inline with `resident_task != EU_CURRENT_TASK` to skip cross-function calls on single-task returns.
+  - **Measured wins (`euc`):** Win86 `aliased_rhs_slice_cow` `43.42 → 39.5 ms` (`-9.0%`, `-8.2%` vs `t.7`), Win64 `aliased_rhs_slice_cow` `33.19 → 30.9 ms` (`-6.9%`, **`-10.6%` vs `v4.1.0`**), Win86 `seq_alloc_append_nested` `26.15 → 23.5 ms` (`-10.1%`), Win64 `seq_alloc_append_nested` `17.24 → 16.6 ms` (`-8.7%` vs `t.7`), Win86 `empty_call_frame_overhead` `12.18 → 11.3 ms` (`-7.2%`).
+  - **Verified:** rebuilt `linux-x64`, `windows-x64`, `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; Linux `eutest` **8/8 (100%)** (`t_sequence`, `t_tasks`, `t_threads`, `t_int_opt_safety` — interpreted + translated); Win64 & Win86 `eui.exe -batch` **8/8 PASS**.

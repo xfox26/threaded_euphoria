@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Correções P1 de Performance: `RHS_Slice`, `EMalloc`/`EFree` e Retorno no Interpretador (`INS-062`)
+- **`source/be_alloc.c`:** `eu_alloc_thread_init()` marcado como `noinline, cold` (`EFree` TEB loads `2 → 1`; hot path de `EMalloc` = `1`).
+- **`source/be_runtime.c` (`RHS_Slice`):** `rhs_slice_target` cacheado em variável local (`5 → 1` load TEB em Win86/Win64) + *unroll* 4× do loop de cópia.
+- **`source/be_execute.c` (`L_RETURNF`/`L_RETURNP`):** guard inline `resident_task != EU_CURRENT_TASK` antes de chamar `restore_privates()`.
+- **Resultados (`euc`):**
+  - `aliased_rhs_slice_cow`: Win86 `43.42 → 39.5 ms` (**`−9.0%`**, `−8.2%` vs `t.7`); Win64 `33.19 → 30.9 ms` (**`−6.9%`**, **`−10.6%` vs `v4.1.0`**).
+  - `seq_alloc_append_nested`: Win86 `26.15 → 23.5 ms` (**`−10.1%`**); Win64 `17.24 → 16.6 ms` (`−8.7%` vs `t.7`).
+  - `empty_call_frame_overhead`: Win86 `12.18 → 11.3 ms` (**`−7.2%`**); Win64 `16.84 → 16.0 ms` (`−5.0%` vs `t.7`).
+- **Validação:** rebuilds `linux-x64`, `windows-x64` e `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; `eutest` Linux **8/8 (100%)**; Win64 & Win86 `eui.exe -batch` **8/8 PASS**.
+
 ### Correções P0 de Performance: `opFLOOR_DIV` Inteiro Exato & `find_from` 4× Unroll (`INS-061`)
 - **`source/compile.e` (`opFLOOR_DIV`):** substituído o `EUFLOOR((eudouble)a / (eudouble)b)` (x87 80-bit) por divisão inteira exata sem overflow (`((a + 1) / b) - 1` para `b > 0, a < 0`; `((a - 1) / b) - 1` para `b < 0, a > 0`; `NewDouble(-(eudouble)MININT)` preservado para `MININT / -1`).
 - **`source/be_runtime.c` (`find_from`):** adicionado `__attribute__((aligned(32)))` e caminho rápido inteiro com *unroll* 4× (com fallback exato para `NOVALUE`, sequências e `INT-DBL`).

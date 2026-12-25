@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Otimizações de Backend Baseadas em `demo/bench/sieve8k.ex` (`INS-059`)
+- **`source/be_runtime.c` (`find_from`):** extraído o helper frio `EU_NOINLINE_COLD find_from_int_slow()` para o caso `INT-DBL`, eliminando o `fldz`/`fildll`/`fstp` especulativo que o GCC 14 gerava no caminho rápido de inteiros (beneficia `eui` e `euc`).
+- **`source/buildsys.e`:** adicionado `-funswitch-loops` às flags do GCC em código traduzido (`euc`), retirando checagens `if (step >= 0)` invariantes de dentro de laços `for ... by step`.
+- **`source/compile.e` (`opFOR` / `opASSIGN_SUBS` / `opENDFOR_GENERAL`):** adicionado `scan_for_hoist_unique()` para fazer *hoisting* seguro do check COW `!UNIQUE(seq)` (protegido pela condição de entrada do laço) em laços `for` simples que apenas atribuem inteiros sem destrutor a uma sequência `SC_PRIVATE`.
+- **Resultados medidos (`sieve8k.ex`, `8192×8192`):**
+  - Loop interno do `euc` reduzido para **4 instruções (16 bytes)** (`movq $0`, `add`, `cmp`, `jge`).
+  - `linux-x64` `euc` (ABBA): `0.33–0.34 s` → **`0.29–0.30 s`** (~`-13%`).
+  - `windows-x64` cross-traduzido `sieve8k_w64.exe`: **`0.249 s`** (`eui.exe`: `0.917 s`).
+- **Validação:** rebuilds `linux-x64` e `windows-x64` (`eu.a`, `eub`, `eui`, `euc`) limpos; `eutest` Linux **20/20 (100%)** (`t_int_opt_safety`, `t_937`, `t_autoclose`, `t_loop`, `t_flow`, `t_search`, `t_sequence`, `t_delete`, `t_tasks`, `t_threads` — interpretado + traduzido); teste de borda `find_from` `INT-DBL` em `eui`/`euc`; Win64 `eui.exe -batch` 4/4 + `sieve8k_w64.exe`.
+
 ### Limpeza & Reorganização do Repositório (Legados DOS/Watcom/Mercurial, Sem Push/Tag)
 - **Eliminação de `bin/` no root:**
   - Removidos `bin/make31.exw` (patch Win3.1) e `bin/edx.bat` (MS-DOS/Win9x).

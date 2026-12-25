@@ -3101,7 +3101,7 @@ procedure opASSIGN_SUBS()
 	else
 		c_stmt("_2 = (object)SEQ_PTR(@);\n", Code[pc+1])
 
-		if SymTab[Code[pc+1]][S_ONE_REF] = FALSE then
+		if SymTab[Code[pc+1]][S_ONE_REF] = FALSE and not find(Code[pc+1], hoisted_unique_syms) then
 			c_stmt0("if (!UNIQUE(_2)) {\n")
 			c_stmt0("_2 = (object)SequenceCopy((s1_ptr)_2);\n")
 			c_stmt("@ = MAKE_SEQ(_2);\n", Code[pc+1])
@@ -4486,9 +4486,51 @@ end procedure
 
 -- for loops
 
+sequence hoisted_unique_stack = {}
+sequence hoisted_unique_syms = {}
+
+function scan_for_hoist_unique(integer body_pc, integer end_pc)
+	sequence syms = {}
+	integer p = body_pc
+	integer limit = length(Code)
+	while p < end_pc and p <= limit do
+		integer op = Code[p]
+		switch op do
+			case STARTLINE, COVERAGE_LINE then
+				p += 2
+			case NOP1, NOP2, NOPWHILE then
+				p += 1
+			case ASSIGN_SUBS, ASSIGN_SUBS_I then
+				symtab_index s = Code[p+1]
+				symtab_index idx = Code[p+2]
+				symtab_index rhs = Code[p+3]
+				if SymTab[s][S_MODE] != M_NORMAL
+				   or SymTab[s][S_SCOPE] != SC_PRIVATE
+				   or s = idx or s = rhs
+				   or not TypeIs(s, TYPE_SEQUENCE)
+				   or HasDelete(s)
+				   or not TypeIs(rhs, TYPE_INTEGER)
+				   or HasDelete(rhs) then
+					return {}
+				end if
+				if not find(s, syms) then
+					syms &= s
+				end if
+				p += 4
+			case else
+				return {}
+		end switch
+	end while
+	if p != end_pc then
+		return {}
+	end if
+	return syms
+end function
+
 procedure opFOR()
 -- generate code for FOR, FOR_I
 	sequence range1, range2, inc
+	sequence u_syms = {}
 
 	loop_stack &= {{Code[pc+5], FOR, pc+7}} -- loop var, type, Label
 	integer is_loop_var = find( SymTab[Code[pc+5]][S_SCOPE] , {SC_LOOP_VAR, SC_GLOOP_VAR})
@@ -4501,9 +4543,47 @@ procedure opFOR()
 		CRef(Code[pc+3])
 		c_stmt("@ = @;\n", {Code[pc+5], Code[pc+3]})
 
-		Label(pc+7)
-
 		inc = ObjMinMax(Code[pc+1])
+		if TypeIs(Code[pc+1], TYPE_INTEGER)
+		   and TypeIs(Code[pc+3], TYPE_INTEGER)
+		   and TypeIs(Code[pc+2], TYPE_INTEGER) then
+			integer endfor_pc = Code[pc+6] - 5
+			if endfor_pc >= pc + 7 and endfor_pc <= length(Code)
+			   and find(Code[endfor_pc], {ENDFOR_INT_UP1, ENDFOR_INT_UP, ENDFOR_INT_DOWN1, ENDFOR_INT_DOWN, ENDFOR_UP, ENDFOR_DOWN, ENDFOR_GENERAL}) then
+				u_syms = scan_for_hoist_unique(pc + 7, endfor_pc)
+				if length(u_syms) then
+					-- Guard UNIQUE hoisting so it runs at most once when the loop executes >= 1 time
+					if inc[MIN] >= 0 then
+						c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
+						Goto(Code[pc+6])
+						c_stmt0("}\n")
+					elsif inc[MAX] < 0 then
+						c_stmt("if (@ < @){\n", {Code[pc+5], Code[pc+2]})
+						Goto(Code[pc+6])
+						c_stmt0("}\n")
+					else
+						c_stmt("if (@ >= 0) {\n", Code[pc+1])
+						c_stmt("if (@ > @){\n", {Code[pc+5], Code[pc+2]})
+						Goto(Code[pc+6])
+						c_stmt0("}\n}\nelse {\n")
+						c_stmt("if (@ < @){\n", {Code[pc+5], Code[pc+2]})
+						Goto(Code[pc+6])
+						c_stmt0("}\n}\n")
+					end if
+					for i = 1 to length(u_syms) do
+						c_stmt("_2 = (object)SEQ_PTR(@);\n", u_syms[i])
+						c_stmt0("if (!UNIQUE(_2)) {\n")
+						c_stmt0("_2 = (object)SequenceCopy((s1_ptr)_2);\n")
+						c_stmt("@ = MAKE_SEQ(_2);\n", u_syms[i])
+						c_stmt0("}\n")
+					end for
+				end if
+			end if
+		end if
+		hoisted_unique_stack = append(hoisted_unique_stack, u_syms)
+		hoisted_unique_syms &= u_syms
+
+		Label(pc+7)
 		if TypeIs(Code[pc+1], TYPE_INTEGER) then
 			-- increment is an integer
 
@@ -4631,6 +4711,13 @@ procedure opENDFOR_GENERAL()
 	sequence gencode, intcode
 
 	loop_stack = loop_stack[1..$-1]
+	if length(hoisted_unique_stack) then
+		hoisted_unique_stack = hoisted_unique_stack[1..$-1]
+		hoisted_unique_syms = {}
+		for i = 1 to length(hoisted_unique_stack) do
+			hoisted_unique_syms &= hoisted_unique_stack[i]
+		end for
+	end if
 	if Code[pc-1] != NOP1 then
 		Label(pc) -- for continue to work
 	end if

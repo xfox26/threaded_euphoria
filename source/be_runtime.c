@@ -6125,6 +6125,31 @@ void key_gets(char *input_string, int buffsize)
 	}
 }
 
+static EU_NOINLINE_COLD object find_from_int_slow(object a, s1_ptr b, object_ptr bp)
+{
+	eudouble da = (eudouble)a;
+	while (TRUE) {
+		object bv = *bp;
+		if (IS_ATOM_INT(bv)) {
+			if (a == bv) {
+				return bp - (object_ptr)b->base;
+			}
+		}
+		else if (IS_SEQUENCE(bv)) {
+			/* can't be equal so skip it */
+		}
+		else if (bv == NOVALUE) {
+			return 0;
+		}
+		else {
+			if (da == DBL_PTR(bv)->dbl) {
+				return bp - (object_ptr)b->base;
+			}
+		}
+		bp++;
+	}
+}
+
 object find_from(object a, object bobj, object c)
 /* find object a as an element of sequence b starting from c*/
 {
@@ -6158,8 +6183,6 @@ object find_from(object a, object bobj, object c)
 	bp = b->base;
 	bp += c - 1;
 	if (IS_ATOM_INT(a)) {
-		eudouble da = (eudouble)0;
-		int daok = 0;
 		while (TRUE) {
 			bv = *(++bp);
 			if (IS_ATOM_INT(bv)) {
@@ -6173,13 +6196,8 @@ object find_from(object a, object bobj, object c)
 			else if (bv == NOVALUE) {
 				break;  // we hit the end marker
 			}
-			else {  /* INT-DBL case */
-				if (! daok) {
-					da = (eudouble)a;
-					daok = 1;
-				}
-				if (da == DBL_PTR(bv)->dbl)
-					return bp - (object_ptr)b->base;
+			else {  /* INT-DBL case (cold path avoids speculative x87 fldz/fildll) */
+				return find_from_int_slow(a, b, bp);
 			}
 		}
 	}

@@ -6,6 +6,15 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Correções P2 de Performance: `Concat()` com `EXTRA_EXPAND` & Free-list `private_block` (`INS-063`)
+- **`source/be_runtime.c` (`Concat`):** crescimento amortizado in-place via `EXTRA_EXPAND` + `ERealloc` + `postfill` quando `a_obj == *target && a_obj != b_obj && a->ref == 1` (fallback seguro para `s &= s` e `MAX_SEQ_LEN/2`).
+- **`source/be_tls.h` + `source/be_execute.c`:** cache *free-list* per-thread `f_pb_free[17]` em `eu_rt_tls_t` para `save_private_block()` / `load_private_block()` (passando `tls` por parâmetro), limpeza no teardown de workers e `restore_privates()` marcado `noinline, cold` (`do_exec` mantido em **`1`** load TEB em Win64/Win86).
+- **Resultados `string_concat_append_120x` (6/6 acima de `v4.1.0` e `t.7`, `chk=2708000`):**
+  - `linux-x64`: `euc` **`5.7 ms`** (`−21.3%` vs `t.7`, `−8.1%` vs `4.1.0`) | `eui` **`10.1 ms`** (`−13.6%` / `−20.3%`)
+  - `windows-x64`: `euc` **`9.3 ms`** (`−21.6%` / `−15.3%`) | `eui` **`12.0 ms`** (`−19.0%` / `−13.7%`)
+  - `windows-x86`: `euc` **`10.4 ms`** (`−21.3%` / `−25.8%`) | `eui` **`11.9 ms`** (`−25.8%` / `−9.6%`)
+- **Validação:** rebuild limpo (`back/*.o`) em `linux-x64`, `windows-x64` e `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; `test_concat.ex` (`eui` + `euc`); `eutest` Linux **8/8 (100%)**; Win64 & Win86 `eui.exe -batch` **8/8 PASS**.
+
 ### Correções P1 de Performance: `RHS_Slice`, `EMalloc`/`EFree` e Retorno no Interpretador (`INS-062`)
 - **`source/be_alloc.c`:** `eu_alloc_thread_init()` marcado como `noinline, cold` (`EFree` TEB loads `2 → 1`; hot path de `EMalloc` = `1`).
 - **`source/be_runtime.c` (`RHS_Slice`):** `rhs_slice_target` cacheado em variável local (`5 → 1` load TEB em Win86/Win64) + *unroll* 4× do loop de cópia.

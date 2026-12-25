@@ -294,3 +294,22 @@ Suíte unificada dentro de `threaded_euphoria/benchmarks/` com todas as correç�
 | `empty_call_frame_overhead` | `windows-x64` | `euc` | `16.22 ms` | `16.84 ms` | `14.91 ms` | **`16.0 ms`** | `+7.3%` | **`−5.0%`** | **`−1.4%`** |
 
 *(Nota: os 5 loads `%fs:`/`%gs:` restantes em `EMalloc` estão no caminho frio `Out_Of_Space()` inlined pelo GCC.)*
+
+---
+
+## 12. Correções P2 Aplicadas (`Concat()` `EXTRA_EXPAND` + `f_pb_free[17]` + `restore_privates` `noinline, cold`)
+
+- `source/be_runtime.c` (`Concat`): crescimento amortizado in-place via `EXTRA_EXPAND` + `ERealloc` + `postfill` quando `a_obj == *target && a_obj != b_obj && a->ref == 1` (eliminando realocações lineares `NewS1(na+nb)` e chamadas elemento-a-elemento a `Append()`).
+- `source/be_tls.h` + `source/be_execute.c`: cache *free-list* per-thread `f_pb_free[17]` em `eu_rt_tls_t` para `save_private_block()` / `load_private_block()` (passando `tls` por parâmetro), limpeza completa no teardown de workers e `restore_privates()` marcado `noinline, cold` (`do_exec` mantido em **`1`** load TEB em Win64/Win86).
+
+### `string_concat_append_120x` (6/6 superando `v4.1.0` e `t.7`, `chk=2708000`)
+| Plataforma | Modo | `v4.1.0` | `t.7` | Antes (P1) | **Agora (P2)** | vs antes | vs `t.7` | vs `v4.1.0` |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `linux-x64` | `euc` | `6.20 ms` | `7.24 ms` | `7.66 ms` | **`5.7 ms`** | **`−25.6%`** | **`−21.3%`** | **`−8.1%`** |
+| `linux-x64` | `eui` | `12.68 ms` | `11.69 ms` | `13.08 ms` | **`10.1 ms`** | **`−22.8%`** | **`−13.6%`** | **`−20.3%`** |
+| `windows-x64` | `euc` | `10.98 ms` | `11.87 ms` | `12.26 ms` | **`9.3 ms`** | **`−24.1%`** | **`−21.6%`** | **`−15.3%`** |
+| `windows-x64` | `eui` | `13.90 ms` | `14.81 ms` | `14.42 ms` | **`12.0 ms`** | **`−16.8%`** | **`−19.0%`** | **`−13.7%`** |
+| `windows-x86` | `euc` | `14.02 ms` | `13.22 ms` | `14.28 ms` | **`10.4 ms`** | **`−27.2%`** | **`−21.3%`** | **`−25.8%`** |
+| `windows-x86` | `eui` | `13.17 ms` | `16.03 ms` | `15.81 ms` | **`11.9 ms`** | **`−24.7%`** | **`−25.8%`** | **`−9.6%`** |
+
+*(Nota sobre `recursion_tak_18_12_6` em `eui`: permaneceu estável em `51.8 ms` Linux / `55.4 ms` Win64 / `59.8 ms` Win86, indicando que o custo dominante é o despacho/cópia de frame de bytecode em `do_exec`, não `malloc`/`free`.)*

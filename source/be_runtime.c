@@ -1115,33 +1115,32 @@ void Concat(object_ptr target, object a_obj, object b_obj)
 		nb = b->length;
 
 		if (a_obj == *target &&
+			a_obj != b_obj &&
 			a->ref == 1 &&
-			na > ((nb - a->postfill) << 3)) {
-			/* try to update in-place */
-			int insert;
+			nb >= 0 &&
+			(unsigned long)(na + nb) < (unsigned long)(MAX_SEQ_LEN / 2)) {
+			/* update in-place with amortized EXTRA_EXPAND growth */
 			object temp;
-			q = b->base+1;
-			while (nb > 0) {
-				insert = (nb <= a->postfill) ? nb : a->postfill;
-				p = a->base + 1 + a->length;
-				a->postfill -= insert;
-				a->length += insert;
-				nb -= insert;
-				while (--insert >= 0) {
-					temp = *q++;
-					*p++ = temp;
-					Ref(temp);
-				}
-				*p = NOVALUE; // end marker
-				if (nb > 0) {
-					Ref(*q);
-					Append(target, a_obj, *q);
-					a_obj = *target;
-					a = SEQ_PTR(a_obj);
-					nb--;
-					q++;
-				}
+			if (a->postfill < nb) {
+				long new_len = EXTRA_EXPAND(na + nb);
+				ptrdiff_t base_off = (char *)a->base - (char *)a;
+				s1_ptr new_a = (s1_ptr)ERealloc((char *)a,
+					(char *)(a->base + new_len + 2) - (char *)a);
+				new_a->base = (object_ptr)((char *)new_a + base_off);
+				a = new_a;
+				a->postfill = new_len - na;
+				*target = MAKE_SEQ(a);
 			}
+			p = a->base + 1 + na;
+			q = b->base + 1;
+			a->postfill -= nb;
+			a->length = na + nb;
+			while (nb-- > 0) {
+				temp = *q++;
+				*p++ = temp;
+				Ref(temp);
+			}
+			*p = NOVALUE; // end marker
 			return;
 		}
 		c = NewS1(na + nb);

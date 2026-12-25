@@ -90,6 +90,7 @@ typedef struct eu_rt_tls {
 	struct IL f_fe;
 	intptr_t *f_eu_worker_call_code;
 	struct symtab_entry *f_eu_worker_arg_syms;
+	void *f_pb_free[17]; /* small private_block free-lists (stack_space 0..16) */
 
 	/* Cooperative task scheduler state */
 	struct eu_task_sched *f_eu_sched;

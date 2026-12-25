@@ -2032,6 +2032,19 @@ void eu_interp_cleanup_worker(void)
 		EFree((char *)EU_EXPR_STACK);
 		EU_EXPR_STACK = NULL;
 	}
+	{
+		eu_rt_tls_t * const _pb_tls = eu_rt_tls_get();
+		int bi;
+		for (bi = 0; bi <= 16; bi++) {
+			struct private_block *pb = (struct private_block *)_pb_tls->f_pb_free[bi];
+			while (pb != NULL) {
+				struct private_block *next_pb = pb->next;
+				EFree((char *)pb);
+				pb = next_pb;
+			}
+			_pb_tls->f_pb_free[bi] = NULL;
+		}
+	}
 	EU_EXPR_MAX = NULL;
 	EU_EXPR_LIMIT = NULL;
 	EU_EXPR_TOP = NULL;
@@ -2043,7 +2056,7 @@ void eu_interp_cleanup_worker(void)
 }
 #endif /* !ERUNTIME */
 
-static object *save_private_block(symtab_ptr routine)
+static object *save_private_block(symtab_ptr routine, eu_rt_tls_t * const tls)
 // Save block for resident task on the private list for this routine.
 // Save in last-in, first-out order.
 // We use a linked list. The data is filled in by the caller after the call.
@@ -2053,8 +2066,14 @@ static object *save_private_block(symtab_ptr routine)
 
 	size = routine->u.subp.stack_space;
 	task = routine->u.subp.resident_task;
-	entry = (struct private_block *)
-			EMalloc(sizeof(struct private_block) + size * sizeof(object));
+	if (size >= 0 && size <= 16 && tls->f_pb_free[size] != NULL) {
+		entry = (struct private_block *)tls->f_pb_free[size];
+		tls->f_pb_free[size] = entry->next;
+	}
+	else {
+		entry = (struct private_block *)
+				EMalloc(sizeof(struct private_block) + size * sizeof(object));
+	}
 
 	entry->task_number = task;
 
@@ -2066,7 +2085,7 @@ static object *save_private_block(symtab_ptr routine)
 }
 
 
-static void load_private_block(symtab_ptr routine, int task)
+static void load_private_block(symtab_ptr routine, int task, eu_rt_tls_t * const tls)
 // Retrieve a private block and remove it from the list for this routine.
 // We know that the block will be there, often near the start of the list.
 {
@@ -2107,6 +2126,14 @@ static void load_private_block(symtab_ptr routine, int task)
 				sym = sym->next;
 			}
 
+			{
+				int size = routine->u.subp.stack_space;
+				if (size >= 0 && size <= 16) {
+					p->next = (struct private_block *)tls->f_pb_free[size];
+					tls->f_pb_free[size] = p;
+					return;
+				}
+			}
 			EFree((char *)p);
 			return;
 		}
@@ -2115,6 +2142,9 @@ static void load_private_block(symtab_ptr routine, int task)
 	}
 }
 
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((noinline, cold))
+#endif
 void restore_privates(symtab_ptr this_routine)
 // kick out the current private data and
 // restore the private data for the current task
@@ -2129,8 +2159,9 @@ void restore_privates(symtab_ptr this_routine)
 		if (this_routine->u.subp.resident_task != -1) {
 			// calling routine was taken over by another task
 
+			eu_rt_tls_t * const _rp_tls = eu_rt_tls_get();
 			// save the other task's private data
-			block = save_private_block(this_routine);
+			block = save_private_block(this_routine, _rp_tls);
 
 			// private vars
 			sym = this_routine->next;
@@ -2149,7 +2180,7 @@ void restore_privates(symtab_ptr this_routine)
 
 		// restore the current task's private data (will always be there)
 
-		load_private_block(this_routine, EU_CURRENT_TASK);
+		load_private_block(this_routine, EU_CURRENT_TASK, eu_rt_tls_get());
 
 		this_routine->u.subp.resident_task = EU_CURRENT_TASK;
 	}
@@ -4314,7 +4345,7 @@ void do_exec(intptr_t *start_pc)
 
 				if (sub->u.subp.resident_task != -1) {
 					/* someone is using the sub - save the privates and temps */
-					block = save_private_block(sub);
+					block = save_private_block(sub, eu_rt_tls_get());
 
 					/* save & copy the args */
 					while (TRUE) {
@@ -4396,7 +4427,7 @@ void do_exec(intptr_t *start_pc)
 					/* someone is using the sub - save the privates and temps */
 
 					tpc = pc;
-					block = save_private_block(sub);
+					block = save_private_block(sub, eu_rt_tls_get());
 
 					/* save & copy the args */
 					while ( obj_ptr < (object_ptr)a) {

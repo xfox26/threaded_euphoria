@@ -313,3 +313,24 @@ Suíte unificada dentro de `threaded_euphoria/benchmarks/` com todas as correç�
 | `windows-x86` | `eui` | `13.17 ms` | `16.03 ms` | `15.81 ms` | **`11.9 ms`** | **`−24.7%`** | **`−25.8%`** | **`−9.6%`** |
 
 *(Nota sobre `recursion_tak_18_12_6` em `eui`: permaneceu estável em `51.8 ms` Linux / `55.4 ms` Win64 / `59.8 ms` Win86, indicando que o custo dominante é o despacho/cópia de frame de bytecode em `do_exec`, não `malloc`/`free`.)*
+
+---
+
+## 13. `recursion_tak_18_12_6` — Nível 1 Implementado & Nota para Estudo Futuro (Nível 3)
+
+### Nível 1: Fast-path inline LIFO em `L_RETURNF`/`L_RETURNP` (`source/be_execute.c`)
+Quando `top == (object)sub && sub->u.subp.saved_privates != NULL && sub->u.subp.saved_privates->task_number == EU_CURRENT_TASK`:
+- Mantém `sub->u.subp.resident_task = EU_CURRENT_TASK` (evita flip-flop `-1` → `EU_CURRENT_TASK`).
+- Faz pop direto do topo de `saved_privates`, restaura privates/temps inline e devolve o bloco para `_eu_tls->f_pb_free[pb_sz]` (sem chamar `restore_privates()` `noinline, cold` e sem novo load TEB).
+
+| Plataforma | Modo | `v4.1.0` | Antes (P2) | **Agora (Nível 1)** | `t.7` (ABBA) |
+|---|---|---:|---:|---:|---:|
+| `linux-x64` | `eui` | `46.30 ms` | `51.8 ms` | **`45.0–47.2 ms`** (`min 45.0 ms`) | `45.9–46.6 ms` |
+| `windows-x64` | `eui` | `50.74 ms` | `55.4 ms` | **`47.5–52.1 ms`** (`min 47.3 ms`) | `49.8–51.8 ms` |
+| `windows-x86` | `eui` | `48.04 ms` | `59.8 ms` | **`50.5 ms`** (`min 49.2 ms`, R1) | `50.4 ms` (`min 50.3 ms`, R1) |
+
+*(R2 em `windows-x86` apresentou spike térmico/scheduler de `86.4 ms`.)*
+
+### Estudo Futuro (Nível 3 — Reescrita Arquitetural de Frames no `eui`)
+- **Motivação:** mesmo após o Nível 1 e `f_pb_free[17]`, o gap `eui/euc` permanece ~`20×` em `recursion_tak_18_12_6` e ~`18.5×` em `empty_call_frame_overhead` porque `fe.st[idx].obj` (`INS-009`) é o único slot vivo de variáveis privadas/parâmetros/temps no interpretador.
+- **Escopo para estudo futuro:** avaliar viabilidade de migrar os ~150 opcodes de `be_execute.c` para *stack frames* indexados por frame pointer (`fp[offset]`) — eliminando `save_private_block`/`load_private_block` e `sym->next`/`temps`/`next_in_block` pointer chasing em chamadas e recursão (e também considerar o **Nível 2** intermediário: vetor compacto de `object **` por rotina como passo prévio de menor risco).

@@ -4561,9 +4561,6 @@ void do_exec(intptr_t *start_pc)
 					sym = sym->u.subp.block;
 				}
 
-				// vacating this routine
-				sub->u.subp.resident_task = -1;
-
 				tpc = pc;
 
 				if (EU_EXPR_TOP > EU_EXPR_STACK+3) {
@@ -4571,9 +4568,40 @@ void do_exec(intptr_t *start_pc)
 					pc = (intptr_t *)EU_EXPR_TOP[-2];
 					EU_EXPR_TOP -= 2;
 					top = EU_EXPR_TOP[-1];
-					if (__builtin_expect(
-						top != 0 && ((symtab_ptr)top)->u.subp.resident_task != EU_CURRENT_TASK, 0)) {
-						restore_privates((symtab_ptr)top);
+					if (top == (object)sub &&
+					    sub->u.subp.saved_privates != NULL &&
+					    sub->u.subp.saved_privates->task_number == EU_CURRENT_TASK) {
+						/* Fast LIFO recursive return: stay resident and pop head block inline */
+						struct private_block *pb = sub->u.subp.saved_privates;
+						object *pb_data = (object *)&(pb->block);
+						int pb_sz = sub->u.subp.stack_space;
+						sub->u.subp.saved_privates = pb->next;
+
+						sym = sub->next;
+						while (sym != NULL && sym->scope <= S_PRIVATE) {
+							sym->obj = *pb_data++;
+							sym = sym->next;
+						}
+						sym = sub->u.subp.temps;
+						while (sym != NULL) {
+							sym->obj = *pb_data++;
+							sym = sym->next;
+						}
+						if (pb_sz >= 0 && pb_sz <= 16) {
+							pb->next = (struct private_block *)eu_rt_tls_get()->f_pb_free[pb_sz];
+							eu_rt_tls_get()->f_pb_free[pb_sz] = pb;
+						}
+						else {
+							EFree((char *)pb);
+						}
+					}
+					else {
+						// vacating this routine
+						sub->u.subp.resident_task = -1;
+						if (__builtin_expect(
+							top != 0 && ((symtab_ptr)top)->u.subp.resident_task != EU_CURRENT_TASK, 0)) {
+							restore_privates((symtab_ptr)top);
+						}
 					}
 
 					if (result_ptr != NULL) {
@@ -4592,6 +4620,8 @@ void do_exec(intptr_t *start_pc)
 					}
 				}
 				else {
+					// vacating this routine
+					sub->u.subp.resident_task = -1;
 					// stack is empty - this task is finished
 					terminate_task(EU_CURRENT_TASK);
 					scheduler(current_time());

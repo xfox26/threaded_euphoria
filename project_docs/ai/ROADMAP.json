@@ -77,6 +77,14 @@
       "tasks": [
         {"id": "DOC-1", "title": "Create modern Threaded Euphoria tutorial roadmap/guide (replacing removed legacy tutorial/ directory), covering zero-config usage, std/thread.e, std/try.e, and Bundle extensions", "status": "pending"}
       ]
+    },
+    {
+      "id": "future_vm_performance_research",
+      "name": "Future VM Performance Research",
+      "status": "pending",
+      "tasks": [
+        {"id": "VM-L3-1", "title": "Study Level 3 architectural rewrite of eui opcodes in be_execute.c to frame-pointer-indexed stack frames (fp[offset]) replacing fe.st[idx].obj + save/load_private_block (see INS-009 & INS-064); optionally evaluate Level 2 compact object** slot array first", "status": "pending"}
+      ]
     }
   ]
 }

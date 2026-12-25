@@ -6,6 +6,15 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Fast-path Inline de Retorno Recursivo no `eui` (Nível 1) & Nota para Estudo Futuro (Nível 3, `INS-064`)
+- **`source/be_execute.c` (`L_RETURNF`/`L_RETURNP`):** fast-path inline LIFO quando `top == sub` e o topo de `saved_privates` pertence à `EU_CURRENT_TASK`, evitando zerar `resident_task = -1` e eliminando chamadas frias a `restore_privates()` (devolvendo o bloco direto para `_eu_tls->f_pb_free[pb_sz]`).
+- **Resultados (`recursion_tak_18_12_6`, `eui`, ABBA vs `t.7`, `chk=84`):**
+  - `linux-x64`: `51.8 ms` → **`45.0–47.2 ms`** (`min 45.0 ms`, supera `v4.1.0` `46.30 ms`).
+  - `windows-x64`: `55.4 ms` → **`47.5–52.1 ms`** (`min 47.3 ms`, supera `v4.1.0` `50.74 ms`).
+  - `windows-x86`: `59.8 ms` → **`50.5 ms`** (`min 49.2 ms` em R1; R2 teve spike de `86.4 ms`).
+- **Estudo futuro registrado (`VM-L3-1`):** reescrita arquitetural do interpretador `eui` para *stack frames* indexados por `fp[offset]` (Nível 3) adicionada em `project_docs/ai/ROADMAP.json` e `benchmarks/BENCHMARK_NOTES.md` (Seção 13).
+- **Validação:** rebuilds `linux-x64`, `windows-x64` e `windows-x86`; `audit_perf_symbols.sh` **32/32 PASS**; Win64/Win86 `eui.exe -batch` **6/6 PASS**; `eutest` Linux **8/8 (100%)**.
+
 ### Correções P2 de Performance: `Concat()` com `EXTRA_EXPAND` & Free-list `private_block` (`INS-063`)
 - **`source/be_runtime.c` (`Concat`):** crescimento amortizado in-place via `EXTRA_EXPAND` + `ERealloc` + `postfill` quando `a_obj == *target && a_obj != b_obj && a->ref == 1` (fallback seguro para `s &= s` e `MAX_SEQ_LEN/2`).
 - **`source/be_tls.h` + `source/be_execute.c`:** cache *free-list* per-thread `f_pb_free[17]` em `eu_rt_tls_t` para `save_private_block()` / `load_private_block()` (passando `tls` por parâmetro), limpeza no teardown de workers e `restore_privates()` marcado `noinline, cold` (`do_exec` mantido em **`1`** load TEB em Win64/Win86).

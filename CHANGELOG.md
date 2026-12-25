@@ -3,6 +3,33 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [v4.2.0-threaded.8] - 2026-12-25
+
+### Bundle Extensions (Now 6 Official Extensions!)
+Updated all 6 enabled official Bundle extensions in `bundle.json` to their latest published releases — including the first official release of **`eu-lvgl`** (LVGL 9.6.1 + slim SDL3 3.4.22, built-in OS-inspired themes, live resize, `code_editor`, TinyTTF OS Unicode/CJK, UTF-8 textarea input & focus fixes):
+- **`eu-json`:** `v0.1.2` → **`v0.1.3`** (idiomatic return-value discard cleanup)
+- **`eu-sqlite`:** `v0.1.2` → **`v0.1.3`** (idiomatic return-value discard cleanup)
+- **`eu-audio`:** `v0.1.1` → **`v0.1.2`** (direct `thread_join()` cleanup)
+- **`EULibCurl`:** `v0.1.1` → **`v0.1.2`** (idiomatic return-value discard cleanup)
+- **`paho.mqtt.euphoria`:** `v0.1.1` → **`v0.1.2`** (idiomatic return-value discard cleanup)
+- **`eu-lvgl`:** *(new in Bundle)* → **`v0.2.2`**
+
+### Performance
+- **Backend & VM Optimizations (`INS-059`..`INS-064`):**
+  - **Exact integer `opFLOOR_DIV()` (`source/compile.e`):** replaced slow 80-bit x87 `EUFLOOR` with overflow-free integer division (`int_floor_div_and_bits` `euc`: Linux `16.3 → 2.9 ms`, **5.62× faster**).
+  - **4×-unrolled `find_from()` fast path (`source/be_runtime.c`):** extracted `EU_NOINLINE_COLD find_from_int_slow()` and added 32-byte alignment + 4× unroll (`find_from_int_scan` `euc`: **1.92×–2.01× faster**, `eui`: **1.34×–1.36× faster**).
+  - **`euc` loop codegen (`source/buildsys.e`, `source/compile.e`):** added `-funswitch-loops` and safe COW `UNIQUE(seq)` hoisting (`scan_for_hoist_unique()`) for simple integer-indexed loops (`sieve8k_cow_find` `euc`: **1.49×–2.11× faster**).
+  - **Amortized `Concat()` growth (`source/be_runtime.c`):** in-place `EXTRA_EXPAND` + `ERealloc` + `postfill` (`string_concat_append_120x`: **−13.6% to −25.8% vs `t.7`** across all 6 modes).
+  - **Reduced Windows TEB TLS loads (`source/be_alloc.c`, `source/be_runtime.c`):** `eu_alloc_thread_init()` marked `noinline, cold` (`EFree` `2 → 1` load); cached `rhs_slice_target` + 4×-unrolled copy in `RHS_Slice()` (`5 → 1` load).
+  - **Interpreter call/return speedups (`source/be_tls.h`, `source/be_execute.c`):** per-thread `f_pb_free[17]` `private_block` freelist, `resident_task != EU_CURRENT_TASK` guard, and Level 1 inline LIFO recursive return fast path (`recursion_tak_18_12_6` `eui`: Linux `51.8 → 45.0–47.2 ms`, Win64 `55.4 → 47.5–52.1 ms`).
+
+### Added
+- **Git Tag in Tool Banners (`371d0aaa`):** all CLI tools (`eui`, `euc`, `eubind`, `eushroud`, `eudis`, `eub`, `eutest`, `eudist`, `eucoverage`) and Windows `.rc` resources now report the release git tag via `mkver.c` `SCM_TAG` → `eu_info()[9]` → `info:version_tag()`.
+
+### Cleanup & Reorganization
+- Unified `/home/doug/thread-bench` into `benchmarks/` (with `ST-09` `sieve8k_cow_find`, `--abba`/`--cooldown`, `stddev_s` CSV columns, and `audit_perf_symbols.sh` **32/32 PASS**).
+- Removed legacy DOS/Win3.1/Watcom C code (`#ifdef __WATCOMC__`/`EWATCOM`/`EOW`), `.vscode/`, `.devcontainer/`, `tutorial/`, `bin/` (relocated active tools to `tools/` and `source/eucoverage.ex`), and remaining `.hgeol` files (`53976c2b`, `4ce6a747`).
+
 ## [v4.2.0-threaded.7] - 2026-12-21
 
 ### Bundle Extensions

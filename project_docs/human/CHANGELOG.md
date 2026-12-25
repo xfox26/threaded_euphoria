@@ -6,6 +6,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Preparação da Release `v4.2.0-threaded.8` (6 Extensões + `eu-lvgl v0.2.2`)
+- Atualizado `bundle.json` para as últimas tags publicadas das 6 extensões oficiais (todas verificadas com 6 arquiteturas em `SHA256SUMS.txt`):
+  - `eu-json`: `v0.1.2` → **`v0.1.3`**
+  - `eu-sqlite`: `v0.1.2` → **`v0.1.3`**
+  - `eu-audio`: `v0.1.1` → **`v0.1.2`**
+  - `EULibCurl`: `v0.1.1` → **`v0.1.2`**
+  - `paho.mqtt.euphoria`: `v0.1.1` → **`v0.1.2`**
+  - `eu-lvgl`: `v0.2.1` → **`v0.2.2`** *(primeira release oficial do Bundle com `eu-lvgl`)*
+- Adicionada seção `## [v4.2.0-threaded.8] - 2026-12-25` em `CHANGELOG.md` resumindo otimizações (`INS-059`..`INS-064`), tag Git nos banners `-v`, unificação de `benchmarks/`, limpeza de legados Watcom/DOS e o novo Bundle de 6 extensões.
+- Publicada e enviada a tag **`v4.2.0-threaded.8`** para acionar o workflow de release 6-arch no GitHub Actions.
+
 ### Fast-path Inline de Retorno Recursivo no `eui` (Nível 1) & Nota para Estudo Futuro (Nível 3, `INS-064`)
 - **`source/be_execute.c` (`L_RETURNF`/`L_RETURNP`):** fast-path inline LIFO quando `top == sub` e o topo de `saved_privates` pertence à `EU_CURRENT_TASK`, evitando zerar `resident_task = -1` e eliminando chamadas frias a `restore_privates()` (devolvendo o bloco direto para `_eu_tls->f_pb_free[pb_sz]`).
 - **Resultados (`recursion_tak_18_12_6`, `eui`, ABBA vs `t.7`, `chk=84`):**

@@ -38,7 +38,7 @@ procedure main()
 	integer fail_rid = routine_id("failing_compute")
 
 	-- 1. Direct call baseline
-	integer n_direct = bench_scaled_int(200000, scale, 40000)
+	integer n_direct = bench_scaled_int(6000000, scale, 600000)
 	sequence s_dir = repeat(0.0, runs)
 	atom chk = 0
 	for r = 1 to runs do
@@ -69,7 +69,8 @@ procedure main()
 	end for
 	sequence st_ok = bench_stats(s_ok)
 	atom us_ok = (st_ok[STAT_MEDIAN] / n_try) * 1e6
-	bench_report_single("rt_05_try", sprintf("try_call_ok(%.0fus/call)", {us_ok}),
+	printf(1, "  [note] try_call_ok latency = %.0f us/call\n", {us_ok})
+	bench_report_single("rt_05_try", "try_call_ok",
 		s_ok, n_try, "calls/s", chk, emit_csv)
 
 	-- 3. try_call() caught crash() path
@@ -88,7 +89,8 @@ procedure main()
 	end for
 	sequence st_err = bench_stats(s_err)
 	atom us_err = (st_err[STAT_MEDIAN] / n_try) * 1e6
-	bench_report_single("rt_05_try", sprintf("try_call_caught_err(%.0fus/call)", {us_err}),
+	printf(1, "  [note] try_call_caught_err latency = %.0f us/call\n", {us_err})
+	bench_report_single("rt_05_try", "try_call_caught_err",
 		s_err, n_try, "calls/s", chk, emit_csv)
 
 	printf(1, "\n")

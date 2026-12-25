@@ -56,7 +56,7 @@ procedure main()
 	bench_header("ST-05: Cooperative Tasks (task_create / task_yield)", cfg)
 
 	integer num_tasks = 8
-	integer yields_per_task = bench_scaled_int(400, scale, 100)
+	integer yields_per_task = bench_scaled_int(6000, scale, 1000)
 	atom total_switches = num_tasks * yields_per_task
 
 	for w = 1 to warmup do

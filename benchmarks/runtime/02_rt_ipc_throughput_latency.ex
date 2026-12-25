@@ -97,7 +97,8 @@ procedure bench_pingpong(integer rounds, integer runs, integer emit_csv)
 	end for
 	sequence st = bench_stats(samples)
 	atom us_rtt = (st[STAT_MEDIAN] / rounds) * 1e6
-	bench_report_single("rt_02_ipc", sprintf("chan_unbuf_pingpong(%.1fus/rtt)", {us_rtt}),
+	printf(1, "  [note] chan_unbuf_pingpong latency = %.1f us/rtt\n", {us_rtt})
+	bench_report_single("rt_02_ipc", "chan_unbuf_pingpong",
 		samples, rounds * 2, "msgs/s", chk, emit_csv)
 end procedure
 

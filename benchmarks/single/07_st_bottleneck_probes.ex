@@ -132,7 +132,7 @@ procedure main()
 	sequence r1 = run_bench_loop(routine_id("probe_tight_int"), {n1}, warmup, runs)
 	bench_report_single("st_07_probes", "tight_int_loop_dispatch", r1[1], n1, "iters/s", r1[2], emit_csv)
 
-	integer n2 = bench_scaled_int(1500000, scale, 150000)
+	integer n2 = bench_scaled_int(7500000, scale, 750000)
 	sequence r2 = run_bench_loop(routine_id("probe_call_overhead"), {n2}, warmup, runs)
 	bench_report_single("st_07_probes", "empty_call_frame_overhead", r2[1], n2, "calls/s", r2[2], emit_csv)
 

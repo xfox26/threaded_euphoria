@@ -243,6 +243,10 @@ procedure write_html_head(integer fn)
       <span class="filter-label">Mode</span>
       <div id="mode-pills" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
     </div>
+    <div class="filter-group" id="compare-group" style="display:none;">
+      <span class="filter-label">Compare</span>
+      <div id="compare-pills" style="display:flex;gap:5px;flex-wrap:wrap;"></div>
+    </div>
   </div>
 
   <div class="banner-warn" id="qemu-banner"></div>
@@ -285,6 +289,7 @@ procedure write_html_script(integer fn)
       obj.os = obj.os || 'unknown';
       obj.arch = obj.arch || 'unknown';
       obj.exec_env = obj.exec_env || 'native';
+      if (obj.case) obj.case = obj.case.replace(/^(chan_unbuf_pingpong|try_call_ok|try_call_caught_err)\([^)]*\)$/, '$1');
       obj.workers = parseInt(obj.workers, 10) || 1;
       obj.median_s = parseFloat(obj.median_s) || 0;
       obj.min_s = parseFloat(obj.min_s) || 0;
@@ -300,6 +305,13 @@ procedure write_html_script(integer fn)
   const OS_LIST = Array.from(new Set(ALL_ROWS.map(r => r.os)));
   const ARCH_LIST = Array.from(new Set(ALL_ROWS.map(r => r.arch)));
   const MODE_LIST = Array.from(new Set(ALL_ROWS.map(r => r.mode)));
+  const META_VERS = (META.new_dir || '').split(',').map(s => s.trim()).filter(Boolean);
+  const ROW_VERS = Array.from(new Set(ALL_ROWS.map(r => r.target).filter(Boolean)));
+  const VERSION_LIST = [];
+  META_VERS.concat(ROW_VERS).forEach(v => { if (VERSION_LIST.indexOf(v) === -1) VERSION_LIST.push(v); });
+
+  let refVer = (META.old_dir && VERSION_LIST.indexOf(META.old_dir) !== -1) ? META.old_dir : (VERSION_LIST[0] || 'old_st');
+  let curVer = VERSION_LIST.length >= 2 ? VERSION_LIST[VERSION_LIST.length - 1] : (VERSION_LIST[0] || 'new_mt');
 
   let filterOS = OS_LIST.length === 1 ? OS_LIST[0] : 'all';
   let filterArch = ARCH_LIST.length === 1 ? ARCH_LIST[0] : 'all';
@@ -578,24 +590,26 @@ procedure write_html_script(integer fn)
     const out = [];
     order.forEach(k => {
       const p = map[k];
-      if (p.old_st && p.new_mt) {
-        const to = p.old_st.median_s, tn = p.new_mt.median_s;
+      const po = p[refVer];
+      const pn = p[curVer];
+      if (po && pn) {
+        const to = po.median_s, tn = pn.median_s;
         const d = deltaPct(tn, to);
-        const ratio = to > 1e-9 ? tn / to : 0; // >1 means New is slower by X times
+        const ratio = to > 1e-9 ? tn / to : 0; // >1 means cur is slower by X times
         out.push({
           key: k,
-          os: p.new_mt.os,
-          arch: p.new_mt.arch,
-          platform: p.new_mt.platform,
-          mode: p.new_mt.mode,
-          suite: p.new_mt.suite,
-          caseName: p.new_mt.case,
-          oldRow: p.old_st,
-          newRow: p.new_mt,
+          os: pn.os,
+          arch: pn.arch,
+          platform: pn.platform,
+          mode: pn.mode,
+          suite: pn.suite,
+          caseName: pn.case,
+          oldRow: po,
+          newRow: pn,
           delta: d,
           slowdown: ratio,
           speedup: tn > 1e-9 ? to / tn : 0,
-          chkOk: p.old_st.checksum === p.new_mt.checksum
+          chkOk: po.checksum === pn.checksum
         });
       }
     });
@@ -696,8 +710,8 @@ procedure write_html_script(integer fn)
 
     const pairsArch = buildX86X64Pairs(rows);
     if (pairsArch.length) {
-      const oldArch = pairsArch.filter(p => p.target === 'old_st' && p.r32.exec_env === p.r64.exec_env);
-      const newArch = pairsArch.filter(p => p.target === 'new_mt' && p.r32.exec_env === p.r64.exec_env);
+      const oldArch = pairsArch.filter(p => p.target === refVer && p.r32.exec_env === p.r64.exec_env);
+      const newArch = pairsArch.filter(p => p.target === curVer && p.r32.exec_env === p.r64.exec_env);
       const newMed = newArch.length ? medianOf(newArch.map(p => p.delta64vs32)) : medianOf(pairsArch.map(p => p.delta64vs32));
       const oldMed = oldArch.length ? medianOf(oldArch.map(p => p.delta64vs32)) : null;
       cards.push({
@@ -889,7 +903,7 @@ procedure write_html_script(integer fn)
         '<th class="num">New x86</th><th class="num">New x64</th><th class="num">New x64/x86</th></tr></thead><tbody>';
       grpOrder.forEach(gk => {
         const g = grpMap[gk];
-        const po = g.old_st, pn = g.new_mt;
+        const po = g[refVer], pn = g[curVer];
         const fmtCell = p => p ? `${fmtTime(p.r32.median_s)}</td><td class="num">${fmtTime(p.r64.median_s)}</td><td class="num ${p.ratio64over32 > 1.15 ? 'neg' : (p.ratio64over32 < 0.95 ? 'pos' : '')}">${p.ratio64over32.toFixed(2)}x` : `-</td><td class="num">-</td><td class="num">-`;
         aHtml += `<tr><td>${esc(g.os)}</td><td><span class="badge">${esc(g.mode)}</span></td><td><code>${esc(g.caseName)}</code></td><td class="num">${g.workers}</td>` +
           `<td class="num">${fmtCell(po)}</td><td class="num">${fmtCell(pn)}</td></tr>`;
@@ -1044,7 +1058,7 @@ procedure write_html_script(integer fn)
 
     filtered.forEach(r => {
       const mBadge = r.mode === 'euc' ? 'badge euc' : 'badge';
-      const tBadge = r.target === 'old_st' ? 'badge warn' : 'badge ok';
+      const tBadge = r.target === refVer ? 'badge warn' : (r.target === curVer ? 'badge ok' : 'badge');
       const emuTag = (r.exec_env && r.exec_env !== 'native' && r.exec_env !== 'wsl2_interop') ? ` (${r.exec_env})` : '';
       html += `<tr>
         <td><span class="${tBadge}">${esc(r.target)}</span></td>
@@ -1085,8 +1099,34 @@ procedure write_html_script(integer fn)
     `<span>Host: <code>${esc(META.platform)}</code></span>` +
     `<span>Suite: <code>${esc(META.suite)}</code></span>` +
     `<span>Flags: <code>${esc(META.flags)}</code></span>` +
-    `<span>OldBin: <code>${esc(META.old_dir)}</code></span>` +
-    `<span>NewBin: <code>${esc(META.new_dir)}</code></span>`;
+    `<span>Baseline: <code>${esc(META.old_dir)}</code></span>` +
+    `<span>Versions: <code>${esc(VERSION_LIST.join(', '))}</code></span>`;
+
+  if (VERSION_LIST.length >= 2) {
+    const cmpGroup = document.getElementById('compare-group');
+    const cmpBox = document.getElementById('compare-pills');
+    cmpGroup.style.display = 'flex';
+    const pairs = [];
+    for (let i = 0; i < VERSION_LIST.length; i++) {
+      for (let j = i + 1; j < VERSION_LIST.length; j++) {
+        pairs.push([VERSION_LIST[i], VERSION_LIST[j]]);
+      }
+    }
+    pairs.forEach(pr => {
+      const b = document.createElement('button');
+      const isActive = pr[0] === refVer && pr[1] === curVer;
+      b.className = 'pill' + (isActive ? ' active' : '');
+      b.textContent = `${pr[0]} → ${pr[1]}`;
+      b.addEventListener('click', () => {
+        refVer = pr[0];
+        curVer = pr[1];
+        cmpBox.querySelectorAll('.pill').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        renderAll();
+      });
+      cmpBox.appendChild(b);
+    });
+  }
 
   makePillGroup('os-pills', OS_LIST, () => filterOS, v => { filterOS = v; },
     v => v === 'all' ? 'All OS' : (v === 'linux' ? 'Linux' : 'Windows'));

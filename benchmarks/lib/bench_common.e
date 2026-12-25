@@ -37,6 +37,7 @@ include std/sort.e
 integer g_timer_mode = 0 -- 0 = fallback time(), 1 = Linux clock_gettime, 2 = Win32 QPC
 integer g_timer_fn   = -1
 atom    g_qpc_freq   = 1.0
+atom    g_timer_buf  = 0 -- Pre-allocated reusable 16-byte buffer (main thread)
 
 constant LINUX_CLOCK_MONOTONIC = 1
 
@@ -59,15 +60,17 @@ procedure init_hires_timer()
 			integer fn_freq = define_c_func(k32, "QueryPerformanceFrequency", {C_POINTER}, C_INT)
 			integer fn_cnt  = define_c_func(k32, "QueryPerformanceCounter",   {C_POINTER}, C_INT)
 			if fn_freq != -1 and fn_cnt != -1 then
-				atom buf = allocate(8)
+				atom buf = allocate(16)
 				if buf != 0 then
 					integer ok = c_func(fn_freq, {buf})
 					atom freq = peek_s64_as_atom(buf)
-					free(buf)
 					if ok != 0 and freq > 0 then
 						g_qpc_freq   = freq
 						g_timer_fn   = fn_cnt
+						g_timer_buf  = buf
 						g_timer_mode = 2
+					else
+						free(buf)
 					end if
 				end if
 			end if
@@ -80,10 +83,12 @@ procedure init_hires_timer()
 				atom buf = allocate(16)
 				if buf != 0 then
 					integer rc = c_func(fn_cg, {LINUX_CLOCK_MONOTONIC, buf})
-					free(buf)
 					if rc = 0 then
 						g_timer_fn   = fn_cg
+						g_timer_buf  = buf
 						g_timer_mode = 1
+					else
+						free(buf)
 					end if
 				end if
 			end if
@@ -102,35 +107,27 @@ public function bench_timer_name()
 	return "builtin time()"
 end function
 
--- Return monotonic wall-clock timestamp in seconds (thread-safe).
+-- Return monotonic wall-clock timestamp in seconds (reuses g_timer_buf on main thread; zero alloc overhead).
 public function bench_now()
-	if g_timer_mode = 1 then
-		atom buf = allocate(16)
-		if buf != 0 then
-			integer rc = c_func(g_timer_fn, {LINUX_CLOCK_MONOTONIC, buf})
+	if g_timer_mode = 1 and g_timer_buf != 0 then
+		integer rc = c_func(g_timer_fn, {LINUX_CLOCK_MONOTONIC, g_timer_buf})
+		if rc = 0 then
 			atom sec = 0
 			atom nsec = 0
 			ifdef BITS64 then
-				sec  = peek_s64_as_atom(buf)
-				nsec = peek_s64_as_atom(buf + 8)
+				sec  = peek_s64_as_atom(g_timer_buf)
+				nsec = peek_s64_as_atom(g_timer_buf + 8)
 			elsedef
-				sec  = peek4s(buf)
-				nsec = peek4s(buf + 4)
+				sec  = peek4s(g_timer_buf)
+				nsec = peek4s(g_timer_buf + 4)
 			end ifdef
-			free(buf)
-			if rc = 0 then
-				return sec + nsec * 1e-9
-			end if
+			return sec + nsec * 1e-9
 		end if
-	elsif g_timer_mode = 2 then
-		atom buf = allocate(8)
-		if buf != 0 then
-			integer ok = c_func(g_timer_fn, {buf})
-			atom cnt = peek_s64_as_atom(buf)
-			free(buf)
-			if ok != 0 then
-				return cnt / g_qpc_freq
-			end if
+	elsif g_timer_mode = 2 and g_timer_buf != 0 then
+		integer ok = c_func(g_timer_fn, {g_timer_buf})
+		if ok != 0 then
+			atom cnt = peek_s64_as_atom(g_timer_buf)
+			return cnt / g_qpc_freq
 		end if
 	end if
 	return time()
@@ -223,25 +220,35 @@ public constant
 	STAT_MIN    = 1,
 	STAT_MEDIAN = 2,
 	STAT_MEAN   = 3,
-	STAT_MAX    = 4
+	STAT_MAX    = 4,
+	STAT_STDDEV = 5
 
 public function bench_stats(sequence samples)
 	integer n = length(samples)
 	if n = 0 then
-		return {0, 0, 0, 0}
+		return {0, 0, 0, 0, 0}
 	end if
 	sequence s = sort(samples)
 	atom total = 0
 	for i = 1 to n do
 		total += s[i]
 	end for
+	atom mean = total / n
 	atom med
 	if remainder(n, 2) = 1 then
 		med = s[floor(n / 2) + 1]
 	else
 		med = (s[n / 2] + s[n / 2 + 1]) / 2.0
 	end if
-	return {s[1], med, total / n, s[n]}
+	atom var_sum = 0
+	if n > 1 then
+		for i = 1 to n do
+			atom d = s[i] - mean
+			var_sum += d * d
+		end for
+		var_sum = power(var_sum / (n - 1), 0.5)
+	end if
+	return {s[1], med, mean, s[n], var_sum}
 end function
 
 public function bench_iff(integer cond, object a, object b)
@@ -280,9 +287,9 @@ end procedure
 
 public procedure bench_emit_csv(sequence suite, sequence name, sequence mode,
 	integer workers, sequence st, atom metric_val, sequence metric_unit, atom checksum)
-	printf(1, "BENCH_CSV|%s|%s|%s|%d|%.6f|%.6f|%.6f|%.2f|%s|%.0f\n",
+	printf(1, "BENCH_CSV|%s|%s|%s|%d|%.6f|%.6f|%.6f|%.2f|%s|%.0f|%.6f|%.6f\n",
 		{suite, name, mode, workers, st[STAT_MEDIAN], st[STAT_MIN], st[STAT_MEAN],
-		 metric_val, metric_unit, checksum})
+		 metric_val, metric_unit, checksum, st[STAT_MAX], st[STAT_STDDEV]})
 end procedure
 
 public procedure bench_report_single(sequence suite, sequence name, sequence samples,

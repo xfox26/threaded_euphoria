@@ -6,6 +6,19 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Unificação da Suíte `benchmarks/` & Rodada Completa (`v4.1.0` × `v4.2.0-threaded.7` × `unreleased`, `INS-060`)
+- **Unificação:** sincronizados scripts e notas de `/home/doug/thread-bench/` em `benchmarks/` (`audit_perf_symbols.sh`, `BENCHMARK_NOTES.md`, `REPORT_REGRESSIONS_T3_TO_T6.md`, `run_bench.sh`, `lib/gen_*_report.ex`, `lib/old_glibc_math_shim.c`, `runtime/02_*` e `runtime/05_*`). Adicionado `benchmarks/bins/` ao `.gitignore`.
+- **Correções na suíte:**
+  - `benchmarks/lib/bench_common.e`: buffer reutilizável `g_timer_buf` (zero `allocate`/`free` em `bench_now()`), `STAT_STDDEV` e novas colunas opcionais `max_s`/`stddev_s` no CSV.
+  - `benchmarks/run_bench.sh`: `--abba`, `--cooldown <sec>`, log de `loadavg` e registro de `ST-09`.
+  - Aumento de escala dos 3 probes `< 2 ms` (`coop_8_tasks_yield`, `direct_call_baseline`, `empty_call_frame_overhead`).
+  - Novo `benchmarks/single/09_st_sieve_cow_find.ex` (`sieve8k_cow_find` + `find_from_int_scan`).
+  - `benchmarks/audit_perf_symbols.sh`: **`PASS=32 FAIL=0 SKIP=0`** (com checagens de `find_from` e `-funswitch-loops`).
+- **Resultados (`20261225_151936`, `--default --abba --cooldown 1`, `1.313` medições, `0` divergências de checksum):**
+  - `sieve8k_cow_find` (`unreleased` vs `t.7`): **`-33.8%` Win86 `euc`** (`-36.0%` vs `4.1.0`), **`-19.1%` Win64 `euc`** (`-17.4%` vs `4.1.0`), **`-6.8%` Win64 `eui`** (`-23.6%` vs `4.1.0`).
+  - **Achado real (`ST-09` + `objdump`):** `linux-x64 euc find_from_int_scan` regrediu `+22.3%` vs `t.7` (`121.86 → 149.02 ms`, `CV=0.9%`) por desalinhamento de 16/32 bytes (`0x9eb0 → 0x9eb2`, cruzando `0x9ec0`).
+  - Registrada lista priorizada de alvos de baixo ruído (`CV < 10%`) em `benchmarks/BENCHMARK_NOTES.md` (Seção 9) para decisão do próximo passo.
+
 ### Otimizações de Backend Baseadas em `demo/bench/sieve8k.ex` (`INS-059`)
 - **`source/be_runtime.c` (`find_from`):** extraído o helper frio `EU_NOINLINE_COLD find_from_int_slow()` para o caso `INT-DBL`, eliminando o `fldz`/`fildll`/`fstp` especulativo que o GCC 14 gerava no caminho rápido de inteiros (beneficia `eui` e `euc`).
 - **`source/buildsys.e`:** adicionado `-funswitch-loops` às flags do GCC em código traduzido (`euc`), retirando checagens `if (step >= 0)` invariantes de dentro de laços `for ... by step`.

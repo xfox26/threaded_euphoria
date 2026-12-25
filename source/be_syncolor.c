@@ -24,9 +24,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
-#ifdef __WATCOMC__
-#include <graph.h>
-#endif
 
 #include "alldefs.h"
 #include "be_alloc.h"

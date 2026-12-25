@@ -6,6 +6,19 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-25
 
+### Limpeza & Reorganização do Repositório (Legados DOS/Watcom/Mercurial, Sem Push/Tag)
+- **Eliminação de `bin/` no root:**
+  - Removidos `bin/make31.exw` (patch Win3.1) e `bin/edx.bat` (MS-DOS/Win9x).
+  - Movido `bin/eucoverage.ex` → `source/eucoverage.ex`.
+  - Movidos `bin/{bench,bugreport,buildcpdb,edx,euloc}.ex` e `bin/ecp.dat` → `tools/`.
+  - Atualizadas todas as referências em `source/Makefile.gnu`, `source/build.mak`, `tests/t_bundled.e` e `docs/eu.cfg`.
+- **Pastas removidas:** `.vscode/`, `.devcontainer/` e `tutorial/` (anotada criação futura de roteiro moderno de tutorial em `project_docs/human/ROADMAP.md` e `project_docs/ai/ROADMAP.json`).
+- **Limpeza em `source/`, `include/` e `demo/`:**
+  - Removidos legados `source/autoexec_update.exw`, `source/configure.bat`, `source/fixline.ex`, `source/pcre/{Makefile,objects}.wat`, `source/{overview,source,translator}.doc`, regra órfã `License.txt` de `source/Makefile.gnu`, `*.wat` de `.gitattributes` e `demo/preproc/.hgeol`.
+  - Removidos todos os blocos `#ifdef __WATCOMC__`, `EWATCOM` e `EOW` em `include/euphoria.h`, `source/global.h`, `source/be_main.c`, `source/be_callc.c`, `source/be_execute.h`, `source/be_execute.c`, `source/be_machine.c`, `source/be_runtime.c`, `source/be_syncolor.c` e `source/mkver.c`.
+  - Mantido `include/` intacto (apenas removido o guard `__WATCOMC__` de `include/euphoria.h`).
+- **Validação:** builds completos `linux-x64` e `windows-x64` verdes; Linux `t_bundled.e`, `t_euphoria_info.e`, `t_condcmp.e` e `make test-threads` (13/13) aprovados; Windows x64 `eui.exe -batch` `t_euphoria_info.e` (`24` passed) e `t_threads.e` (`66` passed) aprovados.
+
 ### Bundle `eu-lvgl` (`v0.2.1`) & Versão com Tag Git em `-v` / `--version` (Sem Tag/Push)
 - **`bundle.json`:** habilitada a extensão `lvgl` (`xfox26/eu-lvgl`, `tag: v0.2.1`, 7/7 assets verificados no GitHub).
 - **Exibição da tag atual nas ferramentas (`-v` / `--version`):**

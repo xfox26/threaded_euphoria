@@ -44,3 +44,6 @@
   - **Windows:** `windows-x86` (`i686-w64-mingw32` + WSL2 `-batch`, incl. Demo 09 Win32 GUI 32-bit!) e `windows-x64` (`x86_64-w64-mingw32` + WSL2 `-batch`)
   - *(Correções multi-arch upstream implementadas: trampolim nativo AArch64 de 88 bytes em `be_machine.c`, callback `general_ptr_magic` PIE-safe em 32-bit `__unix` + `__builtin___clear_cache`, conflito `strlcpy` glibc 2.38+ em ARMv7 em `be_alloc.h`, e cdecl `'+'` em `qsort` no Demo 07)*
 - [x] **5C — Empacotamento & Release Oficial no GitHub (`v4.2.0-threaded.1`):** gerados 6 pacotes portáveis out-of-the-box (`.tar.gz` / `.zip` com `bin/eu.cfg` relativo, binários stripados, `include/`, `demo/threads/01..09`, `README.md`, `LICENSE` + `SHA256SUMS.txt`), todos os 6 descompactados e smoke-testados com sucesso, e publicados em https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.1
+
+### Pós-Release — Documentação & Tutoriais Modernos *(Planejada)*
+- [ ] **Roteiro de Tutorial Moderno do Threaded Euphoria:** criar guia/roteiro de tutorial progressivo para novos usuários (substituindo a pasta legada `tutorial/` da era DOS/Euphoria 3.x), cobrindo instalação zero-config, linguagem básica, `std/thread.e`, `std/try.e` e extensões do Bundle (`eu-json`, `eu-sqlite`, `eu-audio`, `EULibCurl`, `paho.mqtt.euphoria`, `eu-lvgl`)

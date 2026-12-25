@@ -50,9 +50,6 @@
 #	include <sys/times.h>
 #	include <string.h>
 #else
-#	ifdef __WATCOMC__
-#		include <graph.h>
-#	endif
 #	include <conio.h>
 #endif
 #include <math.h>
@@ -114,7 +111,7 @@ union pc_t {
 		: ((fp)->_cnt--,*(fp)->_ptr++))
 #endif
 
-#if defined(__WATCOMC__) || defined(__unix)
+#if defined(__unix)
 	// a bit faster:
 #	define mygetc(fp) \
 		((fp)->_cnt<=0 \
@@ -555,62 +552,6 @@ static object do_peek4(object a, int b )
 #define POKE_LIMIT(x) "poke" #x " is limited to 64-bit numbers"
 #endif
 
-#ifdef __WATCOMC__
-// 754 - double format as a struct with bitfields.
-typedef struct  {
-    unsigned int frac2:32;
-    unsigned int frac1:20;
-    unsigned int exp:11;
-    unsigned int sign:1;
-} dbl64_format;
-
-union ds {
-    double n;
-    dbl64_format s;
-};
-
-static double trunc(const double f) {
-    union ds d;
-    signed int ff;
-    d.n = f;
-    // A smaller ff number means a greater value of d.n.
-    ff = 1043 - d.s.exp;
-    #if DDEBUG
-    printf("f = %.15g: sign = %d, exp = %d, frac = %u %u. ff = %d:", d.n, d.s.sign, d.s.exp, d.s.frac1, d.s.frac2, ff);
-    #endif
-    if (d.s.sign == 0 && d.s.exp == 0 && d.s.frac1 == 0 && d.s.frac2 == 0) {
-    #if DDEBUG
-    	printf("==> trunc(f) = %0.3g\n", 0.0);
-    #endif
-    	return f;
-    }
-    #if DDEBUG
-    	printf("2**ff: %d", (1 << ff));
-    #endif
-    if (ff >= 0) {
-    	d.s.frac1 &= ~((1 << ff) - 1);
-    	d.s.frac2 = 0;
-    } else if (ff > -32) {
-    	ff += 32;
-    	d.s.frac2 &= ~((1 << ff) - 1);
-    } // else no bits in d.s.frac* are non-integer valued 
-    // so leave both d.s.frac* as they are
-    
-    if (d.s.exp < 1023 && d.s.frac1 == 0 && d.s.frac2 == 0) {
-    	// the implicitly bit when frac1==0 and d.s.exp<1023 is <1.  Set this to 
-    	// special zero case.
-    	d.s.exp = 0;
-    	d.s.sign = 0;
-    }
-    //d.s.frac1 &= (((ff + 1) << 1) - 1);
-    #if DDEBUG
-    	printf("sign = %d, exp = %d, frac = %u %u", d.s.sign, d.s.exp, d.s.frac1, d.s.frac2);
-    	printf("==> trunc(f) = %.14g\n", d.n);
-    #endif
-    return d.n;    
-}
-#endif
-
 static void do_poke2(object a, object top)
 // moved it here because it was causing bad code generation for WIN32
 {
@@ -840,11 +781,7 @@ static void do_poke4(object a, object top)
 #else
 // THREADED CODE - implemented in various ways
 
-#define FP_EMULATION_NEEDED // FOR WATCOM/DOS to run on old 486/386 without f.p.
-
-#if !defined(EMINGW)
-#if defined(_WIN32) || (defined(__WATCOMC__) && !defined(FP_EMULATION_NEEDED))
-#ifdef EMSVC
+#if !defined(EMINGW) && defined(_WIN32) && defined(EMSVC)
 long msvc_spare = 0;
 #define thread() do { __asm { JMP [pc] } } while(0)
 #define thread2() do { msvc_spare = pc + 8; __asm { JMP [msvc_spare] } } while(0)
@@ -855,63 +792,7 @@ long msvc_spare = 0;
 #define threadpc3()
 #define BREAK break
 #include "redef.h"
-#else
-// #pragma aux thread aborts; does nothing
-
-#define thread() do { wcthread((long)pc); } while (0)
-void wcthread(long x);
-#pragma aux wcthread = \
-		"jmp [ECX]" \
-		modify [EAX EBX EDX] \
-		parm [ECX];
-
-long wcinc2pc(long x);
-#pragma aux wcinc2pc = \
-		"ADD ECX, 8" \
-		modify [] \
-		value [ECX] \
-		parm [ECX];
-
-long wcinc4pc(long x);
-#pragma aux wcinc4pc = \
-		"ADD ECX, 16" \
-		modify [] \
-		value [ECX] \
-		parm [ECX];
-
-long wcinc5pc(long x);
-#pragma aux wcinc5pc = \
-		"ADD ECX, 20" \
-		modify [] \
-		value [ECX] \
-		parm [ECX];
-
-#define thread2() do { pc = (intptr_t *)wcinc2pc((long)pc); wcthread((long)pc); } while (0)
-#define thread4() do { pc = (intptr_t *)wcinc4pc((long)pc); wcthread((long)pc); } while (0)
-#define thread5() do { pc = (intptr_t *)wcinc5pc((long)pc); wcthread((long)pc); } while (0)
-
-/* have to hide this from WATCOM or it will generate stupid code
-   at the top of the switch */
-long wcinc3pc(long x);
-#pragma aux wcinc3pc = \
-		"ADD ECX, 12" \
-		modify [] \
-		value [ECX] \
-		parm [ECX];
-#define inc3pc() do { pc = (intptr_t *)wcinc3pc((long)pc); } while (0)
-
-// not converted because it is not used
-void threadpc3(void);
-#pragma aux threadpc3 = \
-		"MOV ECX, EDI" \
-		"jmp [ECX]"    \
-		modify [EAX EBX ECX EDX];
-
-#define BREAK break
-#include "redef.h"
-#endif // EMSVC
 #endif
-#endif // !defined(EMINGW)
 
 #if defined(__unix) || defined(EMINGW)
 // these GNU-based compilers support dynamic labels,
@@ -925,12 +806,6 @@ void threadpc3(void);
 #endif
 
 #endif  // threaded code
-
-#ifdef __WATCOMC__
-#pragma aux nop = \
-		"nop" \
-		modify[];
-#endif
 
 static int recover_rhs_subscript(object subscript, s1_ptr s)
 /* rhs subscript failed initial check, but might be ok */
@@ -1014,7 +889,7 @@ void InitExecute()
 // detect matherr support
 #if defined(DOMAIN) && defined(SING) && defined(OVERFLOW) && defined(UNDERFLOW) && defined(TLOSS) && defined(PLOSS)
 	// enable our matherr function
-#if !defined(EMINGW) && !defined(EWATCOM)
+#if !defined(EMINGW)
 	_LIB_VERSION = _SVID_;
 #endif
 	
@@ -1049,12 +924,7 @@ void InitExecute()
 #if defined(__unix) || defined(EMINGW)
 intptr_t **jumptab; // initialized in do_exec()
 #else
-#ifdef __WATCOMC__
-/* Jump table location is determined by another program. */
-extern intptr_t ** jumptab;
-#else
 #error Not supported use INT_CODES?
-#endif
 #endif // not GNU-C
 #endif //not INT_CODES
 

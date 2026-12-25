@@ -1,11 +1,6 @@
 #ifndef EUPHORIA_H_
 #define EUPHORIA_H_
 
-#if defined(__WATCOMC__)
-#define EWATCOM
-#endif
-
-
 #ifdef _WIN32
 #include <windows.h>
 #endif

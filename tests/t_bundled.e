@@ -69,24 +69,24 @@ end ifdef
 
 constant demos = base_demos & additional_demos
 
-constant base_bins = {
-	"bench.ex",
-	"bugreport.ex",
-	"buildcpdb.ex",
-	"edx.ex",
-	"eucoverage.ex",
-	"euloc.ex",
+constant base_tools = {
+	"../tools/bench.ex",
+	"../tools/bugreport.ex",
+	"../tools/buildcpdb.ex",
+	"../tools/edx.ex",
+	"../source/eucoverage.ex",
+	"../tools/euloc.ex",
 	$
 }
 
-sequence additional_bins = {}
+sequence additional_tools = {}
 ifdef WINDOWS then
-	additional_bins = {}
+	additional_tools = {}
 elsifdef UNIX then
-	additional_bins = {}
+	additional_tools = {}
 end ifdef
 
-constant bins = base_bins & additional_bins
+constant tools_list = base_tools & additional_tools
 
 constant cline = command_line()
 
@@ -97,9 +97,9 @@ for i = 1 to length(demos) do
 	test_false(sprintf("demo -test %s", { demos[i] }), r)
 end for
 
-for i = 1 to length(bins) do
-	integer r = system_exec(sprintf("%s -test %s ../bin/%s", { cline[1], switches, bins[i] }))
-	test_false(sprintf("bin -test %s", { bins[i] }), r)
+for i = 1 to length(tools_list) do
+	integer r = system_exec(sprintf("%s -test %s %s", { cline[1], switches, tools_list[i] }))
+	test_false(sprintf("tool -test %s", { tools_list[i] }), r)
 end for
 
 end ifdef

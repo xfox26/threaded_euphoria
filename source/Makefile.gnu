@@ -586,7 +586,7 @@ endif
 code-page-db : $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat
 
 $(BUILDDIR)/ecp.dat : $(BUILDDIR)/$(EEXU) $(TRUNKDIR)/source/codepage/*.ecp msgtext.e | $(BUILDDIR)
-	( $(BUILDDIR)/$(EEXU) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR) ) || eui -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR)
+	( $(BUILDDIR)/$(EEXU) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/tools/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR) ) || eui -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/tools/buildcpdb.ex -p$(CYPTRUNKDIR)/source/codepage -o$(CYPBUILDDIR)
 
 $(TRUNKDIR)/tests/ecp.dat : $(BUILDDIR)/ecp.dat
 	cp -fl $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat || cp -f $(BUILDDIR)/ecp.dat $(TRUNKDIR)/tests/ecp.dat
@@ -773,10 +773,8 @@ $(TRUNKDIR)/source/eudoc/eudoc.ex :
 $(TRUNKDIR)/source/creole/creole.ex :
 	git clone git://github.com/openeuphoria/creole $(TRUNKDIR)/source/creole
 
-$(BUILDDIR)/euphoria.txt : $(EU_DOC_SOURCE) $(TRUNKDIR)/License.txt
+$(BUILDDIR)/euphoria.txt : $(EU_DOC_SOURCE)
 	cd $(TRUNKDIR)/docs && $(EUDOC) -d HTML --strip=2 --verbose -a manual.af -o $(CYPBUILDDIR)/euphoria.txt
-
-$(TRUNKDIR)/License.txt : $(TRUNKDIR)/LICENSE ; cp -p $< $@
 
 $(BUILDDIR)/docs/index.html : $(BUILDDIR)/euphoria.txt $(DOCDIR)/*.txt $(TRUNKDIR)/include/std/*.e
 	-mkdir -p $(BUILDDIR)/docs/images
@@ -897,7 +895,7 @@ coverage-311 :
 		-exe "$(CYPBUILDDIR)/$(EEXU)" $(COVERAGE_ERASE) \
 		-coverage-db $(CYPBUILDDIR)/unit-test-311.edb -coverage $(CYPTRUNKDIR)/include \
 		-coverage-exclude std -coverage-exclude euphoria \
-		 -coverage-pp "$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/eucoverage.ex" $(TESTFILE)
+		 -coverage-pp "$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/source/eucoverage.ex" $(TESTFILE)
 
 coverage :  $(TRUNKDIR)/tests/lib818.dll
 coverage :
@@ -906,7 +904,7 @@ coverage :
 		-exe "$(CYPBUILDDIR)/$(EEXU)" $(COVERAGE_ERASE) \
 		-coverage-db $(CYPBUILDDIR)/unit-test.edb -coverage $(CYPTRUNKDIR)/include/std \
 		-verbose \
-		 -coverage-pp "$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/bin/eucoverage.ex" $(TESTFILE)
+		 -coverage-pp "$(EXE) -i $(CYPTRUNKDIR)/include $(CYPTRUNKDIR)/source/eucoverage.ex" $(TESTFILE)
 
 coverage-front-end :  $(TRUNKDIR)/tests/lib818.dll
 coverage-front-end :
@@ -934,8 +932,7 @@ install :
 	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/demo/preproc
 	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/demo/win32
 	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/demo/bench
-	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/tutorial
-	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/bin
+	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/tools
 	mkdir -p $(DESTDIR)$(PREFIX)/share/euphoria/source
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
 	mkdir -p $(DESTDIR)$(PREFIX)/lib
@@ -954,8 +951,8 @@ endif
 	install $(BUILDDIR)/$(EUDIS) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUDIST) $(DESTDIR)$(PREFIX)/bin
 	install $(BUILDDIR)/$(EUCOVERAGE) $(DESTDIR)$(PREFIX)/bin
-	install -m 755 $(TRUNKDIR)/bin/*.ex $(DESTDIR)$(PREFIX)/bin
-	install -m 755 $(TRUNKDIR)/bin/ecp.dat $(DESTDIR)$(PREFIX)/bin
+	install -m 755 $(TRUNKDIR)/tools/*.ex $(DESTDIR)$(PREFIX)/bin
+	install -m 755 $(TRUNKDIR)/tools/ecp.dat $(DESTDIR)$(PREFIX)/bin
 ifeq "$(EMINGW)" "1"
 	install $(BUILDDIR)/$(EBACKENDW) $(DESTDIR)$(PREFIX)/bin
 endif
@@ -972,15 +969,13 @@ endif
 	install $(TRUNKDIR)/demo/unix/* $(DESTDIR)$(PREFIX)/share/euphoria/demo/unix
 	install $(TRUNKDIR)/demo/net/* $(DESTDIR)$(PREFIX)/share/euphoria/demo/net
 	install $(TRUNKDIR)/demo/preproc/* $(DESTDIR)$(PREFIX)/share/euphoria/demo/preproc
-	install $(TRUNKDIR)/tutorial/* $(DESTDIR)$(PREFIX)/share/euphoria/tutorial
 	install  \
-	           $(TRUNKDIR)/bin/edx.ex \
-	           $(TRUNKDIR)/bin/bugreport.ex \
-	           $(TRUNKDIR)/bin/buildcpdb.ex \
-	           $(TRUNKDIR)/bin/ecp.dat \
-	           $(TRUNKDIR)/bin/eucoverage.ex \
-	           $(TRUNKDIR)/bin/euloc.ex \
-	           $(DESTDIR)$(PREFIX)/share/euphoria/bin
+	           $(TRUNKDIR)/tools/edx.ex \
+	           $(TRUNKDIR)/tools/bugreport.ex \
+	           $(TRUNKDIR)/tools/buildcpdb.ex \
+	           $(TRUNKDIR)/tools/ecp.dat \
+	           $(TRUNKDIR)/tools/euloc.ex \
+	           $(DESTDIR)$(PREFIX)/share/euphoria/tools
 	install  \
 	           $(TRUNKDIR)/source/*.ex \
 	           $(TRUNKDIR)/source/*.e \
@@ -1049,9 +1044,9 @@ $(BUILDDIR)/$(EUTEST) : $(BUILDDIR)/eutest-build/main-.c | $(BUILDDIR)/$(EECU) $
 	$(MAKE) -C "$(BUILDDIR)/eutest-build" -f eutest.mak CC="$(CC)" LINKER="$(CC)"
 
 
-$(BUILDDIR)/eucoverage-build/main-.c : $(TRUNKDIR)/bin/eucoverage.ex
+$(BUILDDIR)/eucoverage-build/main-.c : $(TRUNKDIR)/source/eucoverage.ex
 	$(TRANSLATE) -arch $(TARCH_FLAG) -build-dir "$(CYPBUILDDIR)/eucoverage-build" -c "$(CYPBUILDDIR)/eu.cfg" -o "$(CYPBUILDDIR)/$(EUCOVERAGE)" -lib "$(CYPBUILDDIR)/eu.a" \
-		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(CYPTRUNKDIR)/bin/eucoverage.ex
+		-silent -makefile -eudir $(CYPTRUNKDIR) $(EUC_CFLAGS) $(EUC_LFLAGS) $(MINGW_FLAGS) $(CYPTRUNKDIR)/source/eucoverage.ex
 
 $(BUILDDIR)/$(EUCOVERAGE) : $(BUILDDIR)/eucoverage-build/main-.c | $(BUILDDIR)/$(EECU) $(BUILDDIR)/$(EECUA)
 	$(MAKE) -C "$(CYPBUILDDIR)/eucoverage-build" -f eucoverage.mak CC="$(CC)" LINKER="$(CC)"

@@ -145,14 +145,14 @@ int main(int argc, char **argv)
     had_old_info = get_version_info(cache_filename, old_ver, BUF_SIZE, old_date, BUF_SIZE, &old_rev, old_tag, BUF_SIZE);
 
     clq =
-#if defined(__WATCOMC__) || defined(__MINGW32__)
+#if defined(__MINGW32__)
     ""
 #else
     "\'"
 #endif
     ;
     dev_null =
-#if defined(__WATCOMC__) || defined(__MINGW32__)
+#if defined(__MINGW32__)
     "nul"
 #else
     "/dev/null"

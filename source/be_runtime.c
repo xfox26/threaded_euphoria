@@ -469,11 +469,10 @@ void MainScreen()
 #endif
 
 #if defined(DOMAIN) && defined(SING) && defined(OVERFLOW) && defined(UNDERFLOW) && defined(TLOSS) && defined(PLOSS)
-#undef matherr // avoid OpenWATCOM problem
-#if (defined(__WATCOMC__) || defined(__unix)) && !defined(EOW)
-int matherr(struct exception *err)   // 10.6 wants this
+#ifdef __unix
+int matherr(struct exception *err)
 #else
-int matherr(struct _exception *err)  // OW wants this
+int matherr(struct _exception *err)
 #endif
 {
 	char *msg;
@@ -5096,10 +5095,6 @@ void system_call(object command, object wait)
 		RestoreConfig();
 }
 
-#ifdef __WATCOMC__
-#define _spawnvp spawnvp
-#endif
-
 object system_exec_call(object command, object wait)
 /* Run a .exe or .com file, then restore the graphics mode.
    Will wait for user to hit key if desired. */
@@ -5568,10 +5563,6 @@ uintptr_t general_call_back(
 }
 
 uintptr_t (*general_ptr)() = (void *)&general_call_back;
-
-#ifdef __WATCOMC__
-#pragma off (check_stack);
-#endif
 
 /* Callback template functions are copied as raw machine-code bytes onto a JIT
  * page by CallBack(). Sanitizer instrumentation (TSan/ASan) emits PC-relative

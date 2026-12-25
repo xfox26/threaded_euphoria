@@ -172,15 +172,13 @@ OTHER_FILES = \
   $(wildcard $(TRUNKDIR)/tests/*/*/*) \
   $(wildcard $(TRUNKDIR)/tests/*/*) \
   $(wildcard $(TRUNKDIR)/tests/*) \
-  $(TRUNKDIR)/bin/bench.ex \
-  $(TRUNKDIR)/bin/bugreport.ex \
-  $(TRUNKDIR)/bin/buildcpdb.ex \
-  $(TRUNKDIR)/bin/ecp.dat \
-  $(TRUNKDIR)/bin/edx.bat \
-  $(TRUNKDIR)/bin/edx.ex \
-  $(TRUNKDIR)/bin/eucoverage.ex \
-  $(TRUNKDIR)/bin/euloc.ex \
-  $(TRUNKDIR)/bin/make31.exw \
+  $(TRUNKDIR)/tools/bench.ex \
+  $(TRUNKDIR)/tools/bugreport.ex \
+  $(TRUNKDIR)/tools/buildcpdb.ex \
+  $(TRUNKDIR)/tools/ecp.dat \
+  $(TRUNKDIR)/tools/edx.ex \
+  $(TRUNKDIR)/source/eucoverage.ex \
+  $(TRUNKDIR)/tools/euloc.ex \
   $(TRUNKDIR)/LICENSE
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
   OTHER_FILES += $(TRUNKDIR)/makecfg.bat

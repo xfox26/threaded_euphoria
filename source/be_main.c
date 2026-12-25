@@ -30,18 +30,8 @@
 #  include <sys/types.h>
 #  include <sys/stat.h>
 #else
-#  ifdef EMINGW
-#    include <sys/types.h>
-#    include <sys/stat.h>
-#  else
-#    include <sys\types.h>
-#    include <sys\stat.h>
-#  endif
-#  if !defined(EMINGW)
-#    include <i86.h>
-#    include <bios.h>
-#    include <graph.h>
-#  endif
+#  include <sys/types.h>
+#  include <sys/stat.h>
 #endif
 #include <fcntl.h>
 #include <string.h>

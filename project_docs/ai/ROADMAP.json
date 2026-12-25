@@ -69,6 +69,14 @@
         {"id": "P5-2", "title": "Verify build feasibility and smoke-test all 6 target platforms from build.mak: linux-arm (ARMv7), linux-arm64 (ARMv8), linux-x86, linux-x64, windows-x86, windows-x64 — ALL 6/6 BUILT & VERIFIED GREEN (45c0eb2d)", "status": "done"},
         {"id": "P5-3", "title": "Package release archives (.tar.gz/.zip + SHA256SUMS.txt), smoke-test all 6 unpacked archives out-of-the-box, tag v4.2.0-threaded.1, and publish official GitHub Release at https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.1", "status": "done"}
       ]
+    },
+    {
+      "id": "post_release_docs_and_tutorials",
+      "name": "Post-Release Documentation & Modern Tutorials",
+      "status": "pending",
+      "tasks": [
+        {"id": "DOC-1", "title": "Create modern Threaded Euphoria tutorial roadmap/guide (replacing removed legacy tutorial/ directory), covering zero-config usage, std/thread.e, std/try.e, and Bundle extensions", "status": "pending"}
+      ]
     }
   ]
 }

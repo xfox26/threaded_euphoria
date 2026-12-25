@@ -8,9 +8,6 @@
 #define H_GLOBAL
 
 
-#if defined(__WATCOMC__)
-#define EWATCOM
-#endif
 #ifdef _WIN32
 #if !defined(EWINDOWS)
 #define EWINDOWS
@@ -22,9 +19,6 @@
 #define _WIN32_WINNT 0x0600
 #endif
 #include <windows.h>
-#endif
-#ifdef EWATCOM
-#include <graph.h>
 #endif
 
 #define UNUSED(expr) do { (void)(expr); } while (0)

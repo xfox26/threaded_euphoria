@@ -96,16 +96,6 @@
 #define  pop() __asm { ADD esp,[as_offset] } do { } while (0)
 #endif
 
-#ifdef __WATCOMC__
-void wcpush(intptr_t X);
-#define push() wcpush(last_offset);
-#define pop()
-#pragma aux wcpush = \
-		"PUSH [EAX]" \
-		modify [ESP] \
-		parm [EAX];
-#endif // __WATCOMC__
-
 typedef union {
 	double dbl;
 	int32_t ints[2];
@@ -1185,7 +1175,7 @@ object call_c(int func, object proc_ad, object arg_list)
 		#if !defined(push)
 		intptr_t arg_len;
 		#endif
-#		if defined(__WIN32) && !defined(__WATCOMC__)
+#		if defined(__WIN32)
 			int cdecl_call;
 #		else
 #			define cdecl_call (1)
@@ -1229,7 +1219,7 @@ object call_c(int func, object proc_ad, object arg_list)
 	struct arg_info *c_entry = eu_c_routine_get(proc_index);
 	long_proc_address = (intptr_t)(c_entry->address);
 #	if INTPTR_MAX == INT32_MAX && __ARM_PCS_VFP != 1
-#		if defined(__WIN32) && !defined(__WATCOMC__)
+#		if defined(__WIN32)
 			cdecl_call = c_entry->convention;
 #		endif
 #	endif

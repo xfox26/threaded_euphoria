@@ -14,7 +14,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
   - Atualizadas todas as referências em `source/Makefile.gnu`, `source/build.mak`, `tests/t_bundled.e` e `docs/eu.cfg`.
 - **Pastas removidas:** `.vscode/`, `.devcontainer/` e `tutorial/` (anotada criação futura de roteiro moderno de tutorial em `project_docs/human/ROADMAP.md` e `project_docs/ai/ROADMAP.json`).
 - **Limpeza em `source/`, `include/` e `demo/`:**
-  - Removidos legados `source/autoexec_update.exw`, `source/configure.bat`, `source/fixline.ex`, `source/pcre/{Makefile,objects}.wat`, `source/{overview,source,translator}.doc`, regra órfã `License.txt` de `source/Makefile.gnu`, `*.wat` de `.gitattributes` e `demo/preproc/.hgeol`.
+  - Removidos legados `source/autoexec_update.exw`, `source/configure.bat`, `source/fixline.ex`, `source/pcre/{Makefile,objects}.wat`, `source/{overview,source,translator}.doc`, regra órfã `License.txt` de `source/Makefile.gnu`, `*.wat` de `.gitattributes`, `demo/preproc/.hgeol` e `tests/.hgeol`.
   - Removidos todos os blocos `#ifdef __WATCOMC__`, `EWATCOM` e `EOW` em `include/euphoria.h`, `source/global.h`, `source/be_main.c`, `source/be_callc.c`, `source/be_execute.h`, `source/be_execute.c`, `source/be_machine.c`, `source/be_runtime.c`, `source/be_syncolor.c` e `source/mkver.c`.
   - Mantido `include/` intacto (apenas removido o guard `__WATCOMC__` de `include/euphoria.h`).
 - **Validação:** builds completos `linux-x64` e `windows-x64` verdes; Linux `t_bundled.e`, `t_euphoria_info.e`, `t_condcmp.e` e `make test-threads` (13/13) aprovados; Windows x64 `eui.exe -batch` `t_euphoria_info.e` (`24` passed) e `t_threads.e` (`66` passed) aprovados.

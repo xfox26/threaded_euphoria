@@ -55,7 +55,6 @@ end ifdef
 ../docs/welcome.txt
 ../docs/whatsnew4_0.txt
 ../docs/licensing.txt
-../LICENSE <nowiki
 ../docs/credits.txt
 
 ########

@@ -14,6 +14,7 @@
 
 constant APP_VERSION = "1.1.0"
 
+include euphoria/info.e
 include std/pretty.e
 include std/sequence.e
 include std/sort.e
@@ -81,7 +82,7 @@ constant cmdopts = {
 	{ HEADER,                "Miscellaneous" },
 	{ "verbose",          0, "Verbose output", { } },
 	{ "n",        "nocheck", "Don't check the supplied interpreter, translator, binder", {} },
-	{ "v",        "version", "Display the version number", { VERSIONING, "eutest v" & APP_VERSION } },
+	{ "v",        "version", "Display the version number", { VERSIONING, "Threaded Euphoria Test Runner " & info:version_tag() & " (eutest v" & APP_VERSION & ")" } },
 	$
 }
 

@@ -2904,11 +2904,15 @@ static object crash_routine(object x)
 	return ATOM_1;
 }
 
+#ifndef SCM_TAG
+#define SCM_TAG ""
+#endif
+
 object eu_info()
 {
 	s1_ptr s1;
 
-	s1 = NewS1(8);
+	s1 = NewS1(9);
 	s1->base[1] = MAJ_VER;
 	s1->base[2] = MIN_VER;
 	s1->base[3] = PAT_VER;
@@ -2917,6 +2921,7 @@ object eu_info()
 	s1->base[6] = SCM_REV;
 	s1->base[7] = NewString(SCM_DATE);
 	s1->base[8] = NewDouble(eustart_time);
+	s1->base[9] = NewString(SCM_TAG);
 
 	return MAKE_SEQ(s1);
 }

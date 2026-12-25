@@ -4,6 +4,21 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-25
+
+### Bundle `eu-lvgl` (`v0.2.1`) & Versão com Tag Git em `-v` / `--version` (Sem Tag/Push)
+- **`bundle.json`:** habilitada a extensão `lvgl` (`xfox26/eu-lvgl`, `tag: v0.2.1`, 7/7 assets verificados no GitHub).
+- **Exibição da tag atual nas ferramentas (`-v` / `--version`):**
+  - `source/mkver.c` + `source/Makefile.gnu`: `mkver` agora extrai a tag Git atual (`git describe --tags --abbrev=0 --match "v*"`, com fallback para `GITHUB_REF_NAME` quando `GITHUB_REF_TYPE=tag`), grava na 4ª linha de `ver.cache` e emite `#define SCM_TAG` em `be_ver.h` (com `.git/HEAD`, `.git/packed-refs` e `.git/refs/tags/*` como pré-requisitos).
+  - `.github/workflows/{ci,euphoria}.yml`: adicionado `fetch-tags: true` no checkout.
+  - `source/be_machine.c:eu_info()` + `include/euphoria/info.e`: exposto `SCM_TAG` como 9º elemento de `eu_info()` e adicionada `info:version_tag()` (fallback `"v" & version_string_short()`), preservando `version_string_short()` (`"4.2.0"`).
+  - Banners atualizados para `Threaded Euphoria <Ferramenta> <version_tag()> <REL_TYPE>`:
+    - `eui`, `euc`, `eudis` (`source/cominit.e`), `eubind` & `eushroud` (`source/il.e` com novo `-v`/`--version`), `eub` (`source/backend.ex` com `-v`/`--version` apenas quando não-bound), `eutest` (`source/eutest.ex`), `eudist` & `eucoverage` (`--version`, mantendo `-v` como verbose).
+  - Recursos Windows (`.rc`): `version_info.rc`, `eui.rc`, `euiw.rc`, `euc.rc`, `eub.rc`, `eubw.rc` atualizados para `Threaded Euphoria`.
+- **Validação (sem push/tag):** rebuild completo `linux-x64` e `windows-x64`; todas as ferramentas Linux exibiram `v4.2.0-threaded.7`; `t_euphoria_info.e` (`eui` Linux e `eui.exe -batch` Win64), `t_condcmp.e`, `make test-threads` (13/13) e Win64 `t_threads.e` (42 passed / 0 failed) passaram 100%.
+
+---
+
 ## 2026-12-21
 
 ### Release `v4.2.0-threaded.7`

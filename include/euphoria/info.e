@@ -7,7 +7,7 @@ namespace info
 
 constant M_EU_INFO=75
 
-enum MAJ_VER, MIN_VER, PAT_VER, VER_TYPE, NODE, REVISION, REVISION_DATE, START_TIME
+enum MAJ_VER, MIN_VER, PAT_VER, VER_TYPE, NODE, REVISION, REVISION_DATE, START_TIME, TAG
 
 include std/dll.e
 include std/machine.e
@@ -263,6 +263,25 @@ public function version_string_short()
 end function
 
 --**
+-- Get the release tag string of the hosting Threaded Euphoria build.
+--
+-- Returns:
+--   A **sequence**, containing the git tag (e.g. "v4.2.0-threaded.7"),
+--   falling back to "v" & version_string_short() when no tag metadata is present.
+--
+
+public function version_tag()
+	if length(version_info) >= TAG and sequence(version_info[TAG]) and length(version_info[TAG]) > 0 then
+		sequence t = version_info[TAG]
+		if t[1] = 'v' or t[1] = 'V' then
+			return t
+		end if
+		return "v" & t
+	end if
+	return "v" & version_string_short()
+end function
+
+--**
 -- Get a long version string
 --
 -- Parameters:
@@ -308,7 +327,7 @@ end function
 
 public function euphoria_copyright()
 	return {
-		"Euphoria v" & version_string_long(),
+		"Threaded Euphoria " & version_tag() & " (" & version_string_long() & ")",
 		`
 ________
 		Copyright (c) 2007-2011 by OpenEuphoria Group.

@@ -199,6 +199,11 @@ while 1 do
 		-- see if a filename was specified on the command line
 		
 		if length(cl) > 2 then
+			if cl[3][1] = '-' and (find("-v", cl[3..$]) or find("--version", cl[3..$])) then
+				close(current_db)
+				show_banner()
+				abort(0)
+			end if
 			filename = cl[3]
 			if filename[$] = '.' then
 				filename = filename[1 .. $-1]

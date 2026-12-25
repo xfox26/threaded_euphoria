@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Install dependencies and Bootstrap Euphoria
         run: |
@@ -43,6 +45,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Install MinGW-w64 and Bootstrap Euphoria
         run: |

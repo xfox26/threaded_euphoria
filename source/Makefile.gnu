@@ -755,7 +755,7 @@ update-version-cache : $(BUILDDIR)/ver.cache
 $(MKVER): mkver.c | $(BUILDDIR)/include/
 	$(HOSTCC) -o $@ $<
 
-$(BUILDDIR)/include/be_ver.h $(BUILDDIR)/ver.cache : $(EU_BACKEND_RUNNER_FILES) $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard $(TRUNKDIR)/source/be_*.c) $(wildcard $(TRUNKDIR)/.git/index) | $(MKVER) $(BUILD_DIRS)
+$(BUILDDIR)/include/be_ver.h $(BUILDDIR)/ver.cache : $(EU_BACKEND_RUNNER_FILES) $(EU_TRANSLATOR_FILES) $(EU_INTERPRETER_FILES) $(EU_CORE_FILES) $(EU_STD_INC) $(wildcard $(TRUNKDIR)/source/be_*.c) $(wildcard $(TRUNKDIR)/.git/index) $(wildcard $(TRUNKDIR)/.git/HEAD) $(wildcard $(TRUNKDIR)/.git/packed-refs) $(wildcard $(TRUNKDIR)/.git/refs/tags/*) | $(MKVER) $(BUILD_DIRS)
 	$(MKVER) "$(HG)" "$(BUILDDIR)/ver.cache" "$(BUILDDIR)/include/be_ver.h" $(EREL_TYPE)$(RELEASE)
 
 ###############################################################################

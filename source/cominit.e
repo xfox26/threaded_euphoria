@@ -106,15 +106,23 @@ end procedure
 export procedure show_banner()
 	sequence prod_name, memory_type
 
-	if INTERPRET and not BIND then
-		prod_name = GetMsgText(EUPHORIA_INTERPRETER,0)
+	ifdef EUDIS then
+		prod_name = "Threaded Euphoria Disassembler"
+	elsifdef SHROUDER then
+		prod_name = "Threaded Euphoria Shrouder"
+	elsifdef BACKEND then
+		prod_name = "Threaded Euphoria Backend"
+	elsedef
+		if INTERPRET and not BIND then
+			prod_name = GetMsgText(EUPHORIA_INTERPRETER,0)
 
-	elsif TRANSLATE then
-		prod_name = GetMsgText(EUPHORIA_TO_C_TRANSLATOR,0)
+		elsif TRANSLATE then
+			prod_name = GetMsgText(EUPHORIA_TO_C_TRANSLATOR,0)
 
-	elsif BIND then
-		prod_name = GetMsgText(EUPHORIA_BINDER,0)
-	end if
+		elsif BIND then
+			prod_name = GetMsgText(EUPHORIA_BINDER,0)
+		end if
+	end ifdef
 
 	ifdef EU_MANAGED_MEM then
 		memory_type = GetMsgText(USING_MANAGED_MEMORY,0)
@@ -122,7 +130,7 @@ export procedure show_banner()
 		memory_type = GetMsgText(USING_SYSTEM_MEMORY,0)
 	end ifdef
 
-	screen_output(STDERR, sprintf("%s v%s %s\n", {prod_name,info:version_string_short(),info:version_type()}))
+	screen_output(STDERR, sprintf("%s %s %s\n", {prod_name,info:version_tag(),info:version_type()}))
 	screen_output(STDERR, sprintf("   %s %s, %s\n", {info:arch_bits(),info:platform_name(),memory_type}))
 	screen_output(STDERR, sprintf("   Revision Date: %s, Id: %s\n", {info:version_date(),info:version_node(FALSE,7)}))
 

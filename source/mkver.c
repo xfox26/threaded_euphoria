@@ -26,14 +26,17 @@ int has_be_ver(const char *filename)
 int get_version_info(char *cache_filename,
 					 char *node, int node_size,
 					 char *date, int date_size,
-					 int *revision)
+					 int *revision,
+					 char *tag, int tag_size)
 {
     char buf[256];
-    char *tmp;
 	FILE *ver_fh;
 	time_t seconds;
 	struct tm * timeinfo;
 	size_t tm_len;
+
+    if (tag_size > 0)
+        tag[0] = '\0';
 
     ver_fh = fopen(cache_filename, "r");
     if (ver_fh == NULL)
@@ -73,13 +76,22 @@ int get_version_info(char *cache_filename,
 
 	*revision = atoi(buf);
 
+	if (tag_size > 0 && fgets(buf, BUF_SIZE, ver_fh) != NULL)
+	{
+		size_t len = strlen(buf);
+		while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
+			buf[--len] = '\0';
+		strncpy(tag, buf, tag_size - 1);
+		tag[tag_size - 1] = '\0';
+	}
+
 	fclose(ver_fh);
 
     return 1;
 }
 
 void put_version(const char *output_filename, const char *node,
-                 const char *date, const int rev)
+                 const char *date, const int rev, const char *tag)
 {
     FILE *ver_fh;
 
@@ -95,6 +107,7 @@ void put_version(const char *output_filename, const char *node,
     fprintf(ver_fh, "#define SCM_NODE \"%s\"\n", node);
 	fprintf(ver_fh, "#define SCM_REV  %i\n", rev);
 	fprintf(ver_fh, "#define SCM_DATE \"%s\"\n", date);
+	fprintf(ver_fh, "#define SCM_TAG  \"%s\"\n", tag ? tag : "");
     fprintf(ver_fh, "#endif\n");
     fclose(ver_fh);
 
@@ -102,14 +115,14 @@ void put_version(const char *output_filename, const char *node,
 
 int main(int argc, char **argv)
 {
-    FILE *ver_fh;
     char tmp[MAX_PATH];
     char *hg_executable, *cache_filename, *output_filename, *clq;
-    char old_ver[BUF_SIZE], old_date[BUF_SIZE];
-	char new_ver[BUF_SIZE], new_date[BUF_SIZE];
+    char old_ver[BUF_SIZE], old_date[BUF_SIZE], old_tag[BUF_SIZE];
+	char new_ver[BUF_SIZE], new_date[BUF_SIZE], new_tag[BUF_SIZE];
 	int old_rev = 0, new_rev = 0;
     int had_old_info = 0;
     int system_return_value;
+    const char *dev_null;
 
     if (argc < 4)
     {
@@ -129,7 +142,7 @@ int main(int argc, char **argv)
      * over and over.
      */
 
-    had_old_info = get_version_info(cache_filename, old_ver, BUF_SIZE, old_date, BUF_SIZE, &old_rev);
+    had_old_info = get_version_info(cache_filename, old_ver, BUF_SIZE, old_date, BUF_SIZE, &old_rev, old_tag, BUF_SIZE);
 
     clq =
 #if defined(__WATCOMC__) || defined(__MINGW32__)
@@ -138,8 +151,15 @@ int main(int argc, char **argv)
     "\'"
 #endif
     ;
+    dev_null =
+#if defined(__WATCOMC__) || defined(__MINGW32__)
+    "nul"
+#else
+    "/dev/null"
+#endif
+    ;
     snprintf(tmp, MAX_PATH,
-			 "\"%s\" show -s --format=%s%%H%%n%%at%%n-1%%n%s > %s",
+			 "\"%s\" show -s --format=%s%%H%%n%%at%%n-1%s > %s",
 			 hg_executable, clq, clq, cache_filename);
 
     if ((system_return_value = system(tmp)) != 0)
@@ -155,23 +175,42 @@ int main(int argc, char **argv)
 		fprintf(stderr, "Git command failed.");
 	    }
 	    fprintf(stderr, "  Writing unknown be_ver.h\n");
-	    put_version(output_filename, "unknown", "unknown", 0);
+	    put_version(output_filename, "unknown", "unknown", 0, "");
 	    exit(0);
         }
     }
+    else
+    {
+        snprintf(tmp, MAX_PATH,
+                 "\"%s\" describe --tags --abbrev=0 --match %sv*%s >> %s 2>%s",
+                 hg_executable, clq, clq, cache_filename, dev_null);
+        (void)system(tmp);
+    }
 
-    if (get_version_info(cache_filename, new_ver, BUF_SIZE, new_date, BUF_SIZE, &new_rev) == 0)
+    if (get_version_info(cache_filename, new_ver, BUF_SIZE, new_date, BUF_SIZE, &new_rev, new_tag, BUF_SIZE) == 0)
     {
 	  fprintf(stderr, "Could not open cache file %s\n",
 			  cache_filename);
 	  exit(0);
     }
 
+    if (new_tag[0] == '\0')
+    {
+        const char *ref_type = getenv("GITHUB_REF_TYPE");
+        const char *ref_name = getenv("GITHUB_REF_NAME");
+        if (ref_type != NULL && strcmp(ref_type, "tag") == 0 && ref_name != NULL && ref_name[0] != '\0')
+        {
+            strncpy(new_tag, ref_name, BUF_SIZE - 1);
+            new_tag[BUF_SIZE - 1] = '\0';
+        }
+    }
+
     if (has_be_ver(output_filename) == 0 ||
         had_old_info == 0 ||
-        strncmp(new_ver, old_ver, BUF_SIZE) != 0)
+        strncmp(new_ver, old_ver, BUF_SIZE) != 0 ||
+        strncmp(new_tag, old_tag, BUF_SIZE) != 0)
     {
-        put_version(output_filename, new_ver, new_date, new_rev);
+        put_version(output_filename, new_ver, new_date, new_rev, new_tag);
     }
 
     return 0;

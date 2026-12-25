@@ -27,6 +27,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Checkout creole
         uses: actions/checkout@v6
@@ -91,6 +93,8 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Install dependencies (Linux ARM)
         if: matrix.platform == 'linux-arm'
@@ -252,6 +256,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Download pure package artifact
         uses: actions/download-artifact@v7
@@ -346,6 +352,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
+        with:
+          fetch-tags: true
 
       - name: Download all pure platform packages
         uses: actions/download-artifact@v7

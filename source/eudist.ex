@@ -20,6 +20,7 @@
 --
 -- replacement for Euphoria's bind routine
 
+include euphoria/info.e
 include std/cmdline.e
 include std/get.e
 include std/io.e
@@ -285,6 +286,7 @@ constant cmd_params = {
 	{ "edr", "exclude-directory-recursively", "Exclude directory recursively", { NO_CASE, HAS_PARAMETER, OPTIONAL, MULTIPLE, "dir" } },
 	{ "i", "include", "include dir", { NO_CASE, HAS_PARAMETER, MULTIPLE, "dir" } },
 	{ "v", "verbose", "verbose output", { NO_CASE } },
+	{ 0, "version", "Display the version number", { VERSIONING, "Threaded Euphoria Distribution Helper " & info:version_tag() & " (eudist v1.0)" } },
 	$
 }
 
@@ -306,14 +308,12 @@ procedure read_config( sequence eu_cfg )
 end procedure
 
 procedure run()
-
-	
-    puts(1, "Euphoria distribution helper v1.0\n")
 	sequence default_dir = current_dir() & SLASH & "eudist"
 	sequence start_dir   = current_dir() & SLASH
 	
     -- read the command line
     map:map params = cmd_parse(cmd_params)
+    puts(1, "Threaded Euphoria Distribution Helper " & info:version_tag() & " (eudist v1.0)\n")
     object 
 		inFileName    = map:get( params, cmdline:EXTRAS, {} ),
 		configFiles   = map:get( params, "c", {} ),

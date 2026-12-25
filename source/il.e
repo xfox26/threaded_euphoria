@@ -17,6 +17,7 @@ include std/machine.e
 include std/text.e
 include std/filesys.e
 include std/io.e
+include std/console.e as console
 include euphoria/info.e
 include std/cmdline.e
 include std/map.e as m
@@ -49,6 +50,7 @@ constant OPTIONS = {
 	{ "list",        0, GetMsgText(LIST_UNUSED_DELETED_SYMBOLS_IN_DELETEDTXT, 0), { } },
 	{ "out",         0, GetMsgText(THE_NAME_OF_THE_EXECUTABLE_TO_CREATE_THE_DEFAULT_IS_THE_SAME_BASENAME_OF_THE_INPUT_FILE, 0), { HAS_PARAMETER, "file" }  },
 	{ "quiet",       0, GetMsgText(DOES_NOT_DISPLAY_BINDING_INFORMATION, 0), { } },
+	{ "v",   "version", GetMsgText(DISPLAY_THE_VERSION_NUMBER, 0), { } },
 	$
 }
 
@@ -313,6 +315,13 @@ export procedure handle_options_for_bind( m:map opts )
 
 			case "copyright" then
 				copyrights()
+
+			case "v", "version" then
+				show_banner()
+				if not batch_job and not test_only then
+					console:maybe_any_key(GetMsgText(MSG_PRESS_ANY_KEY_AND_WINDOW_WILL_CLOSE,0), 2)
+				end if
+				abort(0)
 
 			case "d" then
 				OpDefines &= val

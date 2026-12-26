@@ -192,6 +192,19 @@ make clean
 
 Pass `JOBS=<n>` to adjust parallelism (defaults to `JOBS=2` for low-memory environments such as WSL2).
 
+### Refreshing Bundle Assets Without a Full Release
+
+When an extension in [bundle.json](./bundle.json) publishes a new tag, you do **not** need to cut a full `threaded_euphoria` release or recompile `eui`/`euc`:
+
+1. Update the extension's `"tag"` in [bundle.json](./bundle.json) and push to `master`.
+2. Run the manual workflow **Refresh Bundle Assets** ([.github/workflows/refresh-bundle.yml](./.github/workflows/refresh-bundle.yml)):
+   ```bash
+   gh workflow run refresh-bundle.yml
+   # or target a specific release tag:
+   gh workflow run refresh-bundle.yml -f release_tag=v4.2.0-threaded.9
+   ```
+It reuses the existing pure archives from the release, overlays the enabled packages from `bundle.json`, regenerates unified HTML docs via `tools/build_bundle_docs.py`, recomputes `SHA256SUMS.txt`, and uploads only the refreshed `threaded-euphoria-bundle-*` and `SHA256SUMS.txt` assets (`--clobber`).
+
 ---
 
 ## Documentation & Community

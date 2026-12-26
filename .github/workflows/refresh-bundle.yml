@@ -1,0 +1,182 @@
+name: Refresh Bundle Assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing threaded_euphoria release tag to refresh (empty = latest)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  resolve-tag:
+    name: Resolve Release Tag
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.get.outputs.tag }}
+    steps:
+      - name: Resolve target release tag
+        id: get
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ github.event.inputs.release_tag }}
+        run: |
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG=$(gh release view --repo "${{ github.repository }}" --json tagName --jq '.tagName')
+          fi
+          if [ -z "$TAG" ]; then
+            echo "Could not resolve release tag" >&2
+            exit 1
+          fi
+          echo "Target release tag: $TAG"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+  assemble-bundle:
+    name: Rebuild Bundle (${{ matrix.platform }})
+    needs: [resolve-tag]
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-arm, linux-arm64, linux-x86, linux-x64, windows-x86, windows-x64]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Download pure archive and rebuild bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLATFORM: ${{ matrix.platform }}
+          TARGET_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          sudo apt-get update && sudo apt-get -qy install jq curl unzip zip
+          ENABLED_COUNT=$(jq '[.packages[] | select(.enabled == true)] | length' bundle.json)
+          if [ "$ENABLED_COUNT" -eq 0 ]; then
+            echo "No bundle packages enabled in bundle.json — nothing to do."
+            exit 0
+          fi
+
+          mkdir -p work/pure work/extracted work/ext_dl work/bundle_out
+          if [[ "$PLATFORM" == linux-* ]]; then
+            PATTERN="threaded-euphoria-*-${PLATFORM}-*.tar.gz"
+          else
+            PATTERN="threaded-euphoria-*-${PLATFORM}-*.zip"
+          fi
+          gh release download "$TARGET_TAG" \
+            --repo "${{ github.repository }}" \
+            --pattern "$PATTERN" \
+            --dir work/pure
+
+          # Guard against matching any bundle archive
+          PURE_ARCHIVE=$(find work/pure -maxdepth 1 -type f -name "threaded-euphoria-*" ! -name "threaded-euphoria-bundle-*" | head -n 1)
+          if [ -z "$PURE_ARCHIVE" ]; then
+            echo "Pure archive not found for ${PLATFORM} in release ${TARGET_TAG}" >&2
+            exit 1
+          fi
+          BASENAME=$(basename "$PURE_ARCHIVE")
+          echo "Using pure archive: $BASENAME"
+
+          if [[ "$PLATFORM" == linux-* ]]; then
+            tar -C work/extracted -xzf "$PURE_ARCHIVE"
+          else
+            unzip -q "$PURE_ARCHIVE" -d work/extracted
+          fi
+          ROOT_DIR=$(ls -d work/extracted/* | head -n 1)
+
+          NOTICES_FILE="$ROOT_DIR/THIRD_PARTY_NOTICES.txt"
+          printf "Threaded Euphoria Bundle — Third-Party Notices\n==============================================\n" > "$NOTICES_FILE"
+
+          jq -c '.packages[] | select(.enabled == true)' bundle.json | while read -r pkg; do
+            NAME=$(echo "$pkg" | jq -r '.name')
+            REPO=$(echo "$pkg" | jq -r '.repo')
+            PREFIX=$(echo "$pkg" | jq -r '.prefix')
+            TAG=$(echo "$pkg" | jq -r '.tag')
+            if [[ "$PLATFORM" == linux-* ]]; then
+              FILE="${PREFIX}-${TAG}-${PLATFORM}.tar.gz"
+            else
+              FILE="${PREFIX}-${TAG}-${PLATFORM}.zip"
+            fi
+            BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+            echo "Fetching ${NAME}: ${BASE_URL}/${FILE}"
+            curl -fSL "${BASE_URL}/${FILE}" -o "work/ext_dl/${FILE}"
+            curl -fSL "${BASE_URL}/SHA256SUMS.txt" -o "work/ext_dl/SHA256SUMS-${NAME}.txt"
+            (cd work/ext_dl && grep " ${FILE}$" "SHA256SUMS-${NAME}.txt" | sha256sum -c -)
+            PKG_STAGE="work/pkg_stage/${NAME}"
+            rm -rf "$PKG_STAGE" && mkdir -p "$PKG_STAGE"
+            if [[ "$PLATFORM" == linux-* ]]; then
+              tar -C "$PKG_STAGE" -xzf "work/ext_dl/${FILE}"
+            else
+              unzip -qo "work/ext_dl/${FILE}" -d "$PKG_STAGE"
+            fi
+            if [ -f "$PKG_STAGE/THIRD_PARTY_NOTICES.txt" ]; then
+              printf "\n\n=== %s (%s) — https://github.com/%s ===\n\n" "$NAME" "$TAG" "$REPO" >> "$NOTICES_FILE"
+              cat "$PKG_STAGE/THIRD_PARTY_NOTICES.txt" >> "$NOTICES_FILE"
+              rm -f "$PKG_STAGE/THIRD_PARTY_NOTICES.txt"
+            fi
+            rm -f "$PKG_STAGE/LICENSE"
+            cp -a "$PKG_STAGE/." "$ROOT_DIR/"
+          done
+
+          if [ -f tools/build_bundle_docs.py ]; then
+            python3 tools/build_bundle_docs.py --root "$ROOT_DIR"
+          fi
+
+          OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+          if [[ "$PLATFORM" == linux-* ]]; then
+            tar -C work/extracted -czf "work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")"
+          else
+            (cd work/extracted && zip -r9 "${OLDPWD}/work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")")
+          fi
+          echo "Built: work/bundle_out/${OUT_FILE}"
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: bundle-${{ matrix.platform }}
+          path: work/bundle_out/*
+          retention-days: 1
+
+  publish-bundle:
+    name: Update Release Bundle Assets
+    needs: [resolve-tag, assemble-bundle]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download new bundle artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: bundle-*
+          merge-multiple: true
+          path: dist_bundle
+
+      - name: Download existing pure archives and recompute SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          mkdir -p dist_all
+          gh release download "$TARGET_TAG" \
+            --repo "${{ github.repository }}" \
+            --pattern "threaded-euphoria-*" \
+            --dir dist_all
+          # Replace bundle archives with freshly assembled ones
+          rm -f dist_all/threaded-euphoria-bundle-*
+          cp -f dist_bundle/* dist_all/
+          (cd dist_all && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload refreshed bundle assets and SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ needs.resolve-tag.outputs.tag }}
+        run: |
+          gh release upload "$TARGET_TAG" \
+            --repo "${{ github.repository }}" \
+            --clobber \
+            dist_bundle/* dist_all/SHA256SUMS.txt

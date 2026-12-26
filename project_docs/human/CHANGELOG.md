@@ -13,7 +13,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
   - `paho.mqtt.euphoria`: `v0.1.2` → **`v0.1.3`** (`debian:bookworm`, corrige `GLIBC_2.38` em todos os Linux)
   - `eu-lvgl`: `v0.2.2` → **`v0.2.3`** (`debian:bookworm`, corrige `GLIBC_2.43` em `x64` e `2.38` em `arm64`)
   - Mantidos `eu-json v0.1.3` (`GLIBC <= 2.17`), `eu-audio v0.1.2` (`GLIBC <= 2.34`) e `eu-esp v0.1.1` (puro Euphoria).
-- Executado o workflow `refresh-bundle.yml` para atualizar os 6 pacotes Bundle e `SHA256SUMS.txt` da release `v4.2.0-threaded.9`.
+- Executado o workflow `refresh-bundle.yml` (`run 51995707373`, **8/8 jobs verdes**) para atualizar os 6 pacotes Bundle e `SHA256SUMS.txt` da release `v4.2.0-threaded.9`. Auditoria final `readelf --version-info`: **24/24 `.so` em todas as 4 arquiteturas Linux agora em `<= GLIBC_2.34`** (`SHA256SUMS.txt` OK).
 
 ### Documentação — Guia de instalação GCC / MinGW-w64 para `euc` (sem nova tag)
 - **`README.md`, `docs/installing.txt`, `docs/THREADING.md` e `project_docs/human/BUILD_GUIDE.md`:** adicionadas instruções didáticas por plataforma para instalar o compilador C necessário ao `euc` (**MinGW-w64 GCC 14 `msvcrt`** via WinLibs/MSYS2 no Windows, `PATH`, `-batch`, `-gcc`; e GCC via `apt`/`dnf`/`pacman` no Linux).

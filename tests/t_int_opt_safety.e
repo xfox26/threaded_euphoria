@@ -6,6 +6,8 @@
 include std/unittest.e
 include std/types.e
 include std/thread.e
+include std/filesys.e
+include std/io.e
 
 integer dtor_count = 0
 integer dtor_last_val = -999
@@ -420,5 +422,59 @@ unused_seq_proc(b9_seq)
 unused_int_proc(5)
 unused_int_proc(6)
 test_equal("BUG-009 unused param calls executed", 4, bug009_noop_cnt)
+
+-- 12. BUG-014 regression: pure unary/subscript/plus1 ops overwriting a variable
+--     that previously held a delete_routine (or c_func when GDelete()=1) must
+--     clear BB_DELETE so SetBBType does not promote TYPE_INTEGER -> TYPE_DOUBLE
+--     and emit unguarded DBL_PTR(x)->dbl in opNOT_IFW().
+reset_dtor()
+atom b14_ret = make_dtor_int_noinline(7)
+b14_ret = not b14_ret
+integer b14_branch = 0
+if not b14_ret then
+	b14_branch = 1
+else
+	b14_branch = 2
+end if
+test_equal("BUG-014 not-after-dtor branch", 1, b14_branch)
+test_equal("BUG-014 not-after-dtor fired once", 1, dtor_count)
+
+-- Same pattern with floor / unary minus / plus1 / RHS_SUBS_I
+atom b14_num = make_dtor_int_noinline(9)
+b14_num = -b14_num
+integer b14_neg_ok = 0
+if not b14_num then b14_neg_ok = 0 else b14_neg_ok = 1 end if
+test_equal("BUG-014 uminus-after-dtor ok", 1, b14_neg_ok)
+test_equal("BUG-014 uminus-after-dtor value", -9, b14_num)
+
+atom b14_flr = make_dtor_int_noinline(11)
+b14_flr = floor(b14_flr)
+integer b14_flr_ok = 0
+if not b14_flr then b14_flr_ok = 0 else b14_flr_ok = 1 end if
+test_equal("BUG-014 floor-after-dtor ok", 1, b14_flr_ok)
+test_equal("BUG-014 floor-after-dtor value", 11, b14_flr)
+
+atom b14_p1 = make_dtor_int_noinline(12)
+b14_p1 = b14_p1 + 1
+integer b14_p1_ok = 0
+if not b14_p1 then b14_p1_ok = 0 else b14_p1_ok = 1 end if
+test_equal("BUG-014 plus1-after-dtor ok", 1, b14_p1_ok)
+test_equal("BUG-014 plus1-after-dtor value", 13, b14_p1)
+
+-- End-to-end filesys:move_file(src, dest, 1) (original BUG-014 repro).
+-- Guarded to UNIX until pre-existing Windows x64 [BUG-016]/[RISK-063]
+-- (allocate_string(..., 1) crash in std/machine.e:2354) is fixed.
+ifdef UNIX then
+	sequence b14_src = "_t_bug014_src.tmp"
+	sequence b14_dst = "_t_bug014_dst.tmp"
+	filesys:delete_file(b14_src)
+	filesys:delete_file(b14_dst)
+	io:write_file(b14_src, "bug014", io:BINARY_MODE)
+	integer b14_mv = filesys:move_file(b14_src, b14_dst, 1)
+	test_equal("BUG-014 move_file overwrite=1 returns 1", 1, b14_mv)
+	test_equal("BUG-014 move_file dest exists", 1, filesys:file_exists(b14_dst))
+	filesys:delete_file(b14_src)
+	filesys:delete_file(b14_dst)
+end ifdef
 
 test_report()

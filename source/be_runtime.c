@@ -1419,9 +1419,13 @@ void udt_clean( object o, uintptr_t rid ){
 		EU_EXPR_MAX = BiggerStack();
 		EU_EXPR_LIMIT = EU_EXPR_MAX - 3;
 	}
-	*EU_EXPR_TOP++ = (object)tpc;    // needed for traceback
-	*EU_EXPR_TOP = *(EU_EXPR_TOP-2);  // prevents restore_privates()
-	++EU_EXPR_TOP;
+	{
+		object prev_frame = (EU_EXPR_STACK != NULL && EU_EXPR_TOP > EU_EXPR_STACK)
+			? *(EU_EXPR_TOP - 1)
+			: (object)NULL;
+		*EU_EXPR_TOP++ = (object)tpc;    // needed for traceback
+		*EU_EXPR_TOP++ = prev_frame;     // prevents restore_privates()
+	}
 
 	save_tpc = tpc;
 	do_exec(code);  // execute routine without setting up new stack

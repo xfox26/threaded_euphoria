@@ -214,14 +214,38 @@ void eu_tls_unpack_slots(object **slots, size_t n, eu_msg_t **msgs, size_t count
 	}
 }
 
+static int eu_obj_has_direct_cleanup(object v)
+{
+	if (v == NOVALUE || IS_ATOM_INT(v)) {
+		return 0;
+	}
+	if (IS_ATOM_DBL(v)) {
+		return DBL_PTR(v)->cleanup != NULL;
+	}
+	return SEQ_PTR(v)->cleanup != NULL;
+}
+
 void eu_tls_cleanup_slots(object **slots, size_t n)
 {
 	size_t i;
-	for (i = 0; i < n; i++) {
+	if (slots == NULL) {
+		return;
+	}
+	/* Pass 1: run top-level delete_routine destructors in reverse order while
+	 * literals, handle doubles, and plain globals remain alive. */
+	for (i = n; i-- > 0; ) {
+		object v = *slots[i];
+		if (v != NOVALUE && eu_obj_has_direct_cleanup(v)) {
+			*slots[i] = NOVALUE;
+			DeRef(v);
+		}
+	}
+	/* Pass 2: release all remaining heap-allocated slots in reverse order. */
+	for (i = n; i-- > 0; ) {
 		object v = *slots[i];
 		if (v != NOVALUE) {
-			DeRef(v);
 			*slots[i] = NOVALUE;
+			DeRef(v);
 		}
 	}
 }
@@ -277,11 +301,22 @@ void eu_tls_cleanup_array(object *slots, size_t n)
 	if (slots == NULL) {
 		return;
 	}
-	for (i = 0; i < n; i++) {
+	/* Pass 1: run top-level delete_routine destructors in reverse order while
+	 * literals, handle doubles (e.g. shared/chan/mutex IDs), and plain globals
+	 * remain alive. */
+	for (i = n; i-- > 0; ) {
+		object v = slots[i];
+		if (v != NOVALUE && eu_obj_has_direct_cleanup(v)) {
+			slots[i] = NOVALUE;
+			DeRef(v);
+		}
+	}
+	/* Pass 2: release all remaining heap-allocated slots in reverse order. */
+	for (i = n; i-- > 0; ) {
 		object v = slots[i];
 		if (v != NOVALUE) {
-			DeRef(v);
 			slots[i] = NOVALUE;
+			DeRef(v);
 		}
 	}
 }

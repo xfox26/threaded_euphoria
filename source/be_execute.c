@@ -1992,6 +1992,49 @@ void eu_interp_cleanup_worker(void)
 	}
 
 	if (fe.st != NULL) {
+		/* Pass 1: DeRef heap-allocated M_NORMAL globals in reverse declaration
+		 * order while ALL M_CONSTANT literals, ATOM_INT globals, subprogram
+		 * bytecode, and saved_privates remain intact for delete_routine hooks. */
+		for (i = eu_il_raw_st_len; i >= 1; i--) {
+			struct symtab_entry *s = &fe.st[i];
+			if (s->mode == M_NORMAL &&
+			    s->token != PROC && s->token != FUNC && s->token != TYPE) {
+				object val = s->obj;
+				if (val != NOVALUE && IS_DBL_OR_SEQUENCE(val)) {
+					s->obj = NOVALUE;
+					DeRef(val);
+				}
+			}
+		}
+
+		/* Pass 2: DeRef any remaining M_TEMP slots while M_CONSTANT literals
+		 * and all subprogram bytecode remain intact. */
+		for (i = eu_il_raw_st_len; i >= 1; i--) {
+			struct symtab_entry *s = &fe.st[i];
+			if (s->mode == M_TEMP) {
+				object val = s->obj;
+				if (val != NOVALUE) {
+					s->obj = NOVALUE;
+					DeRef(val);
+				}
+			}
+		}
+
+		/* Pass 3: DeRef M_CONSTANT slots while all subprogram bytecode and
+		 * saved_privates remain intact. */
+		for (i = eu_il_raw_st_len; i >= 1; i--) {
+			struct symtab_entry *s = &fe.st[i];
+			if (s->mode == M_CONSTANT) {
+				object val = s->obj;
+				if (val != NOVALUE) {
+					s->obj = NOVALUE;
+					DeRef(val);
+				}
+			}
+		}
+
+		/* Pass 4: now that no Euphoria destructor can execute, free all
+		 * saved_privates blocks, cloned bytecode, and fe.st itself. */
 		for (i = 1; i <= eu_il_raw_st_len; i++) {
 			struct symtab_entry *s = &fe.st[i];
 			if (s->mode == M_NORMAL &&
@@ -2007,11 +2050,6 @@ void eu_interp_cleanup_worker(void)
 				    eu_il_raw_st[i].u.subp.code != NULL &&
 				    s->u.subp.code != NULL) {
 					free(s->u.subp.code - 1);
-				}
-			} else if (s->mode == M_NORMAL || s->mode == M_CONSTANT || s->mode == M_TEMP) {
-				if (s->obj != NOVALUE) {
-					DeRef(s->obj);
-					s->obj = NOVALUE;
 				}
 			}
 		}

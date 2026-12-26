@@ -159,4 +159,27 @@ test_equal("rt const worker JOIN_OK", JOIN_OK, r_rtc[1])
 test_equal("rt const int visible in worker", 13030, r_rtc[2][1])
 test_equal("rt const seq visible in worker", {"rt-const", 99}, r_rtc[2][2])
 
+-- 9. BUG-015 regression: worker teardown with delete_routine values in globals
+--    declared before/after helper & destructor routines must not SIGSEGV in eui.
+atom g_b15_sv = shared_create(0)
+sequence g_b15_seq_before = {}
+
+procedure b15_worker()
+	g_b15_seq_before = delete_routine({1, 2, 3, 4}, routine_id("b15_dtor"))
+end procedure
+
+function b15_helper(sequence s)
+	return length(s) + 1
+end function
+
+procedure b15_dtor(sequence s)
+	shared_add(g_b15_sv, b15_helper(s))
+end procedure
+
+atom t_b15 = thread_create(routine_id("b15_worker"), {}, 1)
+sequence r_b15 = thread_join(t_b15)
+test_equal("BUG-015 worker dtor teardown JOIN_OK", JOIN_OK, r_b15[1])
+test_equal("BUG-015 worker dtor executed helper", 5, shared_get(g_b15_sv))
+shared_destroy(g_b15_sv)
+
 test_report()

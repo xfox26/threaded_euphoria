@@ -1888,7 +1888,7 @@ procedure unary_div(integer pc, integer target_type, sequence intcode,
 	end if
 
 	CDeRefStr("_0")
-	SetBBType(Code[pc+3], target_type, novalue, TYPE_OBJECT, HasDelete( Code[pc+3] ))
+	SetBBType(Code[pc+3], target_type, novalue, TYPE_OBJECT, 0)
 	create_temp( Code[pc+3], NEW_REFERENCE )
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 end procedure
@@ -1910,7 +1910,7 @@ function unary_optimize(integer pc, integer target_type, sequence target_val,
 			   TypeIs(Code[pc+1], TYPE_INTEGER) then
 				c_stmt(intcode2, {Code[pc+2], Code[pc+1]})
 				CDeRefStr("_0")
-				SetBBType(Code[pc+2], TYPE_INTEGER, target_val, TYPE_OBJECT, HasDelete( Code[pc+2] ) )
+				SetBBType(Code[pc+2], TYPE_INTEGER, target_val, TYPE_OBJECT, 0 )
 				pc += 3
 				if Code[pc] = INTEGER_CHECK then
 					pc += 2 -- skip it
@@ -1936,7 +1936,7 @@ function unary_optimize(integer pc, integer target_type, sequence target_val,
 	end if
 
 	CDeRefStr("_0")
-	SetBBType(Code[pc+2], target_type, target_val, TYPE_OBJECT, HasDelete( Code[pc+2] ) )
+	SetBBType(Code[pc+2], target_type, target_val, TYPE_OBJECT, 0 )
 	dispose_temp( Code[pc+1], DISCARD_TEMP, REMOVE_FROM_MAP )
 	create_temp( Code[pc+2], 1 )
 	return pc + 3
@@ -2688,14 +2688,12 @@ procedure opRHS_SUBS()
 				c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { target, target } )
 			end if
 			CDeRefStr("_0")
-			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT,
-				HasDelete( target ) )
+			SetBBType( target, TYPE_INTEGER, novalue, TYPE_OBJECT, 0 )
 
 		elsif Code[pc+4] = INTEGER_CHECK and Code[pc+5] = Code[pc+3] and not HasDelete( source ) then
 			-- INTEGER_CHECK coming next
 			if SeqElem( source ) != TYPE_INTEGER then
-				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT,
-					HasDelete( target ) )
+				SetBBType( target, TYPE_OBJECT, novalue, TYPE_OBJECT, 0 )
 				c_stmt("if (!IS_ATOM_INT(@)){\n", target )
 					c_stmt("@ = (object)DBL_PTR(@)->dbl;\n", { target, target } )
 				c_stmt0("}\n")
@@ -3503,7 +3501,7 @@ procedure opPLUS1()
 			else
 				-- destroy any value, check for overflow
 				SetBBType(Code[pc+3], GType(Code[pc+3]), target_val,
-								  target_elem, HasDelete( Code[pc+3] ) )
+								  target_elem, 0 )
 				c_stmt("if (@ > MAXINT){\n", Code[pc+3])
 				c_stmt("@ = NewDouble((eudouble)@);\n", {Code[pc+3], Code[pc+3]})
 				c_stmt0("}\n")
@@ -3538,7 +3536,7 @@ procedure opPLUS1()
 
 	CDeRefStr("_0")
 
-	SetBBType(Code[pc+3], target_type, target_val, target_elem, HasDelete( Code[pc+3] ) )
+	SetBBType(Code[pc+3], target_type, target_val, target_elem, 0 )
 	create_temp( Code[pc+3], NEW_REFERENCE )
 	dispose_temps( pc+1, 2, DISCARD_TEMP, REMOVE_FROM_MAP )
 	pc = np

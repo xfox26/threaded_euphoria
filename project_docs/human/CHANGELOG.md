@@ -4,6 +4,20 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-26
+
+### Correções `[BUG-014]` (`INS-065`) e `[BUG-015]` (`INS-066`) — Sem Nova Tag
+- **`[BUG-014]` (`source/compile.e`):** corrigidos 7 pontos (`unary_div`, `unary_optimize`, `opRHS_SUBS`, `opPLUS1`) que passavam `HasDelete(dest)` (flag antigo do destino sobrescrito, frequentemente `1` por `opC_FUNC` propagar `GDelete()`) para `SetBBType()`. Isso fazia `SetBBType()` promover `TYPE_INTEGER` → `TYPE_DOUBLE` e `opNOT_IFW()` emitir `DBL_PTR(x)->dbl != 0.0` sem guarda `IS_ATOM_INT` (causando segfault em `filesys:move_file(src, dest, 1)` no `euc`). Adicionada seção 12 em `tests/t_int_opt_safety.e` (`move_file` sob `ifdef UNIX` até a correção do `[BUG-016]`/`[RISK-063]` pré-existente no Windows x64).
+- **`[BUG-015]` (`source/be_execute.c`, `source/be_runtime.c`, `source/be_thread.c`):**
+  1. `eu_interp_cleanup_worker()` reestruturado em teardown reverso de 4 fases (`M_NORMAL` heap → `M_TEMP` → `M_CONSTANT` → liberação de `saved_privates`/`u.subp.code`/`fe.st`), mantendo literais `M_CONSTANT`, globais `ATOM_INT` e bytecode vivos durante `delete_routine`.
+  2. `udt_clean()` agora protege a leitura de `prev_frame` (`EU_EXPR_STACK != NULL && EU_EXPR_TOP > EU_EXPR_STACK`), evitando under-read em `EU_EXPR_STACK[-1]` após `eu_interp_run_worker()`.
+  3. `eu_tls_cleanup_array()` e `eu_tls_cleanup_slots()` (no `euc`, descoberto pelo novo teste de regressão!) reestruturados em 2 fases reversas usando `eu_obj_has_direct_cleanup()` (com guarda `NOVALUE`/`IS_ATOM_INT`), evitando zerar handles `double` (como `shared_create`) antes de rodar destrutores.
+  4. Adicionada seção 9 em `tests/t_threads.e`.
+- **Descoberta adicional (`[BUG-016]` / `[RISK-063]`):** reproduzido no Windows x64 tanto em `eui.exe` quanto em `t_ios_w64.exe` (até em `move_file("a.tmp", "b.tmp", 0)` → `signal 11` em `std/machine.e:2354`).
+- **Validação:** `eutest` Linux **100%** (incluindo `t_threads`, `t_int_opt_safety`, `t_filesys`, `t_937`, `t_autoclose`, `t_delete`, `t_tasks`, `t_channels`, `t_shared`, `t_mutex`, `t_mailbox`, `t_thread_errors`, `t_thread_tasks`, `t_thread_ffi`, `t_foreign_callback`, `t_try`, `t_multiassign`), `t_threads.e -debug` PASS, `make test-asan` **4/4**, `make test-tsan` **4/4**, `eu-esp tests/test_server.ex` (workaround `ESP_DEV` removido) **3/3 `EXIT=0`**, e Windows x64 `eui.exe -batch` + `t_threads_w64.exe` + `t_ios_w64.exe` **PASS**. Nenhuma tag nova publicada.
+
+---
+
 ## 2026-12-25
 
 ### Preparação da Release `v4.2.0-threaded.8` (6 Extensões + `eu-lvgl v0.2.2`)

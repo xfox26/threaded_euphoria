@@ -25,6 +25,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Preparação da Release `v4.2.0-threaded.9` (7 Extensões com `eu-esp v0.1.0` + `BUG-014..016`)
+- **`eu-esp v0.1.0`** corrigido para o layout canônico do Bundle (`include/ext/esp/`, `THIRD_PARTY_NOTICES.txt`, rewrite `include esp/` → `include ext/esp/`) e habilitado em `bundle.json` (`"enabled": true`).
+- **Proteção em `.github/workflows/euphoria.yml`:** `assemble-bundle` remove qualquer `LICENSE` da raiz do pacote de extensão antes de mesclar no Bundle.
+- Adicionada seção `## [v4.2.0-threaded.9] - 2026-12-26` em `CHANGELOG.md` e enviada tag **`v4.2.0-threaded.9`**.
+
 ### Sincronização de `build_bundle_docs.py` (`ARCHITECTURE.md`) & Registro de `eu-esp` em `bundle.json`
 - **`tools/build_bundle_docs.py`:** sincronizado com `/home/doug/eu-ecosystem/build_bundle_docs.py` (`c01acc9`) — adiciona suporte opcional a `ARCHITECTURE.md` → `architecture.html`, coluna `Architecture` em `docs/ext/{INDEX.md,index.html}` e navegação `ext_nav` condicional (evita links quebrados quando `API.md`, `THREADING.md` ou `ARCHITECTURE.md` não existem). Testado localmente com cenário misto (`esp` com `ARCHITECTURE.md` + `json` sem `ARCHITECTURE.md`).
 - **`bundle.json`:** `eu-esp` (`xfox26/eu-esp`) registrado com **`"enabled": false`** (`tag: "v0.1.0"`). Verificação identificou que o repositório ainda não possui tags/GitHub Release, não tem workflow de empacotamento 6-arch + `SHA256SUMS.txt` e ainda não segue o layout do Bundle (`include/ext/esp/`, `docs/ext/esp/`, `demo/ext/esp/`). Assim que publicar o release canônico, basta mudar `"enabled": true`.

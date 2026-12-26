@@ -317,6 +317,7 @@ jobs:
               cat "$PKG_STAGE/THIRD_PARTY_NOTICES.txt" >> "$NOTICES_FILE"
               rm -f "$PKG_STAGE/THIRD_PARTY_NOTICES.txt"
             fi
+            rm -f "$PKG_STAGE/LICENSE"
             cp -a "$PKG_STAGE/." "$ROOT_DIR/"
           done
 

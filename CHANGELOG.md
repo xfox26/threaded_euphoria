@@ -3,6 +3,20 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [v4.2.0-threaded.9] - 2026-12-26
+
+### Bundle Extensions (Now 7 Official Extensions!)
+- **Added `eu-esp` (`v0.1.0`):** pure-Euphoria multi-thread HTTP/1.1 server & classic-ASP-style `.esp` dynamic page engine (`include/ext/esp/`, `tools/esp_build.ex`, `docs/ext/esp/{README,API,ARCHITECTURE}.md`, `demo/ext/esp/`).
+
+### Fixed
+- **`BUG-014` (`6fb90b17`):** fixed `HasDelete` overwrite regression in `source/compile.e` (`unary_div`, `unary_optimize`, `opRHS_SUBS`, `opPLUS1`) that caused `filesys:move_file(src, dest, 1)` to segfault in `euc`.
+- **`BUG-015` (`6fb90b17`):** fixed `signal 11` on worker thread teardown / `thread_join()` in `eui` (`source/be_execute.c`, `source/be_runtime.c`) and hardened reverse 2-phase TLS cleanup in `euc` (`source/be_thread.c`).
+- **`BUG-016` / `RISK-063` (`3cf55c84`):** fixed upstream LLP64 64-bit pointer truncation (`unsigned long` → `uintptr_t`) in `source/be_machine.c:get_pos_int()`, fixing `allocate_string(s, 1)` (`delete_routine`) crashes on Windows x64 `eui.exe` and `euc.exe`.
+
+### Documentation & CI
+- **Synced `tools/build_bundle_docs.py` (`75367816`):** added optional `ARCHITECTURE.md` → `architecture.html` rendering, `Architecture` column in `docs/ext/{INDEX.md,index.html}`, and conditional `ext_nav` links.
+- **Bundle `LICENSE` protection (`.github/workflows/euphoria.yml`):** `assemble-bundle` now removes any extension-root `LICENSE` file before copying into the Bundle root (extension licenses are merged via `THIRD_PARTY_NOTICES.txt`).
+
 ## [v4.2.0-threaded.8] - 2026-12-25
 
 ### Bundle Extensions (Now 6 Official Extensions!)

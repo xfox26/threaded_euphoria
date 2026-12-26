@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Documentação — Guia de instalação GCC / MinGW-w64 para `euc` (sem nova tag)
+- **`README.md`, `docs/installing.txt`, `docs/THREADING.md` e `project_docs/human/BUILD_GUIDE.md`:** adicionadas instruções didáticas por plataforma para instalar o compilador C necessário ao `euc` (**MinGW-w64 GCC 14 `msvcrt`** via WinLibs/MSYS2 no Windows, `PATH`, `-batch`, `-gcc`; e GCC via `apt`/`dnf`/`pacman` no Linux).
+- **Remoção explícita de suporte legado:** documentado claramente que **Open Watcom**, **DOS** e **Windows 95/98/ME** não são mais suportados — o padrão do Threaded Euphoria é **GCC / MinGW-w64**.
+
 ### Correção `[BUG-016]` / `[RISK-063]` (`INS-067`) — Truncamento `LLP64` em `get_pos_int()` no Windows x64 (Sem Nova Tag)
 - **`source/be_machine.c:232-246`:** `uintptr_t get_pos_int()` convertia `DBL_PTR(x)->dbl` para `(unsigned long)` (**32-bit no Windows x64 `LLP64`**), truncando todo ponteiro 64-bit encaixotado em `d_ptr` — como qualquer ponteiro vindo de `allocate(n, 1)`/`allocate_string(s, 1)`/`delete_routine(ptr, ...)` (enquanto `free()` manual recebia `ATOM_INT` 64-bit e funcionava). Alterado para `(d < 0.0) ? (uintptr_t)(intptr_t)d : (uintptr_t)d`. Bug **100% upstream** (já presente em `fdac8fd9`).
 - **Testes:** removida a guarda `ifdef UNIX` em torno de `filesys:move_file` em `tests/t_int_opt_safety.e` e adicionada a seção 13 (`allocate_string(..., 1)`).

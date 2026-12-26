@@ -17,6 +17,57 @@ Grab the latest prebuilt archive from **[GitHub Releases](https://github.com/xfo
 - *(Optional)* `makecfg.sh` (Linux) and `makecfg.bat` (Windows) are still included if you want to generate an explicit `bin/eu.cfg` for a fixed installation directory or custom cross-compile target.
 - Add `bin/` to your `PATH` and run `eui -v` to confirm (`Threaded Euphoria Interpreter ...`).
 
+### Installing the C Compiler (Required for `euc`)
+
+The interpreter (`eui`) runs out of the box, while the Euphoria-to-C translator (`euc`) requires a **GCC / MinGW-w64** C compiler on your `PATH`.
+
+> **Default compiler & legacy platforms:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Threaded Euphoria. The default compiler toolchain is **GCC** on Linux and **MinGW-w64 (GCC)** on Windows.
+
+#### Windows (`windows-x64` / `windows-x86`)
+
+Threaded Euphoria uses native Win32 threads (`_beginthreadex`, `SRWLOCK`, `CONDITION_VARIABLE`), so you do **not** need `winpthreads`, `make`, or MSVC (`cl.exe`).
+
+For full compatibility with the prebuilt `eu.a` runtime library, install **MinGW-w64 GCC 14** targeting **`msvcrt`** (not `ucrt`) with the **`win32`** thread model:
+
+- **Option 1 — WinLibs (standalone, recommended):**
+  1. Download a **MinGW-w64 + GCC (MSVCRT)** build from [winlibs.com](https://winlibs.com/) (prefer **GCC 14.x**).
+  2. Extract it to a path **without spaces**, e.g. `C:\mingw64` (64-bit) or `C:\mingw32` (32-bit).
+- **Option 2 — MSYS2:**
+  1. Install [MSYS2](https://www.msys2.org/).
+  2. In the MSYS2 shell, run:
+     ```bash
+     # For windows-x64
+     pacman -S --needed mingw-w64-x86_64-gcc
+
+     # Optional: for windows-x86 (32-bit)
+     pacman -S --needed mingw-w64-i686-gcc
+     ```
+     The compiler binaries live in `C:\msys64\mingw64\bin` (or `C:\msys64\mingw32\bin`).
+
+Add the compiler `bin\` folder (and `<eu_root>\bin`) to your Windows `PATH`, open a **new** Command Prompt or PowerShell, and verify:
+
+```bat
+gcc --version
+euc.exe -v
+euc.exe -batch -con hello.ex
+```
+
+> **Tips:**
+> - Always pass **`-batch`** when running `eui.exe` / `euc.exe` in scripts or CI so Windows Euphoria does not pause waiting for a keypress.
+> - If you translate both 64-bit and 32-bit targets on the same machine, keep one compiler on `PATH` and pass `-gcc <path>\gcc.exe` (or `-cc-prefix`) to `euc.exe` for the other architecture.
+
+#### Linux (`linux-x64` / `linux-x86` / `linux-arm64` / `linux-arm`)
+
+Install GCC (POSIX `pthreads` is included in the system C library):
+
+| Distribution | Command |
+| :--- | :--- |
+| Debian / Ubuntu | `sudo apt-get update && sudo apt-get install -y gcc libc6-dev` |
+| Fedora / RHEL | `sudo dnf install -y gcc` |
+| Arch Linux | `sudo pacman -S --needed gcc` |
+
+Verify with `gcc --version` and `euc -v`.
+
 ### Pure vs. Bundle Flavors
 
 | Flavor | Contents | Best For |
@@ -119,7 +170,7 @@ Explore the 9 progressive demos (beginner → stress → Win32 native GUI) in [d
 
 ## Building from Source
 
-Prerequisites: bootstrap Euphoria `4.1.0+` on `PATH`, `build-essential`, `ccache`, `zip`, `wget` (plus `mingw-w64` for Windows cross-compilation).
+Prerequisites: bootstrap Euphoria `4.1.0+` on `PATH`, GCC (`gcc` / `build-essential`), `make`, `ccache`, `zip`, `wget` (plus `mingw-w64` for Windows cross-compilation — see `project_docs/human/BUILD_GUIDE.md` for full Debian/WSL2 setup and pinned GCC 14 policy). Open Watcom, DOS, and Win95 are not supported.
 
 ```bash
 # Build native linux-x64 binaries and runtime libraries

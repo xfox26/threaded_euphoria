@@ -2,6 +2,8 @@
 
 Threaded Euphoria adds true **1:1 OS-level parallel execution** (POSIX `pthreads` on Linux; native Win32 `_beginthreadex`, `SRWLOCK`, and `CONDITION_VARIABLE` on Windows with zero external DLLs) to both the interpreter (`eui`) and the C translator (`euc`).
 
+> **Compiler requirement for `euc`:** **GCC** (Linux) or **MinGW-w64 GCC `msvcrt`** (Windows). **Open Watcom**, **DOS**, and **Windows 95/98/ME** are no longer supported — see [README.md](../README.md#installing-the-c-compiler-required-for-euc) and [docs/installing.txt](./installing.txt) for per-platform setup.
+
 ---
 
 ## 1. Execution & Memory Model

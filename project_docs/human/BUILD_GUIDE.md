@@ -10,6 +10,39 @@
 
 ## 1. Ferramentas e Dependências
 
+> **Toolchain padrão & legado:** **Open Watcom**, **DOS** e **Windows 95/98/ME** **não são mais suportados** no Threaded Euphoria. O compilador padrão agora é **GCC** (Linux) e **MinGW-w64 / GCC** (Windows).
+
+### 1.0 Uso Nativo do `euc` (sem compilar o Threaded Euphoria do fonte)
+
+Para quem apenas baixou uma release pronta e quer traduzir programas com `euc`:
+
+#### Windows (`windows-x64` / `windows-x86`) — MinGW-w64 (GCC)
+O runtime Windows usa threads nativas Win32 (`_beginthreadex`, `SRWLOCK`, `CONDITION_VARIABLE`), portanto **não** é necessário `winpthreads`, `make` nem MSVC (`cl.exe`). Para compatibilidade total com o `eu.a` oficial, use **MinGW-w64 GCC 14** com runtime **`msvcrt`** (não `ucrt`) e modelo **`win32`**:
+
+1. **WinLibs (mais simples, standalone):** baixe um build **MinGW-w64 + GCC (MSVCRT, GCC 14.x)** em [winlibs.com](https://winlibs.com/) e extraia em um caminho **sem espaços**, ex.: `C:\mingw64` (64-bit) ou `C:\mingw32` (32-bit).
+2. **MSYS2:** instale o [MSYS2](https://www.msys2.org/) e rode no shell MSYS2:
+   ```bash
+   # windows-x64
+   pacman -S --needed mingw-w64-x86_64-gcc
+   # windows-x86 (opcional)
+   pacman -S --needed mingw-w64-i686-gcc
+   ```
+   Os binários ficam em `C:\msys64\mingw64\bin` (ou `C:\msys64\mingw32\bin`).
+3. Adicione a pasta `bin\` do MinGW-w64 e `<eu_root>\bin` ao `PATH` do Windows, abra um **novo** terminal e teste:
+   ```bat
+   gcc --version
+   euc.exe -v
+   euc.exe -batch -con meu_programa.ex
+   ```
+   > **Dica:** para alternar entre x64 e x86 na mesma máquina, passe `-gcc <caminho>\gcc.exe` (ou `-cc-prefix`) ao `euc.exe`. Em scripts, passe sempre **`-batch`**.
+
+#### Linux (GCC nativo)
+| Distribuição | Comando |
+| :--- | :--- |
+| Debian / Ubuntu | `sudo apt-get update && sudo apt-get install -y gcc libc6-dev` |
+| Fedora / RHEL | `sudo dnf install -y gcc` |
+| Arch Linux | `sudo pacman -S --needed gcc` |
+
 ### 1.1 Bootstrap do OpenEuphoria (Euphoria 4.1.0 Linux x64)
 
 O frontend do OpenEuphoria (interpretador `eui`, tradutor `euc`, binder e utilitários) é escrito na própria linguagem Euphoria. Por isso, é necessário um binário pré-compilado para o processo de bootstrap.

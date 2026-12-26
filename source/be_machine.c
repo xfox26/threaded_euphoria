@@ -236,8 +236,10 @@ uintptr_t get_pos_int(char *where, object x)
 {
 	if (IS_ATOM_INT(x))
 		return INT_VAL(x);
-	else if (IS_ATOM(x))
-		return (unsigned long)(DBL_PTR(x)->dbl);
+	else if (IS_ATOM(x)) {
+		eudouble d = DBL_PTR(x)->dbl;
+		return (d < 0.0) ? (uintptr_t)(intptr_t)d : (uintptr_t)d;
+	}
 	else {
 		RTFatal("%s: an integer was expected, not a sequence", where);
 	}

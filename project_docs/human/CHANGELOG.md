@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Correção `[BUG-016]` / `[RISK-063]` (`INS-067`) — Truncamento `LLP64` em `get_pos_int()` no Windows x64 (Sem Nova Tag)
+- **`source/be_machine.c:232-246`:** `uintptr_t get_pos_int()` convertia `DBL_PTR(x)->dbl` para `(unsigned long)` (**32-bit no Windows x64 `LLP64`**), truncando todo ponteiro 64-bit encaixotado em `d_ptr` — como qualquer ponteiro vindo de `allocate(n, 1)`/`allocate_string(s, 1)`/`delete_routine(ptr, ...)` (enquanto `free()` manual recebia `ATOM_INT` 64-bit e funcionava). Alterado para `(d < 0.0) ? (uintptr_t)(intptr_t)d : (uintptr_t)d`. Bug **100% upstream** (já presente em `fdac8fd9`).
+- **Testes:** removida a guarda `ifdef UNIX` em torno de `filesys:move_file` em `tests/t_int_opt_safety.e` e adicionada a seção 13 (`allocate_string(..., 1)`).
+- **Validação:** Windows x64 `eui.exe -batch` (`repro16.ex`, `repro16_c.ex`, `repro16_check.ex`, `win_mf/t.ex`, `t_int_opt_safety.e` `EXIT=0`, `t_threads.e` `EXIT=0`, `t_filesys.e` sem crash — apenas asserções UNC WSL2), `t_ios_w64.exe` cross-traduzido (`EXIT=0`) e `eutest` Linux **8/8 (100%)**. Impacto de performance nulo.
+
 ### Correções `[BUG-014]` (`INS-065`) e `[BUG-015]` (`INS-066`) — Sem Nova Tag
 - **`[BUG-014]` (`source/compile.e`):** corrigidos 7 pontos (`unary_div`, `unary_optimize`, `opRHS_SUBS`, `opPLUS1`) que passavam `HasDelete(dest)` (flag antigo do destino sobrescrito, frequentemente `1` por `opC_FUNC` propagar `GDelete()`) para `SetBBType()`. Isso fazia `SetBBType()` promover `TYPE_INTEGER` → `TYPE_DOUBLE` e `opNOT_IFW()` emitir `DBL_PTR(x)->dbl != 0.0` sem guarda `IS_ATOM_INT` (causando segfault em `filesys:move_file(src, dest, 1)` no `euc`). Adicionada seção 12 em `tests/t_int_opt_safety.e` (`move_file` sob `ifdef UNIX` até a correção do `[BUG-016]`/`[RISK-063]` pré-existente no Windows x64).
 - **`[BUG-015]` (`source/be_execute.c`, `source/be_runtime.c`, `source/be_thread.c`):**

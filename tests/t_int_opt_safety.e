@@ -8,6 +8,7 @@ include std/types.e
 include std/thread.e
 include std/filesys.e
 include std/io.e
+include std/machine.e as mach16
 
 integer dtor_count = 0
 integer dtor_last_val = -999
@@ -461,20 +462,24 @@ if not b14_p1 then b14_p1_ok = 0 else b14_p1_ok = 1 end if
 test_equal("BUG-014 plus1-after-dtor ok", 1, b14_p1_ok)
 test_equal("BUG-014 plus1-after-dtor value", 13, b14_p1)
 
--- End-to-end filesys:move_file(src, dest, 1) (original BUG-014 repro).
--- Guarded to UNIX until pre-existing Windows x64 [BUG-016]/[RISK-063]
--- (allocate_string(..., 1) crash in std/machine.e:2354) is fixed.
-ifdef UNIX then
-	sequence b14_src = "_t_bug014_src.tmp"
-	sequence b14_dst = "_t_bug014_dst.tmp"
-	filesys:delete_file(b14_src)
-	filesys:delete_file(b14_dst)
-	io:write_file(b14_src, "bug014", io:BINARY_MODE)
-	integer b14_mv = filesys:move_file(b14_src, b14_dst, 1)
-	test_equal("BUG-014 move_file overwrite=1 returns 1", 1, b14_mv)
-	test_equal("BUG-014 move_file dest exists", 1, filesys:file_exists(b14_dst))
-	filesys:delete_file(b14_src)
-	filesys:delete_file(b14_dst)
-end ifdef
+-- End-to-end filesys:move_file(src, dest, 1) (BUG-014 + BUG-016 Win64 LLP64)
+sequence b14_src = "_t_bug014_src.tmp"
+sequence b14_dst = "_t_bug014_dst.tmp"
+filesys:delete_file(b14_src)
+filesys:delete_file(b14_dst)
+io:write_file(b14_src, "bug014", io:BINARY_MODE)
+integer b14_mv = filesys:move_file(b14_src, b14_dst, 1)
+test_equal("BUG-014 move_file overwrite=1 returns 1", 1, b14_mv)
+test_equal("BUG-014 move_file dest exists", 1, filesys:file_exists(b14_dst))
+filesys:delete_file(b14_src)
+filesys:delete_file(b14_dst)
+
+-- 13. BUG-016 regression: delete_routine() boxes 64-bit pointers as d_ptr;
+--     get_pos_int("free", x) must cast to uintptr_t (not 32-bit unsigned long on Win64 LLP64).
+function b16_alloc_and_autoclose()
+	atom p = mach16:allocate_string("bug016-test", 1)
+	return (p != 0)
+end function
+test_equal("BUG-016 allocate_string cleanup=1 freed cleanly", 1, b16_alloc_and_autoclose())
 
 test_report()

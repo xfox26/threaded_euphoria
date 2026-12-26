@@ -23,6 +23,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-26
+
+### Sincronização de `build_bundle_docs.py` (`ARCHITECTURE.md`) & Registro de `eu-esp` em `bundle.json`
+- **`tools/build_bundle_docs.py`:** sincronizado com `/home/doug/eu-ecosystem/build_bundle_docs.py` (`c01acc9`) — adiciona suporte opcional a `ARCHITECTURE.md` → `architecture.html`, coluna `Architecture` em `docs/ext/{INDEX.md,index.html}` e navegação `ext_nav` condicional (evita links quebrados quando `API.md`, `THREADING.md` ou `ARCHITECTURE.md` não existem). Testado localmente com cenário misto (`esp` com `ARCHITECTURE.md` + `json` sem `ARCHITECTURE.md`).
+- **`bundle.json`:** `eu-esp` (`xfox26/eu-esp`) registrado com **`"enabled": false`** (`tag: "v0.1.0"`). Verificação identificou que o repositório ainda não possui tags/GitHub Release, não tem workflow de empacotamento 6-arch + `SHA256SUMS.txt` e ainda não segue o layout do Bundle (`include/ext/esp/`, `docs/ext/esp/`, `demo/ext/esp/`). Assim que publicar o release canônico, basta mudar `"enabled": true`.
+
 ## 2026-12-25
 
 ### Preparação da Release `v4.2.0-threaded.8` (6 Extensões + `eu-lvgl v0.2.2`)

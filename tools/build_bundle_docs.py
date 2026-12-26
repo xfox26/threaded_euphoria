@@ -284,13 +284,13 @@ def main() -> int:
         print(f"No extension docs under {ext_docs_dir} — nothing to build.")
         return 0
 
-    # Render each extension's README.md, API.md, THREADING.md
+    # Render each extension's README.md, API.md, THREADING.md, ARCHITECTURE.md
     index_rows: list[str] = []
     md_index_lines: list[str] = [
         "# Threaded Euphoria Bundle — Extensions Documentation",
         "",
-        "| Extension | Overview | API Reference | Threading Guide |",
-        "| :--- | :--- | :--- | :--- |",
+        "| Extension | Overview | API Reference | Threading Guide | Architecture |",
+        "| :--- | :--- | :--- | :--- | :--- |",
     ]
 
     for ed in ext_dirs:
@@ -305,7 +305,15 @@ def main() -> int:
             ("README.md", "index.html", "Overview"),
             ("API.md", "api.html", "API Reference"),
             ("THREADING.md", "threading.html", "Threading Guide"),
+            ("ARCHITECTURE.md", "architecture.html", "Architecture"),
         ]
+        ext_nav = quick_links[:]
+        if (ed / "API.md").is_file():
+            ext_nav.append(("API", "./api.html"))
+        if (ed / "THREADING.md").is_file():
+            ext_nav.append(("Threading", "./threading.html"))
+        if (ed / "ARCHITECTURE.md").is_file():
+            ext_nav.append(("Architecture", "./architecture.html"))
         links_md: dict[str, str] = {}
         links_html: dict[str, str] = {}
         for src_name, dst_name, label in pages:
@@ -321,20 +329,21 @@ def main() -> int:
                 subtitle=f"Extension: {name} / {label}",
                 body_html=body_html,
                 rel_docs="../../",
-                quick_links=quick_links + [("API", "./api.html"), ("Threading", "./threading.html")],
+                quick_links=ext_nav,
             )
             (ed / dst_name).write_text(page_html, encoding="utf-8")
             links_md[label] = f"[{label}](./{name}/{src_name})"
             links_html[label] = f'<a href="./{name}/{dst_name}">{label}</a>'
 
         md_index_lines.append(
-            f"| **`{name}`** | {links_md['Overview']} | {links_md['API Reference']} | {links_md['Threading Guide']} |"
+            f"| **`{name}`** | {links_md['Overview']} | {links_md['API Reference']} | {links_md['Threading Guide']} | {links_md['Architecture']} |"
         )
         index_rows.append(
             f"<tr><td><strong>{html.escape(name)}</strong></td>"
             f"<td>{links_html['Overview']}</td>"
             f"<td>{links_html['API Reference']}</td>"
-            f"<td>{links_html['Threading Guide']}</td></tr>"
+            f"<td>{links_html['Threading Guide']}</td>"
+            f"<td>{links_html['Architecture']}</td></tr>"
         )
 
     # Write docs/ext/INDEX.md
@@ -346,7 +355,7 @@ def main() -> int:
         "<p>Unified offline reference for all official extensions included in this "
         "Threaded Euphoria Bundle package.</p>\n"
         "<table><thead><tr><th>Extension</th><th>Overview</th><th>API Reference</th>"
-        "<th>Threading Guide</th></tr></thead><tbody>\n"
+        "<th>Threading Guide</th><th>Architecture</th></tr></thead><tbody>\n"
         + "\n".join(index_rows)
         + "\n</tbody></table>\n"
     )

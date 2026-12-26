@@ -42,6 +42,13 @@
       "prefix": "eu-lvgl",
       "tag": "v0.2.2",
       "enabled": true
+    },
+    {
+      "name": "esp",
+      "repo": "xfox26/eu-esp",
+      "prefix": "eu-esp",
+      "tag": "v0.1.0",
+      "enabled": false
     }
   ]
 }

@@ -6,6 +6,15 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Refresh dos Assets do Bundle `v4.2.0-threaded.9` (Extensões `glibc <= 2.36`)
+- Sem nova tag e sem alterar o runtime/build `linux-arm` do `threaded_euphoria`:
+  - `eu-sqlite`: `v0.1.3` → **`v0.1.4`** (`debian:bookworm`, corrige `GLIBC_2.43` em `x86` e `2.38` nos demais Linux)
+  - `EULibCurl`: `v0.1.2` → **`v0.1.3`** (`debian:bookworm`, corrige `GLIBC_2.38` em todos os Linux)
+  - `paho.mqtt.euphoria`: `v0.1.2` → **`v0.1.3`** (`debian:bookworm`, corrige `GLIBC_2.38` em todos os Linux)
+  - `eu-lvgl`: `v0.2.2` → **`v0.2.3`** (`debian:bookworm`, corrige `GLIBC_2.43` em `x64` e `2.38` em `arm64`)
+  - Mantidos `eu-json v0.1.3` (`GLIBC <= 2.17`), `eu-audio v0.1.2` (`GLIBC <= 2.34`) e `eu-esp v0.1.1` (puro Euphoria).
+- Executado o workflow `refresh-bundle.yml` para atualizar os 6 pacotes Bundle e `SHA256SUMS.txt` da release `v4.2.0-threaded.9`.
+
 ### Documentação — Guia de instalação GCC / MinGW-w64 para `euc` (sem nova tag)
 - **`README.md`, `docs/installing.txt`, `docs/THREADING.md` e `project_docs/human/BUILD_GUIDE.md`:** adicionadas instruções didáticas por plataforma para instalar o compilador C necessário ao `euc` (**MinGW-w64 GCC 14 `msvcrt`** via WinLibs/MSYS2 no Windows, `PATH`, `-batch`, `-gcc`; e GCC via `apt`/`dnf`/`pacman` no Linux).
 - **Remoção explícita de suporte legado:** documentado claramente que **Open Watcom**, **DOS** e **Windows 95/98/ME** não são mais suportados — o padrão do Threaded Euphoria é **GCC / MinGW-w64**.

@@ -73,7 +73,7 @@ Verify with `gcc --version` and `euc -v`.
 | Flavor | Contents | Best For |
 | :--- | :--- | :--- |
 | **Pure** (`threaded-euphoria-<tag>-<platform>`) | Language runtime (`eui`, `euc`, `eub`, `eu.a`, tools), `std/` library, docs, demos | Minimal installs and standalone CLI tools |
-| **Bundle** (`threaded-euphoria-bundle-<tag>-<platform>`) | **Pure** + **9 official ecosystem extensions** pre-installed in `include/ext/` and `lib/` (see table below) | Batteries-included apps (JSON, SQLite, Audio, HTTP/TLS, MQTT, GUI, ESP, Image, Crypto) |
+| **Bundle** (`threaded-euphoria-bundle-<tag>-<platform>`) | **Pure** + **9 official ecosystem extensions** pre-installed in `include/ext/` and `lib/` (see table below) | Batteries-included apps (JSON, SQLite, Audio, HTTP/TLS, MQTT, GUI, Web/mDNS, Image, Crypto) |
 
 > **Mix & match:** Pure users can install any individual extension later simply by extracting its release archive over the same `<eu_root>/` directory. `open_dll()` automatically resolves libraries inside `<eu_root>/lib/`.
 
@@ -89,7 +89,7 @@ All extensions below are pre-installed in the **Bundle** flavor, compiled for al
 | **`EULibCurl`** | `v0.1.3` | HTTP/1.1, HTTP/2, and TLS client bindings (`libcurl` + OpenSSL + zlib + `cacert.pem`) (`include/ext/eulibcurl/`). | [xfox26/EULibCurl](https://github.com/xfox26/EULibCurl) |
 | **`paho.mqtt.euphoria`** | `v0.1.3` | Synchronous and async MQTT client with TLS support (`paho-mqtt3cs` + OpenSSL) (`include/ext/mqtt/`). | [xfox26/paho.mqtt.euphoria](https://github.com/xfox26/paho.mqtt.euphoria) |
 | **`eu-lvgl`** | `v0.2.3` | Modern cross-platform GUI toolkit (LVGL 9.x + SDL3) (`include/ext/lvgl/`). | [xfox26/eu-lvgl](https://github.com/xfox26/eu-lvgl) |
-| **`eu-esp`** | `v0.1.2` | Euphoria Server Pages (ESP) web framework and templating engine (`include/ext/esp/`). | [xfox26/eu-esp](https://github.com/xfox26/eu-esp) |
+| **`eu-web`** | `v0.2.0` | Euphoria Web Pages (`.eup`) web framework, templating engine, `WEB1` bundler, and standalone mDNS/DNS-SD module (`include/ext/web/`). | [xfox26/eu-web](https://github.com/xfox26/eu-web) |
 | **`eu-image`** | `v0.1.0` | Self-contained image processing (`stb` + `libwebp`), EXIF reader, and HDR tone mapping (`include/ext/image/`). | [xfox26/eu-image](https://github.com/xfox26/eu-image) |
 | **`eu-crypto`** | `v0.1.0` | Modern cryptography (`libsodium`): CSPRNG, Argon2id, SHA-256/512, BLAKE2b, HMAC, XChaCha20-Poly1305 AEAD, and Ed25519 (`include/ext/crypto/`). | [xfox26/eu-crypto](https://github.com/xfox26/eu-crypto) |
 

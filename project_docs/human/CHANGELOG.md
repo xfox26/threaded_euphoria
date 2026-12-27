@@ -6,6 +6,10 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Preparação da Release `v4.2.0-threaded.10` (`std/net/socket.e`, `RISK-064`, `glibc <= 2.34`)
+- Adicionada seção `## [v4.2.0-threaded.10] - 2026-12-26` em `CHANGELOG.md` cobrindo `std/net/socket.e` (`946f8064`), `RISK-064` (`9d761a6c`), guia GCC/MinGW-w64 (`2af98bae`), `refresh-bundle.yml` (`e268e9cf`) e Bundle `glibc <= 2.34` (`e583d198`).
+- Publicada e enviada a tag **`v4.2.0-threaded.10`** (após CI verde, atualizar `TEU_TAG` no `eu-esp`, taggear `eu-esp v0.1.2` e rodar `refresh-bundle.yml`).
+
 ### Correção `[RISK-064]` (`INS-069`) — `std/net/socket.e` sem `sockaddr_in` no heap nem `delete_routine`
 - **Auditoria (`source/be_thread.c:66-153`):** `eu_msg_pack_node()`/`eu_msg_unpack_node()` não copiam `cleanup` (`delete_routine`), portanto não havia *double-free*; porém, o ponteiro bruto `sockaddr_in_ptr` copiado entre threads criava risco real de **use-after-free** e corrida em `connect()`/`bind()`.
 - **Correção da causa raiz (`source/execute.h`, `source/be_socket.h`, `source/be_socket.c`, `source/be_machine.c`, `include/std/net/socket.e`):** adicionados `M_SOCK_SOCKET_NOSTRUCT` (`351`), `M_SOCK_CONNECT_STACK` (`352`) e `M_SOCK_BIND_STACK` (`353`) usando `struct sockaddr_in` local na stack (sem `EMalloc`/`delete_routine` e sem o leak de `address` em `INADDR_NONE`). Handles de `std/net/socket.e` agora são `{ fd, 0 }`. `std/socket.e` legado permaneceu intacto.

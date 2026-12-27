@@ -3,6 +3,27 @@
 All notable changes to **Threaded Euphoria** are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
 
+## [v4.2.0-threaded.10] - 2026-12-26
+
+### Added
+- **Modern `include/std/net/socket.e` (`946f8064`, `INS-068`):** new thread-safe IPv4 socket module (`namespace socket`) with multicast constants/helpers, `local_address()` (`getsockname`), `OK`-returning `set_option()`, host-byte-order `receive_from()`, backend opcodes `M_SOCK_GETSOCKNAME` (`348`), `M_SOCK_MULTICAST_GROUP` (`349`), `M_SOCK_RECVFROM_HBO` (`350`), and `tests/t_net_socket.e`. Legacy `include/std/socket.e` (`namespace sockets`) remains intact and is marked `@deprecated@`.
+- **Surgical Bundle Refresh Workflow (`e268e9cf`):** added `.github/workflows/refresh-bundle.yml` to refresh Bundle extension archives on an existing release without creating a new `threaded_euphoria` tag.
+
+### Fixed
+- **`RISK-064` (`9d761a6c`, `INS-069`):** eliminated heap-allocated `sockaddr_in` pointers and `delete_routine` from `std/net/socket.e` handles (now `{ fd, 0 }`) via stack-local opcodes `M_SOCK_SOCKET_NOSTRUCT` (`351`), `M_SOCK_CONNECT_STACK` (`352`), and `M_SOCK_BIND_STACK` (`353`) — preventing cross-thread UAF/race risks and fixing the legacy `INADDR_NONE` buffer leak in `connect`.
+
+### Bundle Extensions (`glibc <= 2.34` on all 24 Linux `.so`)
+Updated Bundle extensions (`e583d198`, `e268e9cf`):
+- **`eu-sqlite`:** `v0.1.3` → **`v0.1.4`** (`debian:bookworm`, `GLIBC_2.34`)
+- **`EULibCurl`:** `v0.1.2` → **`v0.1.3`** (`debian:bookworm`, `GLIBC_2.34`)
+- **`paho.mqtt.euphoria`:** `v0.1.2` → **`v0.1.3`** (`debian:bookworm`, `GLIBC_2.34`)
+- **`eu-lvgl`:** `v0.2.2` → **`v0.2.3`** (`debian:bookworm`, `GLIBC_2.34`)
+- **`eu-esp`:** `v0.1.0` → **`v0.1.1`** *(will be refreshed to `v0.1.2` with `mdns.e` right after `v4.2.0-threaded.10` publishes)*
+- Kept `eu-json v0.1.3` (`GLIBC <= 2.17`) and `eu-audio v0.1.2` (`GLIBC <= 2.34`).
+
+### Documentation
+- **GCC / MinGW-w64 Setup Guide (`2af98bae`):** added per-platform installation instructions for `euc` across `README.md`, `docs/installing.txt`, `docs/THREADING.md`, and `project_docs/human/BUILD_GUIDE.md`; explicitly noted Open Watcom, DOS, and Windows 95/98/ME are no longer supported.
+
 ## [v4.2.0-threaded.9] - 2026-12-26
 
 ### Bundle Extensions (Now 7 Official Extensions!)

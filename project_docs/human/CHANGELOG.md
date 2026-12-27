@@ -9,7 +9,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 ### Preparação da Release `v4.2.0-threaded.10` (`std/net/socket.e`, `RISK-064`, `glibc <= 2.34`)
 - Adicionada seção `## [v4.2.0-threaded.10] - 2026-12-26` em `CHANGELOG.md` cobrindo `std/net/socket.e` (`946f8064`), `RISK-064` (`9d761a6c`), guia GCC/MinGW-w64 (`2af98bae`), `refresh-bundle.yml` (`e268e9cf`) e Bundle `glibc <= 2.34` (`e583d198`).
 - Publicada e enviada a tag **`v4.2.0-threaded.10`** (`6a50271d`, `run 52043634489` **14/14 verde**, marcada como `Latest`).
-- Atualizado `TEU_TAG` no `eu-esp` para `v4.2.0-threaded.10` (`9619bc7`, CI `52045100212` verde em Linux e Windows x64), publicada tag **`eu-esp v0.1.2`** (`run 52045252856`, `mdns.e` + `mdns-discovery` + `std/net/socket.e`), atualizado `bundle.json` → `esp: v0.1.2` e acionado **`refresh-bundle.yml`**.
+- Atualizado `TEU_TAG` no `eu-esp` para `v4.2.0-threaded.10` (`9619bc7`, CI `52045100212` verde em Linux e Windows x64), publicada tag **`eu-esp v0.1.2`** (`run 52045252856`, `mdns.e` + `mdns-discovery` + `std/net/socket.e`), atualizado `bundle.json` → `esp: v0.1.2` e concluído **`refresh-bundle.yml`** (`run 52045381595`, **8/8 jobs verdes**).
 
 ### Correção `[RISK-064]` (`INS-069`) — `std/net/socket.e` sem `sockaddr_in` no heap nem `delete_routine`
 - **Auditoria (`source/be_thread.c:66-153`):** `eu_msg_pack_node()`/`eu_msg_unpack_node()` não copiam `cleanup` (`delete_routine`), portanto não havia *double-free*; porém, o ponteiro bruto `sockaddr_in_ptr` copiado entre threads criava risco real de **use-after-free** e corrida em `connect()`/`bind()`.

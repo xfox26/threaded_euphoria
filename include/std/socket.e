@@ -1,5 +1,10 @@
 --****
--- == Core Sockets
+-- == Core Sockets (Deprecated)
+--
+-- @deprecated@ Use `std/net/socket.e` (`namespace socket`) for new code.
+-- `std/socket.e` is kept solely for backwards compatibility with legacy
+-- OpenEuphoria 4.1 code (for example, `set_option()` returns `optval` instead
+-- of `OK`, and `receive_from()` returns ports in network byte order).
 --
 -- <<LEVELTOC level=2 depth=4>>
 --

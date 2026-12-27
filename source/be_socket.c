@@ -9,6 +9,7 @@
 #endif
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #ifdef __unix
 #ifndef timeval
@@ -127,6 +128,14 @@ static int IS_SOCKET(object sock_obj) {
 #define ESOCK_TYPE_AF		1
 #define ESOCK_TYPE_TYPE		2
 #define ESOCK_TYPE_OPTION	3
+#define ESOCK_TYPE_IP_OPTION	4
+
+#define EIPPROTO_IP		1
+#define EIP_ADD_MEMBERSHIP	2
+#define EIP_DROP_MEMBERSHIP	3
+#define EIP_MULTICAST_TTL	4
+#define EIP_MULTICAST_LOOP	5
+#define EIP_MULTICAST_IF	6
 
 #define EAF_UNSPEC		6
 #define EAF_UNIX		1
@@ -654,6 +663,51 @@ int eusock_getsock_option(int x)
     }
 }
 
+int eusock_getip_option(int x)
+{
+    switch (x)
+    {
+	case EIPPROTO_IP:
+#ifdef IPPROTO_IP
+		return IPPROTO_IP;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	case EIP_ADD_MEMBERSHIP:
+#ifdef IP_ADD_MEMBERSHIP
+		return IP_ADD_MEMBERSHIP;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	case EIP_DROP_MEMBERSHIP:
+#ifdef IP_DROP_MEMBERSHIP
+		return IP_DROP_MEMBERSHIP;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	case EIP_MULTICAST_TTL:
+#ifdef IP_MULTICAST_TTL
+		return IP_MULTICAST_TTL;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	case EIP_MULTICAST_LOOP:
+#ifdef IP_MULTICAST_LOOP
+		return IP_MULTICAST_LOOP;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	case EIP_MULTICAST_IF:
+#ifdef IP_MULTICAST_IF
+		return IP_MULTICAST_IF;
+#else
+		return ESOCK_UNDEFINED_VALUE;
+#endif
+	default:
+		return ESOCK_UNKNOWN_FLAG;
+    }
+}
+
 #ifdef _WIN32
 
  	#ifndef WSAAPI
@@ -765,6 +819,13 @@ int eusock_getsock_option(int x)
 	  int FAR* optlen
 	);
 	getsockopt_fntype getsockoptPtr;
+
+	typedef int WSAAPI (*getsockname_fntype)(
+	  SOCKET s,
+	  struct sockaddr FAR* name,
+	  int FAR* namelen
+	);
+	getsockname_fntype getsocknamePtr;
 
 	typedef int  WSAAPI (*WSACleanup_fntype) (void); 
 	WSACleanup_fntype WSACleanupPtr;
@@ -956,6 +1017,11 @@ int eusock_getsock_option(int x)
 			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine getsockopt.");
 		}
+		getsocknamePtr = (getsockname_fntype)GetProcAddress(mod, "getsockname");
+		if (getsocknamePtr == NULL) {
+			eu_os_mutex_unlock(&eu_sock_init_mutex);
+			RTFatal("Could not load routine getsockname.");
+		}
 		getservbynamePtr = (getservbyname_fntype)GetProcAddress(mod, "getservbyname");
 		if (getservbynamePtr == NULL) {
 			eu_os_mutex_unlock(&eu_sock_init_mutex);
@@ -1029,6 +1095,7 @@ int eusock_getsock_option(int x)
 #define listen (*listenPtr)
 #define accept (*acceptPtr)
 #define getsockopt (*getsockoptPtr)
+#define getsockname (*getsocknamePtr)
 #define setsockopt (*setsockoptPtr)
 #define htons (*htonsPtr)
 #define ntohs (*ntohsPtr)
@@ -1311,6 +1378,14 @@ object eusock_info(object x)
 			result_s->base[ESO_PROTOCOL] = eusock_getsock_option(ESO_PROTOCOL);
 			result_s->base[ESO_DOMAIN] = eusock_getsock_option(ESO_DOMAIN);
 			result_s->base[ESO_RXQ_OVFL] = eusock_getsock_option(ESO_RXQ_OVFL);
+		} else if (x == ESOCK_TYPE_IP_OPTION) {
+			result_s = NewS1(6);
+			result_s->base[EIPPROTO_IP] = eusock_getip_option(EIPPROTO_IP);
+			result_s->base[EIP_ADD_MEMBERSHIP] = eusock_getip_option(EIP_ADD_MEMBERSHIP);
+			result_s->base[EIP_DROP_MEMBERSHIP] = eusock_getip_option(EIP_DROP_MEMBERSHIP);
+			result_s->base[EIP_MULTICAST_TTL] = eusock_getip_option(EIP_MULTICAST_TTL);
+			result_s->base[EIP_MULTICAST_LOOP] = eusock_getip_option(EIP_MULTICAST_LOOP);
+			result_s->base[EIP_MULTICAST_IF] = eusock_getip_option(EIP_MULTICAST_IF);
 		} else {
 			return ATOM_M1;
 		}
@@ -2197,5 +2272,144 @@ object eusock_setsockopt(object x)
 	}
 
 	return MAKE_INT(optval);
+}
+
+/*
+ * getsockname(socket) -> { ip_string, port } or negative error code
+ */
+
+object eusock_getsockname(object x)
+{
+	SOCKET s;
+	struct sockaddr_in addr;
+	socklen_t addr_len;
+	char ipbuf[16];
+	s1_ptr r;
+
+	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+		RTFatal("first argument to local_address must be a socket");
+
+	s = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	memset(&addr, 0, sizeof(addr));
+	addr_len = (socklen_t)sizeof(addr);
+
+	eusock_ensure_init();
+	if (getsockname(s, (struct sockaddr *)&addr, &addr_len) == SOCKET_ERROR)
+	{
+		return eusock_geterror();
+	}
+
+	eusock_ipv4_to_str(addr.sin_addr, ipbuf);
+	r = NewS1(2);
+	r->base[1] = NewString(ipbuf);
+	r->base[2] = MAKE_UINT((unsigned int)ntohs(addr.sin_port));
+
+	return MAKE_SEQ(r);
+}
+
+/*
+ * multicast_group(socket, optname, group_ip, iface_ip) -> 0 (ERR_OK) or negative error code
+ */
+
+object eusock_multicast_group(object x)
+{
+#if defined(IPPROTO_IP) && defined(IP_ADD_MEMBERSHIP) && defined(IP_DROP_MEMBERSHIP)
+	SOCKET s;
+	object optname_obj;
+	int optname;
+	s1_ptr group_s, iface_s;
+	char *group_ip, *iface_ip;
+	struct ip_mreq mreq;
+	unsigned long group_addr, iface_addr;
+	int result;
+
+	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+		RTFatal("first argument to multicast_group must be a socket");
+	if (!IS_ATOM_INT(optname_obj = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2])))
+		RTFatal("second argument to multicast_group must be an integer");
+	if (!IS_SEQUENCE(SEQ_PTR(x)->base[3]))
+		RTFatal("third argument to multicast_group must be a sequence");
+	if (!IS_SEQUENCE(SEQ_PTR(x)->base[4]))
+		RTFatal("fourth argument to multicast_group must be a sequence");
+
+	optname = INT_VAL(optname_obj);
+	if (optname != IP_ADD_MEMBERSHIP && optname != IP_DROP_MEMBERSHIP)
+		return ERR_INVAL;
+
+	s = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	group_s = SEQ_PTR(SEQ_PTR(x)->base[3]);
+	iface_s = SEQ_PTR(SEQ_PTR(x)->base[4]);
+
+	group_ip = EMalloc(group_s->length + 1);
+	MakeCString(group_ip, SEQ_PTR(x)->base[3], group_s->length + 1);
+	iface_ip = EMalloc(iface_s->length + 1);
+	MakeCString(iface_ip, SEQ_PTR(x)->base[4], iface_s->length + 1);
+
+	eusock_ensure_init();
+	group_addr = inet_addr(group_ip);
+	iface_addr = inet_addr(iface_ip);
+	EFree(group_ip);
+	EFree(iface_ip);
+
+	if (group_addr == INADDR_NONE || iface_addr == INADDR_NONE)
+		return ERR_FAULT;
+
+	memset(&mreq, 0, sizeof(mreq));
+	mreq.imr_multiaddr.s_addr = group_addr;
+	mreq.imr_interface.s_addr = iface_addr;
+
+	result = setsockopt(s, IPPROTO_IP, optname, (const char *)&mreq, (socklen_t)sizeof(mreq));
+	if (result == SOCKET_ERROR)
+		return eusock_geterror();
+
+	return ERR_OK;
+#else
+	(void)x;
+	return ERR_OPNOTSUPP;
+#endif
+}
+
+/*
+ * recvfrom_hbo(socket, flags) -> { client_ip, client_port_host_order, data } or 0 / negative error
+ */
+
+object eusock_recvfrom_hbo(object x)
+{
+	SOCKET s;
+	struct sockaddr_in addr;
+	intptr_t flags, result;
+	socklen_t addr_size;
+	char buf[BUFF_SIZE];
+
+	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+		RTFatal("first argument to receive_from must be a socket");
+	flags = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2]);
+	if (!IS_ATOM_INT(flags))
+		RTFatal("second argument to receive_from must be an integer");
+
+	s = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	memset(&addr, 0, sizeof(addr));
+	addr_size = (socklen_t)sizeof(addr);
+
+	eusock_ensure_init();
+	result = recvfrom(s, buf, BUFF_SIZE - 1, flags, (struct sockaddr *)&addr, &addr_size);
+
+	if (result > 0) {
+		s1_ptr r;
+		char ipbuf[16];
+		buf[result] = 0;
+
+		eusock_ipv4_to_str(addr.sin_addr, ipbuf);
+		r = NewS1(3);
+		r->base[1] = NewString(ipbuf);
+		r->base[2] = MAKE_UINT((unsigned int)ntohs(addr.sin_port));
+		r->base[3] = NewSequence(buf, result);
+
+		return MAKE_SEQ(r);
+	} else if (result == 0) {
+		return ATOM_0;
+	} else {
+		return eusock_geterror();
+	}
 }
 

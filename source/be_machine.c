@@ -3435,6 +3435,15 @@ object machine(object opcode, object x)
 
             case M_SOCK_RECVFROM:
                 return eusock_recvfrom(x);
+
+            case M_SOCK_GETSOCKNAME:
+                return eusock_getsockname(x);
+
+            case M_SOCK_MULTICAST_GROUP:
+                return eusock_multicast_group(x);
+
+            case M_SOCK_RECVFROM_HBO:
+                return eusock_recvfrom_hbo(x);
 	
 			case M_HAS_CONSOLE:
 				return has_console();

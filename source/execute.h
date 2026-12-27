@@ -504,6 +504,10 @@ struct char_cell {
 #define M_FROZEN_SLICE        345
 #define M_FROZEN_GET          346
 #define M_FROZEN_DESTROY      347
+/* Modern socket extensions (std/net/socket.e, range 348..350) */
+#define M_SOCK_GETSOCKNAME    348
+#define M_SOCK_MULTICAST_GROUP 349
+#define M_SOCK_RECVFROM_HBO   350
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

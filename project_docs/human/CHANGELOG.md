@@ -6,6 +6,17 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Novo `include/std/net/socket.e` (Multicast IPv4 + `local_address()`) e deprecação de `std/socket.e` (`INS-068`)
+- **Compatibilidade legada preservada:** `include/std/socket.e` (`namespace sockets`) foi mantido intacto em comportamento e marcado como `@deprecated@` no cabeçalho (indicando migração para `std/net/socket.e`).
+- **Novo módulo moderno `include/std/net/socket.e` (`namespace socket`):** agnóstico a threads e *thread-safe*, com API familiar ao `std/socket.e` antigo:
+  - Constantes IPv4 multicast via backend C (`ESOCK_TYPE_IP_OPTION = 4`): `IPPROTO_IP`, `IP_ADD_MEMBERSHIP`, `IP_DROP_MEMBERSHIP`, `IP_MULTICAST_TTL`, `IP_MULTICAST_LOOP`, `IP_MULTICAST_IF`.
+  - Helpers cross-platform (retornam `OK = 0` ou erro negativo): `join_multicast_group()`, `leave_multicast_group()`, `set_multicast_ttl()`, `set_multicast_loop()`.
+  - `local_address(sock)` (`getsockname()` → `{ip_string, port}` em *host byte order*).
+  - Correções no módulo novo: `set_option()` retorna `OK` (`0`) em sucesso (em vez de `optval`) e `receive_from()` retorna `client_port` em *host byte order* (`ntohs`).
+- **Backend C (`source/execute.h`, `source/be_socket.h`, `source/be_socket.c`, `source/be_machine.c`):** adicionados opcodes `348..350` (`M_SOCK_GETSOCKNAME`, `M_SOCK_MULTICAST_GROUP`, `M_SOCK_RECVFROM_HBO`), carregamento dinâmico de `getsockname` em `ws2_32.dll`, `#include <ws2tcpip.h>` incondicional no `_WIN32` e `#include <string.h>` para `memset`.
+- **Documentação & Testes:** adicionado `../include/std/net/socket.e` em `docs/manual.af` e criada suíte `tests/t_net_socket.e`.
+- **Validação:** recompilados `linux-x64` (`eu.a`, `euso.a`, `eui`), `windows-x64` (`eu.a`, `eui.exe`, `euiw.exe`) e `windows-x86` (`eu.a`). `t_net_socket.e` passou em Linux `eui` (**29/29**), Linux `euc` (**29/29**), Windows x64 `eui.exe -batch` (`EXIT=0`) e `t_net_socket_w64.exe -batch` cross-traduzido (`EXIT=0`); legado `t_socket.e` passou em Linux `eui` (**27/27**) e Windows x64 `eui.exe -batch` (`EXIT=0`).
+
 ### Refresh dos Assets do Bundle `v4.2.0-threaded.9` (Extensões `glibc <= 2.36`)
 - Sem nova tag e sem alterar o runtime/build `linux-arm` do `threaded_euphoria`:
   - `eu-sqlite`: `v0.1.3` → **`v0.1.4`** (`debian:bookworm`, corrige `GLIBC_2.43` em `x86` e `2.38` nos demais Linux)

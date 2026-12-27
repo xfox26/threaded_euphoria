@@ -7,8 +7,8 @@
     #ifndef AF_INET
         // Support older version of Watcom < 1.8
     	#include <winsock2.h>
-        #include <ws2tcpip.h>
     #endif // AF_INET
+    #include <ws2tcpip.h>
     #undef FD_ISSET
 	typedef int socklen_t;
 #else // ifdef EWINDOWS else
@@ -54,5 +54,8 @@ object eusock_listen(object x);
 object eusock_accept(object x);
 object eusock_getsockopt(object x);
 object eusock_setsockopt(object x);
+object eusock_getsockname(object x);
+object eusock_multicast_group(object x);
+object eusock_recvfrom_hbo(object x);
 
 #endif // BE_SOCKET_H_

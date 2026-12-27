@@ -4,6 +4,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-27
+
+### Refresh do Bundle `v4.2.0-threaded.10` — Inclusão de `eu-crypto v0.1.0` (9 Extensões Oficiais!)
+- Habilitado **`eu-crypto v0.1.0`** (`xfox26/eu-crypto`, `libsodium` estática em `debian:bookworm`, 6 arquiteturas + `SHA256SUMS.txt`) em `bundle.json` (totalizando **9 extensões oficiais**: `json`, `sqlite`, `audio`, `eulibcurl`, `mqtt`, `lvgl`, `esp`, `image`, `crypto`).
+- Acionado `refresh-bundle.yml` sobre `v4.2.0-threaded.10` (sem nova tag).
+
 ## 2026-12-26
 
 ### Preparação da Release `v4.2.0-threaded.10` (`std/net/socket.e`, `RISK-064`, `glibc <= 2.34`)

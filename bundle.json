@@ -56,6 +56,13 @@
       "prefix": "eu-image",
       "tag": "v0.1.0",
       "enabled": true
+    },
+    {
+      "name": "crypto",
+      "repo": "xfox26/eu-crypto",
+      "prefix": "eu-crypto",
+      "tag": "v0.1.0",
+      "enabled": true
     }
   ]
 }

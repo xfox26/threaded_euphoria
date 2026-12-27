@@ -49,6 +49,13 @@
       "prefix": "eu-esp",
       "tag": "v0.1.2",
       "enabled": true
+    },
+    {
+      "name": "image",
+      "repo": "xfox26/eu-image",
+      "prefix": "eu-image",
+      "tag": "v0.1.0",
+      "enabled": true
     }
   ]
 }

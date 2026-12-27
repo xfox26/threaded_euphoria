@@ -12,7 +12,10 @@ test_true("IP_MULTICAST_IF defined", ns:IP_MULTICAST_IF != ns:ESOCK_UNDEFINED_VA
 -- 2. UDP socket + SO_REUSEADDR (must return OK=0) + ephemeral bind
 object s = ns:create(ns:AF_INET, ns:SOCK_DGRAM, 0)
 test_true("create UDP socket", ns:socket(s))
+test_equal("socket handle has no sockaddr_in ptr", 0, s[2])
 test_equal("set_option SO_REUSEADDR returns OK", ns:OK, ns:set_option(s, ns:SOL_SOCKET, ns:SO_REUSEADDR, 1))
+test_equal("bind invalid ip returns ERR_FAULT", ns:ERR_FAULT, ns:bind(s, "999.999.999.999", 0))
+test_equal("connect invalid ip returns ERR_FAULT", ns:ERR_FAULT, ns:connect(s, "999.999.999.999", 53))
 test_equal("bind ephemeral port", ns:OK, ns:bind(s, "0.0.0.0", 0))
 
 -- 3. local_address() after bind

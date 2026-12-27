@@ -2413,3 +2413,134 @@ object eusock_recvfrom_hbo(object x)
 	}
 }
 
+/*
+ * socket_nostruct(af, type, protocol) -> { fd, 0 } or negative error code
+ * Eliminates heap-allocated sockaddr_in and delete_routine for thread-safe handles.
+ */
+
+object eusock_socket_nostruct(object x)
+{
+	object af, type, protocol;
+	SOCKET sock;
+	s1_ptr result_p;
+
+	eusock_ensure_init();
+
+	af       = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[1]);
+	type     = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[2]);
+	protocol = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
+
+	if (!IS_ATOM_INT(af))
+		RTFatal("first argument to socket must be an integer");
+	if (!IS_ATOM_INT(type))
+		RTFatal("second argument to socket must be an integer");
+	if (!IS_ATOM_INT(protocol))
+		RTFatal("third argument to socket must be an integer");
+
+	sock = socket(INT_VAL(af), INT_VAL(type), INT_VAL(protocol));
+	if (sock == INVALID_SOCKET)
+	{
+		return eusock_geterror();
+	}
+
+	result_p = NewS1(2);
+	result_p->base[1] = MAKE_UINT((unsigned long)sock);
+	result_p->base[2] = ATOM_0;
+
+	return MAKE_SEQ(result_p);
+}
+
+/*
+ * connect_stack(sock, address, port) -> 0 (ERR_OK) or negative error code
+ * Uses a stack-local struct sockaddr_in (no shared mutable pointer).
+ */
+
+object eusock_connect_stack(object x)
+{
+	SOCKET s;
+	struct sockaddr_in addr;
+	int result;
+	s1_ptr address_s;
+	object he_port;
+	char *address;
+	unsigned long ip_addr;
+
+	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+		RTFatal("first argument to connect must be a socket");
+	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+		RTFatal("second argument to connect must be a sequence");
+	he_port = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
+	if (!IS_ATOM_INT(he_port) || he_port >= 0x10000 || he_port < 0)
+		RTFatal("third argument to connect must be an integer between 0 and 65535");
+
+	s = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	address_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	address = EMalloc(address_s->length + 1);
+	MakeCString(address, SEQ_PTR(x)->base[2], address_s->length + 1);
+
+	eusock_ensure_init();
+	ip_addr = inet_addr(address);
+	EFree(address);
+
+	if (ip_addr == INADDR_NONE)
+		return ERR_FAULT;
+
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons((unsigned short)INT_VAL(he_port));
+	addr.sin_addr.s_addr = ip_addr;
+
+	result = connect(s, (struct sockaddr const *)&addr, (socklen_t)sizeof(addr));
+	if (result == SOCKET_ERROR)
+		return eusock_geterror();
+
+	return ERR_OK;
+}
+
+/*
+ * bind_stack(sock, address, port) -> 0 (ERR_OK) or negative error code
+ * Uses a stack-local struct sockaddr_in (no shared mutable pointer).
+ */
+
+object eusock_bind_stack(object x)
+{
+	SOCKET s;
+	struct sockaddr_in addr;
+	s1_ptr address_s;
+	char *address;
+	object port;
+	unsigned long ip_addr;
+	int result;
+
+	if (!IS_SOCKET(SEQ_PTR(x)->base[1]))
+		RTFatal("first argument to bind must be a socket");
+	if (!IS_SEQUENCE(SEQ_PTR(x)->base[2]))
+		RTFatal("second argument to bind must be a sequence");
+	port = ATOM_TO_ATOM_INT(SEQ_PTR(x)->base[3]);
+	if (!IS_ATOM_INT(port) || port >= 0x10000 || port < 0)
+		RTFatal("third argument to bind must be an integer between 0 and 65535");
+
+	s = ATOM_INT_VAL(SEQ_PTR(SEQ_PTR(x)->base[1])->base[SOCK_SOCKET]);
+	address_s = SEQ_PTR(SEQ_PTR(x)->base[2]);
+	address = EMalloc(address_s->length + 1);
+	MakeCString(address, SEQ_PTR(x)->base[2], address_s->length + 1);
+
+	eusock_ensure_init();
+	ip_addr = inet_addr(address);
+	EFree(address);
+
+	if (ip_addr == INADDR_NONE)
+		return ERR_FAULT;
+
+	memset(&addr, 0, sizeof(addr));
+	addr.sin_family = AF_INET;
+	addr.sin_port = htons((unsigned short)INT_VAL(port));
+	addr.sin_addr.s_addr = ip_addr;
+
+	result = bind(s, (struct sockaddr const *)&addr, (socklen_t)sizeof(addr));
+	if (result == SOCKET_ERROR)
+		return eusock_geterror();
+
+	return ERR_OK;
+}
+

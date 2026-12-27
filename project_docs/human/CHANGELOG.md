@@ -6,6 +6,11 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-26
 
+### Correção `[RISK-064]` (`INS-069`) — `std/net/socket.e` sem `sockaddr_in` no heap nem `delete_routine`
+- **Auditoria (`source/be_thread.c:66-153`):** `eu_msg_pack_node()`/`eu_msg_unpack_node()` não copiam `cleanup` (`delete_routine`), portanto não havia *double-free*; porém, o ponteiro bruto `sockaddr_in_ptr` copiado entre threads criava risco real de **use-after-free** e corrida em `connect()`/`bind()`.
+- **Correção da causa raiz (`source/execute.h`, `source/be_socket.h`, `source/be_socket.c`, `source/be_machine.c`, `include/std/net/socket.e`):** adicionados `M_SOCK_SOCKET_NOSTRUCT` (`351`), `M_SOCK_CONNECT_STACK` (`352`) e `M_SOCK_BIND_STACK` (`353`) usando `struct sockaddr_in` local na stack (sem `EMalloc`/`delete_routine` e sem o leak de `address` em `INADDR_NONE`). Handles de `std/net/socket.e` agora são `{ fd, 0 }`. `std/socket.e` legado permaneceu intacto.
+- **Testes & Validação (`tests/t_net_socket.e`):** recompilados `linux-x64` (`eu.a`, `euso.a`, `eui`), `windows-x64` (`eu.a`, `eui.exe`, `euiw.exe`) e `windows-x86` (`eu.a`). `t_net_socket.e` passou em Linux `eui` (**32/32**), Linux `euc` (**32/32**), Windows x64 `eui.exe -batch` (`EXIT=0`) e `t_net_socket_w64.exe -batch` cross-traduzido (`EXIT=0`); legado `t_socket.e` passou em Linux `eui` (**27/27**) e Windows x64 `eui.exe -batch` (`EXIT=0`).
+
 ### Novo `include/std/net/socket.e` (Multicast IPv4 + `local_address()`) e deprecação de `std/socket.e` (`INS-068`)
 - **Compatibilidade legada preservada:** `include/std/socket.e` (`namespace sockets`) foi mantido intacto em comportamento e marcado como `@deprecated@` no cabeçalho (indicando migração para `std/net/socket.e`).
 - **Novo módulo moderno `include/std/net/socket.e` (`namespace socket`):** agnóstico a threads e *thread-safe*, com API familiar ao `std/socket.e` antigo:

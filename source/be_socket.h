@@ -57,5 +57,8 @@ object eusock_setsockopt(object x);
 object eusock_getsockname(object x);
 object eusock_multicast_group(object x);
 object eusock_recvfrom_hbo(object x);
+object eusock_socket_nostruct(object x);
+object eusock_connect_stack(object x);
+object eusock_bind_stack(object x);
 
 #endif // BE_SOCKET_H_

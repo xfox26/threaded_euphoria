@@ -18,6 +18,10 @@
 -- * Adds IPv4 multicast constants, `join_multicast_group()`,
 --   `leave_multicast_group()`, `set_multicast_ttl()`, `set_multicast_loop()`,
 --   and `local_address()`.
+-- * Socket handles are `{ fd, 0 }` with no heap-allocated `sockaddr_in` and
+--   no `delete_routine`: `connect()` and `bind()` use stack-local addresses,
+--   eliminating cross-thread `sockaddr_in` use-after-free/double-free risks
+--   (`[RISK-064]`). Callers remain responsible for calling `close(sock)`.
 --
 -- <<LEVELTOC level=2 depth=4>>
 --
@@ -47,7 +51,10 @@ enum
 	M_SOCK_RECVFROM_HBO = 350,
 	M_SOCK_ERROR_CODE = 96,
 	M_SOCK_GETSOCKNAME = 348,
-	M_SOCK_MULTICAST_GROUP = 349
+	M_SOCK_MULTICAST_GROUP = 349,
+	M_SOCK_SOCKET_NOSTRUCT = 351,
+	M_SOCK_CONNECT_STACK = 352,
+	M_SOCK_BIND_STACK = 353
 
 constant M_SOCK_INFO = 4
 
@@ -381,29 +388,15 @@ public type socket(object o)
 	return 1
 end type
 
-procedure delete_socket(object o)
-	if not socket(o) then
-		return
-	end if
-	if o[SOCKET_SOCKADDR_IN] = 0 then
-		return
-	end if
-	machine:free(o[SOCKET_SOCKADDR_IN])
-end procedure
-integer delete_socket_rid = routine_id("delete_socket")
-
 --**
--- Creates a new socket.
+-- Creates a new socket handle `{ fd, 0 }` with no heap-allocated
+-- `sockaddr_in` or `delete_routine`. Always call `close(sock)` when done.
 --
 -- Returns:
 --   A valid `socket` sequence on success, or a negative `ERR_*` integer on failure.
 
 public function create(integer family, integer sock_type, integer protocol = 0)
-	object o = machine_func(M_SOCK_SOCKET, { family, sock_type, protocol })
-	if atom(o) then
-		return o
-	end if
-	return delete_routine(o, delete_socket_rid)
+	return machine_func(M_SOCK_SOCKET_NOSTRUCT, { family, sock_type, protocol })
 end function
 
 --**
@@ -511,12 +504,12 @@ end function
 
 public function connect(socket sock, sequence address, integer port = -1)
 	object sock_data = common:parse_ip_address(address, port)
-	return machine_func(M_SOCK_CONNECT, { sock, sock_data[1], sock_data[2] })
+	return machine_func(M_SOCK_CONNECT_STACK, { sock, sock_data[1], sock_data[2] })
 end function
 
 public function bind(socket sock, sequence address, integer port = -1)
 	object sock_data = common:parse_ip_address(address, port)
-	return machine_func(M_SOCK_BIND, { sock, sock_data[1], sock_data[2] })
+	return machine_func(M_SOCK_BIND_STACK, { sock, sock_data[1], sock_data[2] })
 end function
 
 public function listen(socket sock, integer backlog = 128)

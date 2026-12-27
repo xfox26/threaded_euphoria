@@ -8,7 +8,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ### Refresh do Bundle `v4.2.0-threaded.10` — Inclusão de `eu-crypto v0.1.0` (9 Extensões Oficiais!)
 - Habilitado **`eu-crypto v0.1.0`** (`xfox26/eu-crypto`, `libsodium` estática em `debian:bookworm`, 6 arquiteturas + `SHA256SUMS.txt`) em `bundle.json` (totalizando **9 extensões oficiais**: `json`, `sqlite`, `audio`, `eulibcurl`, `mqtt`, `lvgl`, `esp`, `image`, `crypto`).
-- Acionado `refresh-bundle.yml` sobre `v4.2.0-threaded.10` (sem nova tag).
+- Concluído **`refresh-bundle.yml`** (`run 52182929090`, **8/8 jobs verdes**, 1m37s) sobre `v4.2.0-threaded.10` (sem nova tag). Validado Bundle `linux-x64`: `SHA256SUMS.txt` OK, `LICENSE` preservado, `THIRD_PARTY_NOTICES.txt` com as 9 extensões, `libeucrypto.so` e `libeuimage.so` em **`GLIBC_2.34`**, smoke test zero-config (`SHA256_EMPTY` exato + `IMG_OK=1 W=4 H=4`).
 
 ## 2026-12-26
 

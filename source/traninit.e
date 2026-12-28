@@ -276,7 +276,7 @@ end ifdef
 
 	-- validate user supplied libraries (if necessary)
 	if dll_option then
-		if TX86_64  then
+		if TX86_64 or TARM64 then
 			-- special fPIC library used
 			user_pic_library = check_library( user_pic_library )
 		else

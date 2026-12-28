@@ -1795,11 +1795,20 @@ object and_bits(uintptr_t a, uintptr_t b)
 	return MAKE_UINT(a);
 }
 
+#ifdef EARM64
+static inline uintptr_t eu_dbl_to_uptr(eudouble d)
+{
+	return (d < 0.0L) ? (uintptr_t)(intptr_t)d : (uintptr_t)d;
+}
+#endif
+
 object Dand_bits(d_ptr a, d_ptr b)
 /* double a AND b */
 {
 #ifdef EARM
 	return and_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
+#elif defined(EARM64)
+	return and_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 #else
 	return and_bits( (uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
 #endif
@@ -1818,6 +1827,8 @@ object Dor_bits(d_ptr a, d_ptr b)
 {
 #ifdef EARM
 	return or_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
+#elif defined(EARM64)
+	return or_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 #else
 	return or_bits( (uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
 #endif
@@ -1836,6 +1847,8 @@ object Dxor_bits(d_ptr a, d_ptr b)
 {
 #ifdef EARM
 	return xor_bits(doubletouintptrdiscardhighbits(a->dbl), doubletouintptrdiscardhighbits(b->dbl));
+#elif defined(EARM64)
+	return xor_bits(eu_dbl_to_uptr(a->dbl), eu_dbl_to_uptr(b->dbl));
 #else
 	return xor_bits((uintptr_t)(a->dbl), (uintptr_t)(b->dbl));
 #endif
@@ -1854,6 +1867,8 @@ object Dnot_bits(d_ptr a)
 {
 #ifdef EARM
 	return not_bits(doubletouintptrdiscardhighbits(a->dbl));
+#elif defined(EARM64)
+	return not_bits(eu_dbl_to_uptr(a->dbl));
 #else
 	return not_bits((uintptr_t)(a->dbl));
 #endif

@@ -18,15 +18,21 @@ export constant IL_MAGIC = 79 -- indicates an IL file
 -- 11 -- (2.5 beta)
 -- 12 -- 3.0.0 Open Source, no encryption
 -- 13 -- 4.0 Added file_include, blocks, include_matrix, removed pixel, get_pixel
+-- 14 -- 4.2 Added F16B tag (246) for IEEE 754 binary128 (linux-arm64)
 
-export constant IL_VERSION = 13
+export constant IL_VERSION = 14
 
 export constant IL_START = "YTREWQ\n"
+
+-- Internal machine_func codes for binary128 IL serialization
+constant M_A_TO_F128 = 354,
+		 M_F128_TO_A = 355
 
 -- Compressed / Decompress Euphoria objects
 
 -- tags for various values:
 export constant
+		 F16B = 246,   -- 16-byte IEEE 754 binary128 f.p. number follows
 		 I2B  = 247,   -- 2-byte signed integer follows
 		 I3B  = 248,   -- 3-byte signed integer follows
 		 I4B  = 249,   -- 4-byte signed integer follows
@@ -40,7 +46,7 @@ export constant
 -- ranges for various sizes:
 export constant
 		 MIN1B = -2,  -- minimum integer value stored in one byte
-		 MAX1B = 244, -- maximum integer value (if no cache)
+		 MAX1B = 243, -- maximum integer value (if no cache)
 		 MIN2B = -power(2, 15),
 		 MAX2B =  power(2, 15)-1,
 		 MIN3B = -power(2, 23),
@@ -91,7 +97,11 @@ export function compress(object x)
 			if x = float64_to_atom( x4 ) then
 				return F8B & x4
 			else
-				return F10B & atom_to_float80( x )
+				ifdef ARM64 then
+					return F16B & machine_func(M_A_TO_F128, x)
+				elsedef
+					return F10B & atom_to_float80( x )
+				end ifdef
 			end if
 		end if
 
@@ -124,7 +134,7 @@ end function
 
 constant COMP_CACHE_SIZE = 64  -- power of 2: number of large integers to cache
 
-constant CACHE0 = 255-9-COMP_CACHE_SIZE -- just before cache
+constant CACHE0 = 255-10-COMP_CACHE_SIZE -- just before cache
 
 export integer max1b  -- maximum integer value to store in one byte
 max1b = CACHE0 + MIN1B
@@ -193,7 +203,11 @@ export procedure fcompress(integer f, object x)
 			if x = float64_to_atom( x4 ) then
 				puts(f, F8B & x4)
 			else
-				puts(f, F10B & atom_to_float80( x ) )
+				ifdef ARM64 then
+					puts(f, F16B & machine_func(M_A_TO_F128, x))
+				elsedef
+					puts(f, F10B & atom_to_float80( x ) )
+				end ifdef
 			end if
 		end if
 
@@ -311,6 +325,16 @@ export function fdecompress(integer c)
 								getc(current_db), getc(current_db),
 								getc(current_db), getc(current_db),
 								getc(current_db), getc(current_db)})
+	elsif c = F16B then
+		return machine_func(M_F128_TO_A, {
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db),
+								getc(current_db), getc(current_db)})
 	else
 		-- sequence
 		if c = S1B then
@@ -322,7 +346,7 @@ export function fdecompress(integer c)
 		for i = 1 to len do
 			-- inline the small integer case for greater speed on strings
 			c = getc(current_db)
-			if c < I2B then
+			if c < F16B then
 				if c <= CACHE0 then
 					s[i] = c + MIN1B
 

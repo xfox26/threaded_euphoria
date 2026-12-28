@@ -3,7 +3,7 @@ include std/utils.e
 
 -- true if running wine
 constant wine = not equal(getenv("WINELOADERNOEXEC"),-1)
-constant libm = iff(wine, 0, open_dll({"libm.so", "mscrv120.dll"}))
+constant libm = iff(wine, 0, open_dll({"libm.so.6", "libm.so", "mscrv120.dll"}))
 constant feclearexcept = iff(wine, -1, define_c_func(libm, "feclearexcept", {C_INT}, C_INT))
 constant feraiseexcept = iff(wine, -1, define_c_func(libm, "feraiseexcept", {C_INT}, C_INT))
 constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT}, C_INT))
@@ -14,7 +14,7 @@ public type fexcept_t(object s)
     end if
     for i = 1 to length(s) do
     	integer ef = s[i]
-    	if find(ef, "uozev") = 0 then
+    	if find(ef, "uozei") = 0 then
     		return 0
     	end if
     end for

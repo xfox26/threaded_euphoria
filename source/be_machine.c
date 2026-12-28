@@ -28,6 +28,7 @@
 
 #include "global.h"
 #include "alldefs.h"
+#include "be_float_conv.h"
 #include "execute.h"
 #include "version.h"
 #include "be_runtime.h"
@@ -1857,38 +1858,19 @@ object tick_rate(object x)
 
 #ifdef EARM
 void arm_float80_to_float64( unsigned char *a, unsigned char *b ){
-	int64_t exp_a, exp_b, sign;
-	int64_t mantissa_a, mantissa_b;
-
-	sign  = 0x80 == (a[9] & 0x80);
-	exp_a = (a[8] | ((a[9] & 0x7f) << 8 )) - 0x3fff; // IEEE854_LONG_DOUBLE_BIAS
-	// chop off most significant bit
-	mantissa_a = 0x7fffffffffffffffLL & *((int64_t*)a);
-	if( exp_a == 0x4000 && mantissa_a == 0 ){
-		if( sign ){
-			*((double*)b) = -INFINITY;
-		}
-		else{
-			*((double*)b) = INFINITY;
-		}
-		return;
-	}
-	exp_b = (exp_a + 0x3ff ); // IEEE754_DOUBLE_BIAS
-	mantissa_b = (mantissa_a >> (11));
-	
-	*((int64_t*)b) = (mantissa_b & 0x7fffffffffffffLL) | (exp_b << 52)  | (sign << 63);
+	double out = eu_f80_to_f64(a);
+	memcpy(b, &out, sizeof(out));
 }
 #endif
 
 static object float_to_atom(object x, int flen)
-/* convert a sequence of 4, 8 or 10 bytes in IEEE format to an atom */
+/* convert a sequence of 4, 8, 10 or 16 bytes in IEEE format to an atom */
 /* must avoid type casts from floating point values that may not be 8-byte aligned. */
 {
 	int len, i;
 	object_ptr obj_ptr;
 	union{
-		char   fbuff[10];
-		long double ldouble;
+		unsigned char fbuff[16];
 		double fdouble;
 		float  ffloat;
 	} convert;
@@ -1901,20 +1883,16 @@ static object float_to_atom(object x, int flen)
 		RTFatal("sequence has wrong length");
 	obj_ptr = s->base+1;
 	for (i = 0; i < len; i++) {
-		convert.fbuff[i] = (char)obj_ptr[i];
+		convert.fbuff[i] = (unsigned char)obj_ptr[i];
 	}
 	if (flen == 4)
 		d = (eudouble)convert.ffloat;
-	else if (flen == 8 ){
+	else if (flen == 8)
 		d = (eudouble)convert.fdouble;
-	}
-	else{
-		#if defined( EARM )
-			arm_float80_to_float64( (unsigned char*) &convert.fbuff, (unsigned char*)&d );
-		#else
-			d = (eudouble)convert.ldouble;
-		#endif
-	}
+	else if (flen == 10)
+		d = (eudouble)eu_f80_bytes_to_ld(convert.fbuff);
+	else
+		d = (eudouble)eu_f128_bytes_to_ld(convert.fbuff);
 	return NewDouble(d);
 }
 
@@ -1937,11 +1915,11 @@ static object fpsequence(unsigned char *fp, int len)
 }
 
 static object atom_to_float80(object x)
-/* convert an atom to a sequence of 10 bytes IEEE format */
+/* convert an atom to a sequence of 10 bytes x87 80-bit extended format */
 {
-	long double d;
-	int len;
-	len = 10;
+	long double d = 0.0L;
+	unsigned char buf[10];
+	int len = 10;
 
 	if (IS_ATOM_INT(x)) {
 		d = (long double)INT_VAL(x);
@@ -1951,7 +1929,37 @@ static object atom_to_float80(object x)
 	}
 	else
 		len = 0;
-	return fpsequence((uchar *)&d, len);
+	if (len) {
+		eu_ld_to_f80_bytes(d, buf);
+	}
+	return fpsequence(buf, len);
+}
+
+static object atom_to_float128(object x)
+/* convert an atom to a sequence of 16 bytes IEEE 754 binary128 format */
+{
+	long double d = 0.0L;
+	unsigned char buf[16];
+	int len = 16;
+
+	if (IS_ATOM_INT(x)) {
+		d = (long double)INT_VAL(x);
+	}
+	else if (IS_ATOM(x)) {
+		d = (long double) DBL_PTR(x)->dbl;
+	}
+	else
+		len = 0;
+	if (len) {
+#if LDBL_MANT_DIG == 113 && defined(__SIZEOF_LONG_DOUBLE__) && (__SIZEOF_LONG_DOUBLE__ == 16)
+		memcpy(buf, &d, 16);
+#else
+		unsigned char b10[10];
+		eu_ld_to_f80_bytes(d, b10);
+		eu_f80_to_f128_bytes(b10, buf);
+#endif
+	}
+	return fpsequence(buf, len);
 }
 
 
@@ -3462,6 +3470,12 @@ object machine(object opcode, object x)
 				
 			case M_F80_TO_A:
 				return float_to_atom( x, 10 );
+
+			case M_A_TO_F128:
+				return atom_to_float128( x );
+
+			case M_F128_TO_A:
+				return float_to_atom( x, 16 );
 			
 			case M_INFINITY: 
 				return NewDouble( (eudouble) INFINITY );

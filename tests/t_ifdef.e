@@ -128,6 +128,8 @@ elsifdef X86_64 then
 	test_equal("sizeof C_POINTER X86_64", 8, sizeof( C_POINTER ) )
 elsifdef ARM then
 	test_equal("sizeof C_POINTER ARM", 4, sizeof( C_POINTER ) )
+elsifdef ARM64 then
+	test_equal("sizeof C_POINTER ARM64", 8, sizeof( C_POINTER ) )
 elsedef
 	test_fail("no valid arch ifdef exists")
 end ifdef

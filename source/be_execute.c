@@ -578,8 +578,8 @@ static void do_poke2(object a, object top)
 		temp_dbl = DBL_PTR(top)->dbl;
 		if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 			RTFatal(POKE_LIMIT(2));
-#ifdef EARM
-			a = trunc( temp_dbl );
+#if defined(EARM) || defined(EARM64)
+			a = (intptr_t)trunc( temp_dbl );
 			*poke2_addr = (uint16_t) a;
 #else
 			*poke2_addr = (uint16_t) temp_dbl;
@@ -603,8 +603,8 @@ static void do_poke2(object a, object top)
 		
 				if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 					RTFatal( POKE_LIMIT(2) );
-#ifdef EARM
-				a = trunc( DBL_PTR(top)->dbl );
+#if defined(EARM) || defined(EARM64)
+				a = (intptr_t)trunc( DBL_PTR(top)->dbl );
 				*poke2_addr = (uint16_t) a;
 #else
 				*poke2_addr = (uint16_t) temp_dbl;
@@ -687,7 +687,7 @@ static void do_poke4(object a, object top)
 	eudouble temp_dbl;
 	s1_ptr s1;
 	object_ptr obj_ptr;
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 	int32_t tmp_int;
 #endif
 
@@ -714,7 +714,7 @@ static void do_poke4(object a, object top)
 		temp_dbl = DBL_PTR(top)->dbl;
 		if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 			RTFatal(POKE_LIMIT(4));
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 		if( temp_dbl < 0.0 ){
 			tmp_int = (int32_t) temp_dbl;
 		}
@@ -742,7 +742,7 @@ static void do_poke4(object a, object top)
 				temp_dbl = DBL_PTR(top)->dbl;
 				if (temp_dbl < MIN_BITWISE_DBL || temp_dbl > MAX_BITWISE_DBL)
 					RTFatal(POKE_LIMIT(4));
-#ifdef EARM
+#if defined(EARM) || defined(EARM64)
 				if( temp_dbl < 0.0 ){
 					tmp_int = (int32_t) temp_dbl;
 				}
@@ -5410,8 +5410,8 @@ void do_exec(intptr_t *start_pc)
 				}
 				else if (IS_ATOM(b)) {
 					/* no check for overflow here.. hmm*/
-#ifdef EARM
-					b = trunc( DBL_PTR(b)->dbl );
+#if defined(EARM) || defined(EARM64)
+					b = (intptr_t)trunc( DBL_PTR(b)->dbl );
 					*poke_addr = (uint8_t) b;
 #else
 					*poke_addr = (uint8_t) DBL_PTR(b)->dbl;
@@ -5429,8 +5429,8 @@ void do_exec(intptr_t *start_pc)
 						else if (IS_ATOM(b)) {
 							if (b == NOVALUE)
 								break;
-#ifdef EARM
-							b = trunc( DBL_PTR(b)->dbl );
+#if defined(EARM) || defined(EARM64)
+							b = (intptr_t)trunc( DBL_PTR(b)->dbl );
 							*poke_addr = (uint8_t) b;
 #else
 							*poke_addr = (uint8_t) DBL_PTR(b)->dbl;

@@ -511,6 +511,9 @@ struct char_cell {
 #define M_SOCK_SOCKET_NOSTRUCT 351
 #define M_SOCK_CONNECT_STACK  352
 #define M_SOCK_BIND_STACK     353
+/* Internal IEEE binary128 serialization helpers (source/compress.e) */
+#define M_A_TO_F128           354
+#define M_F128_TO_A           355
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

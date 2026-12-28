@@ -4,6 +4,27 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-28
+
+### Correção Crítica `linux-arm64` (`INS-070`): `F16B` (`binary128`), `float80`, `LONG64`, `EARM64`, `euc -dll` e `std/fenv.e`
+- **Causa raiz confirmada no Raspberry Pi 4 (`aarch64`, `sizeof(long double) = 16`, `LDBL_MANT_DIG = 113`):**
+  - `compress.e` serializava literais não-`float64`-exatos com `F10B` (`atom_to_float80`), copiando apenas os 10 bytes de mantissa; `be_decompress.c` e `be_machine.c:float_to_atom()` liam bytes não inicializados/fora dos limites da union.
+  - Afetava **não apenas `eui`**, mas também **notação científica no `euc`** (`scanner.e:1219` → `std/scinot.e:596` → `float80_to_atom()`, quebrando até `std/unittest.e` `1e-9`/`1e-12`), `std/serialize.e`, `std/convert.e`, `std/scinot.e` e `eub`/`eubind`/`eushroud`/`eudis`.
+- **Correções aplicadas:**
+  - **`source/be_float_conv.h` (novo):** conversões bit-a-bit portáteis `x87 float80 ↔ IEEE binary128 ↔ double` (fast path `memcpy` preservado quando `LDBL_MANT_DIG == 64`).
+  - **`source/compress.e`, `source/be_decompress.c`, `source/be_machine.c`, `source/execute.h`:** nova tag `F16B = 246` com ajuste `CACHE0 = 181` / `MAX1B = 243` e `IL_VERSION = 14` (evita colisão com slot 64 do cache), opcodes internos `M_A_TO_F128` (`354`) / `M_F128_TO_A` (`355`), `F16B` lossless em `ARM64`, e `float_to_atom`/`atom_to_float80` seguros em todas as arquiteturas.
+  - **`source/emit.e` (`1218, 1227, 1332`):** incluído `IARM64 or TARM64` para que `poke_long`/`peek_longs`/`peek_longu` sejam 64-bit em `linux-arm64`.
+  - **`source/be_execute.c`, `source/be_runtime.c`, `source/compile.e`:** estendidos guards `#if defined(EARM)` para `EARM64` (e `defined(__aarch64__) || defined(__arm__)` em `compile.e`, pois `euc` não passa `-DEARM64` ao compilar código de usuário) corrigindo casts float negativo → unsigned int (`fcvtzu` satura em `0`) em `poke*` e `D*_bits`.
+  - **`source/traninit.e:279`:** adicionado `or TARM64` na seleção de `user_pic_library` (`euc -dll`).
+  - **`include/std/fenv.e:6,17`:** priorizado `"libm.so.6"` antes de `"libm.so"` (linker script no Debian) e corrigido typo `"uozev"` → `"uozei"`.
+  - **Testes:** adicionado suporte `ARM64` em `tests/t_ifdef.e`, `tests/t_machine_info.e` e `tests/t_dep.e` (shellcode AArch64 `scvtf`/`fmul`/`ret`, 12 bytes).
+- **Validação (hardware real Raspberry Pi 4 + Host):**
+  - Recompilados `eubin`, `linux-arm64`, `linux-x64` e `windows-x64`.
+  - Pi 4 (`aarch64`): `repro_fp2.ex` 100% exato em `eui`, `euc` e `eubind+eub` (`100 x os:sleep(0.01) = 1.010s`); demo `mdns-discovery` iniciou e permaneceu ouvindo queries mDNS reais; `euc -dll` (`libtest_arm64.so`) carregou via `open_dll()` retornando `3.02`; suíte `eui` completa subiu de **77% → 90%** (48 → 21 falhas); suíte `euc` direcionada subiu de **5/20 → 18/20** (`t_machine.e` `RC=0`, `t_memory.e` `poke_long`/`peek_longu` corrigidos, 15/15 threads+FFI OK).
+  - Host `linux-x64`: `eutest` **25/26** (única falha: `euc t_memory.e` pré-existente).
+  - `windows-x64`: `eui.exe -batch` **10/11** (`t_dep.e` por path UNC `dep3.e`).
+- **Achados pré-existentes registrados (fora do escopo):** `0xffffffff + power(2,32)*0xffffffff = -1` no `euc` em `x64` e `arm64`; `t_map.e` em `binary128` (`1e100+999e90` vs `scinot.e` 64-bit e `SM_RAW` via `atom_to_float80`).
+
 ## 2026-12-27
 
 ### Refresh do Bundle `v4.2.0-threaded.10` — Inclusão de `eu-crypto v0.1.0` (9 Extensões Oficiais!)

@@ -10,6 +10,7 @@
 
 #include "alldefs.h"
 #include "be_alloc.h"
+#include "be_float_conv.h"
 #include "be_runtime.h"
 
 #include "be_tls.h"
@@ -18,8 +19,8 @@
 // Compressed format of Euphoria objects
 //
 // First byte:
-//          0..246  // immediate small integer, -9 to 237
-					// since small negative integers -9..-1 might be common
+//          0..245  // immediate small integer, -2 to 243
+#define F16B 246   // 16-byte IEEE 754 binary128 f.p. number follows
 #define I2B  247   // 2-byte signed integer follows
 #define I3B  248   // 3-byte signed integer follows
 #define I4B  249   // 4-byte signed integer follows
@@ -38,7 +39,7 @@
 
 object decompress(uintptr_t c)
 // read a compressed Euphoria object
-// if c is set, then c is not <= 248    
+// if c is set, then c is not <= 245    
 {
 	s1_ptr s;
 	object_ptr obj_ptr;
@@ -47,11 +48,11 @@ object decompress(uintptr_t c)
 	int64_t i8;
 	float f;
 	double d;
-	long double ld;
+	unsigned char fpbuf[16];
 	
 	if (c == 0) {
 		c = *string_ptr++;
-		if (c < I2B) {
+		if (c < F16B) {
 			return c + MIN1B;
 		}
 	}
@@ -92,19 +93,14 @@ object decompress(uintptr_t c)
 		return NewDouble((eudouble)d);
 	}
 	else if ( c == F10B ) {
-		// long doubles may be greater than or less than 10
-		// example: x86-64 GCC Linux  : sizeof(long double) = 16
-		// example: x86-64 GCC Windows: sizeof(long double) = 12
-		// example:    ARM GCC Linux  : sizeof(long double) = 8		
-		// We shouldn't copy more than the data space available to ld,
-		// but we shouldn't advance the string pointer more than 10 as 
-		// the data stored here always only occupies exactly 10 bytes.
-		memcpy((void*)&ld, (void*)string_ptr, 
-			(10 <= sizeof(long double)) ? 10 : sizeof(long double));
-		// FIXME:  Must convert the 80-bit value to 64-bit for versions that do not
-		// have 80-bit long doubles.
+		memcpy(fpbuf, (void*)string_ptr, 10);
 		string_ptr += 10;
-		return NewDouble( ld );
+		return NewDouble((eudouble)eu_f80_bytes_to_ld(fpbuf));
+	}
+	else if ( c == F16B ) {
+		memcpy(fpbuf, (void*)string_ptr, 16);
+		string_ptr += 16;
+		return NewDouble((eudouble)eu_f128_bytes_to_ld(fpbuf));
 	}
 	
 	else {
@@ -122,7 +118,7 @@ object decompress(uintptr_t c)
 		for (i = 1; i <= len; i++) {
 			// inline small integer for greater speed on strings
 			c = *string_ptr++;
-			if (c < I2B) {
+			if (c < F16B) {
 				*obj_ptr = c + MIN1B;
 			}
 			else {

@@ -1215,7 +1215,7 @@ export procedure emit_op(integer op)
 		assignable = FALSE  -- need to update current_sequence like in RHS_SUBS
 
 	case PEEK_LONGS then
-		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64) then
+		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64 or IARM64 or TARM64) then
 			op = PEEK4S
 		else
 			op = PEEK8S
@@ -1224,7 +1224,7 @@ export procedure emit_op(integer op)
 		cont11ii(op, TRUE )
 		
 	case PEEK_LONGU then
-		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64) then
+		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64 or IARM64 or TARM64) then
 			op = PEEK4U
 		else
 			op = PEEK8U
@@ -1329,7 +1329,7 @@ export procedure emit_op(integer op)
 
 	-- 2 inputs, 0 outputs
 	case POKE_LONG then
-		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64) then
+		if IWINDOWS or TWINDOWS or not (IX86_64 or TX86_64 or IARM64 or TARM64) then
 			op = POKE4
 		else
 			op = POKE8

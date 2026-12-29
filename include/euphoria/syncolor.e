@@ -30,14 +30,17 @@ integer NORMAL_COLOR,
 		COMMENT_COLOR,
 		KEYWORD_COLOR,
 		BUILTIN_COLOR,
-		STRING_COLOR
+		STRING_COLOR,
+		THREAD_COLOR,
+		thread_color_explicit = 0
 
 sequence BRACKET_COLOR
 
 enum
 	S_TOKENIZER,
 	S_BRACKET_LEVEL,
-	S_KEEP_NEWLINES
+	S_KEEP_NEWLINES,
+	S_KEEP_THREAD_SYMBOLS
 
 --****
 -- === Routines
@@ -56,6 +59,12 @@ public procedure set_colors(sequence pColorList)
 				KEYWORD_COLOR  = pColorList[i][2]
 			case "BUILTIN" then
 				BUILTIN_COLOR  = pColorList[i][2]
+				if not thread_color_explicit then
+					THREAD_COLOR = BUILTIN_COLOR
+				end if
+			case "THREAD" then
+				THREAD_COLOR = pColorList[i][2]
+				thread_color_explicit = 1
 			case "STRING" then
 				STRING_COLOR  = pColorList[i][2]
 			case "BRACKET" then
@@ -72,32 +81,14 @@ public procedure init_class()
 	COMMENT_COLOR = #FF0055
 	KEYWORD_COLOR = #0000FF
 	BUILTIN_COLOR = #FF00FF
+	THREAD_COLOR  = BUILTIN_COLOR
+	thread_color_explicit = 0
 	STRING_COLOR  = #00A033
 	BRACKET_COLOR = {NORMAL_COLOR, #993333, #0000FF, #5500FF, #00FF00}
 
 end procedure
 
 constant DONT_CARE = -1  -- any color is ok - blanks, tabs
-
-sequence line           -- the line being processed
-sequence color_segments -- the value returned
-sequence linebuf = "" -- a buffer for same color segments of a line
-integer current_color, seg -- token of current segment of line
-
-procedure seg_flush(integer new_color)
--- if the color must change,
--- add the current color segment to the sequence
--- and start a new segment
-	if new_color != current_color then
-		if current_color != DONT_CARE then
-			color_segments = append(color_segments,
-					{current_color, linebuf})
-			linebuf = ""
-		end if
-		current_color = new_color
-	end if
-	linebuf &= line[seg][tokenize:TDATA]
-end procedure
 
 function default_state(atom token = 0)
 	if not token then
@@ -106,7 +97,8 @@ function default_state(atom token = 0)
 	return {
 		token, -- S_TOKENIZER
 		0,  -- S_BRACKET_LEVEL
-		0  -- S_KEEP_NEWLINES
+		0,  -- S_KEEP_NEWLINES
+		1   -- S_KEEP_THREAD_SYMBOLS
 	}
 end function
 
@@ -144,11 +136,14 @@ public procedure reset(atom state = g_state)
 	atom token = eumem:ram_space[state][S_TOKENIZER]
 	tokenize_reset(token)
 	eumem:ram_space[state] = default_state(token)
-	eumem:ram_space[state] = default_state()
 end procedure
 
 public procedure keep_newlines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][S_KEEP_NEWLINES] = val
+end procedure
+
+public procedure keep_thread_symbols(integer val = 1, atom state = g_state)
+	eumem:ram_space[state][S_KEEP_THREAD_SYMBOLS] = val
 end procedure
 
 
@@ -178,9 +173,10 @@ end procedure
 -- after coloring the previous line.
 
 public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0)
-	integer class, last, i
-	sequence word, c
+	integer class, new_color
+	sequence c
 	atom token = eumem:ram_space[state][S_TOKENIZER]
+	integer keep_threads = eumem:ram_space[state][S_KEEP_THREAD_SYMBOLS]
 
 	tokenize:keep_builtins(,token)
 	tokenize:keep_keywords(,token)
@@ -190,54 +186,22 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 	tokenize:string_numbers(,token)
 	tokenize:return_literal_string(,token)
 	tokenize:string_strip_quotes(0,token)
+	tokenize:keep_thread_routines(keep_threads, token)
+	tokenize:keep_thread_constants(keep_threads, token)
 
-	line = tokenize:tokenize_string(pline, token, 0, multi)
-	-- TODO error checking?
-	line = line[1]
-	current_color = DONT_CARE
-	seg = 1
-	color_segments = {}
+	sequence tok_result = tokenize:tokenize_string(pline, token, 0, multi)
+	sequence line = tok_result[1]
+	integer current_color = DONT_CARE
+	sequence linebuf = ""
+	sequence color_segments = {}
+	integer seg = 1
 
-	while 1 do
-		if seg > length(line) then
-			exit
-		end if
-
+	while seg <= length(line) do
 		c = line[seg]
 		class = c[tokenize:TTYPE]
 
 		if class = tokenize:T_WHITE then
-			linebuf &= c[tokenize:TDATA]-- continue with current color
-		elsif class = tokenize:T_KEYWORD then
-			seg_flush(KEYWORD_COLOR)
-
-		elsif class = tokenize:T_BUILTIN then
-			seg_flush(KEYWORD_COLOR)
-
-		elsif class = tokenize:T_IDENTIFIER then
-			seg_flush(NORMAL_COLOR)
-
-		elsif class = tokenize:T_LPAREN or class = tokenize:T_RPAREN or
-		class = tokenize:T_LBRACKET or class = tokenize:T_RBRACKET or
-		class = tokenize:T_LBRACE or class = tokenize:T_RBRACE then
-			if class = tokenize:T_LPAREN or class = tokenize:T_LBRACKET or
-			class = tokenize:T_LBRACE then
-				eumem:ram_space[state][S_BRACKET_LEVEL] += 1
-			end if
-
-			if eumem:ram_space[state][S_BRACKET_LEVEL] >= 1 and
-			   eumem:ram_space[state][S_BRACKET_LEVEL] <= length(BRACKET_COLOR)
-			then
-				seg_flush(BRACKET_COLOR[eumem:ram_space[state][S_BRACKET_LEVEL]])
-			else
-				seg_flush(NORMAL_COLOR)
-			end if
-
-			if class = tokenize:T_RPAREN or class = tokenize:T_RBRACKET or
-			class = tokenize:T_RBRACE then
-				eumem:ram_space[state][S_BRACKET_LEVEL] -= 1
-			end if
-
+			linebuf &= c[tokenize:TDATA] -- continue with current color
 		elsif class = tokenize:T_NEWLINE then
 			if eumem:ram_space[state][S_KEEP_NEWLINES] then
 				-- continue with current color
@@ -248,18 +212,54 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 				end if
 			end if
 			exit  -- end of line
-
 		elsif class = tokenize:T_EOF then
 			exit  -- end of line
-
-		elsif class = tokenize:T_COMMENT then
-			seg_flush(COMMENT_COLOR)
-
-		elsif class = tokenize:T_STRING or class = tokenize:T_CHAR then
-			seg_flush(STRING_COLOR)
-
 		else
-			seg_flush(NORMAL_COLOR)
+			if class = tokenize:T_KEYWORD then
+				new_color = KEYWORD_COLOR
+			elsif class = tokenize:T_BUILTIN then
+				new_color = BUILTIN_COLOR
+			elsif class = tokenize:T_THREAD_ROUTINE or class = tokenize:T_THREAD_CONSTANT then
+				new_color = THREAD_COLOR
+			elsif class = tokenize:T_IDENTIFIER then
+				new_color = NORMAL_COLOR
+			elsif class = tokenize:T_LPAREN or class = tokenize:T_RPAREN or
+			class = tokenize:T_LBRACKET or class = tokenize:T_RBRACKET or
+			class = tokenize:T_LBRACE or class = tokenize:T_RBRACE then
+				if class = tokenize:T_LPAREN or class = tokenize:T_LBRACKET or
+				class = tokenize:T_LBRACE then
+					eumem:ram_space[state][S_BRACKET_LEVEL] += 1
+				end if
+
+				integer blevel = eumem:ram_space[state][S_BRACKET_LEVEL]
+				if blevel >= 1 and blevel <= length(BRACKET_COLOR) then
+					new_color = BRACKET_COLOR[blevel]
+				else
+					new_color = NORMAL_COLOR
+				end if
+
+				if class = tokenize:T_RPAREN or class = tokenize:T_RBRACKET or
+				class = tokenize:T_RBRACE then
+					if blevel > 0 then
+						eumem:ram_space[state][S_BRACKET_LEVEL] = blevel - 1
+					end if
+				end if
+			elsif class = tokenize:T_COMMENT then
+				new_color = COMMENT_COLOR
+			elsif class = tokenize:T_STRING or class = tokenize:T_CHAR then
+				new_color = STRING_COLOR
+			else
+				new_color = NORMAL_COLOR
+			end if
+
+			if new_color != current_color then
+				if current_color != DONT_CARE then
+					color_segments = append(color_segments, {current_color, linebuf})
+					linebuf = ""
+				end if
+				current_color = new_color
+			end if
+			linebuf &= c[tokenize:TDATA]
 		end if
 		seg += 1
 	end while
@@ -269,10 +269,7 @@ public function SyntaxColor(sequence pline, atom state=g_state, multiline_token 
 		current_color = NORMAL_COLOR
 	end if
 
-	sequence ret = linebuf
-	linebuf = ""
-	return append(color_segments, {current_color, ret})
+	return append(color_segments, {current_color, linebuf})
 end function
 
-new()
 init_class()

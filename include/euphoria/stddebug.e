@@ -31,9 +31,11 @@ include std/net/common.e
 include std/net/dns.e
 include std/net/http.e
 include std/os.e
+include std/parallel.e
 include std/pipeio.e
 include std/pretty.e
 include std/primes.e
+include std/process.e
 include std/regex.e
 include std/safe.e
 include std/search.e
@@ -44,8 +46,11 @@ include std/socket.e
 include std/sort.e
 include std/stack.e
 include std/stats.e
+include std/syncmap.e
 include std/task.e
 include std/text.e
+include std/thread.e
+include std/try.e
 include std/types.e
 --include std/unicode.e
 include std/unittest.e

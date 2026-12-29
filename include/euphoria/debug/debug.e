@@ -12,6 +12,7 @@ without trace
 -- <<LEVELTOC level=2 depth=4>>
 
 constant M_CALL_STACK = 103
+constant M_THREAD_SELF = 304
 
 --****
 -- === Call Stack Constants
@@ -67,8 +68,25 @@ end type
 
 --**
 -- Description:
+-- Returns the calling thread's native Threaded Euphoria ID.
+-- On older Euphoria runtimes without native threads, returns 0.
+--
+-- Returns:
+-- An **atom** identifying the current thread.
+public function thread_id()
+	ifdef EU4_2 then
+		return machine_func( M_THREAD_SELF, {} )
+	elsedef
+		return 0
+	end ifdef
+end function
+
+--**
+-- Description:
 -- Returns information about the call stack of the code currently running.
--- 
+-- Note that under Threaded Euphoria, each OS thread maintains its own isolated
+-- call stack; use [[:thread_id]] to identify which thread produced the stack.
+--
 -- Returns:
 -- A sequence where each element represents one level in the call stack.  See the
 -- [[:Call Stack Constants]] for constants that can be used to access the call stack
@@ -195,7 +213,10 @@ end type
 -- Description:
 -- Initializes an external debugger.  It can also be called
 -- from a debugger compiled into a DLL / SO.
--- 
+--
+-- Under Threaded Euphoria, the returned symbol table and line table belong
+-- to the thread that calls this routine (typically the main thread).
+--
 -- Parameters:
 -- # ##init_ptr## : The result of ##[[:machine_func]]( M_INIT_DEBUGGER, {} )##.
 public procedure initialize_debugger( atom init_ptr )
@@ -257,6 +278,9 @@ public procedure set_debug_rid( DEBUG_ROUTINE rtn, integer rid )
 end procedure
 
 public function read_object( atom sym )
+	if sym = 0 or read_object_cid = -1 then
+		return 0
+	end if
 	return c_func( read_object_cid, { sym } )
 end function
 
@@ -281,6 +305,9 @@ public function get_current_line()
 end function
 
 public function symbol_lookup( sequence name, integer line = get_current_line(), atom pc = get_pc() )
+	if symbol_table = 0 or line <= 0 or RTLookup_cid = -1 then
+		return 0
+	end if
 	atom name_ptr = allocate_string( name, 1 )
 	
 -- 	symtab_ptr RTLookup(char *name, int file, intptr_t *pc, symtab_ptr routine, int stlen, unsigned long current_line )
@@ -288,10 +315,16 @@ public function symbol_lookup( sequence name, integer line = get_current_line(),
 end function
 
 public function get_pc()
+	if get_pc_cid = -1 then
+		return 0
+	end if
 	return c_func( get_pc_cid, {} )
 end function
 
 public function is_novalue( atom sym_ptr )
+	if sym_ptr = 0 or is_novalue_cid = -1 then
+		return 1
+	end if
 	return c_func( is_novalue_cid, { sym_ptr } )
 end function
 
@@ -335,6 +368,9 @@ public function get_file_line( integer line )
 end function
 
 public function get_next( atom sym )
+	if sym = 0 then
+		return 0
+	end if
 	return peek_pointer( sym + ST_NEXT )
 end function
 
@@ -347,14 +383,21 @@ public function is_variable( atom sym_ptr )
 end function
 
 public function get_parameter_syms( atom rtn_sym )
+	if rtn_sym = 0 then
+		return {}
+	end if
 	integer param_count = peek4u( rtn_sym + ST_NUM_ARGS )
-	sequence syms = repeat( 0, param_count )
+	sequence syms = {}
 	atom next_sym = peek_pointer( rtn_sym + ST_NEXT )
 	for i = 1 to param_count do
-		while peek( next_sym + ST_SCOPE ) != 3 do -- SC_PRIVATE = 3
+		while next_sym != 0 and peek( next_sym + ST_SCOPE ) != 3 do -- SC_PRIVATE = 3
 			next_sym = peek_pointer( next_sym + ST_NEXT )
 		end while
-		syms[i] = next_sym
+		if next_sym = 0 then
+			exit
+		end if
+		syms = append( syms, next_sym )
+		next_sym = peek_pointer( next_sym + ST_NEXT )
 	end for
 	return syms
 end function

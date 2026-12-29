@@ -4,6 +4,18 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-29
+
+### Modernização de `include/euphoria/*` (Opção A) e correção de `SIGSEGV` em `be_debug.c`
+- **`include/euphoria/keywords.e` (Opção A):** adicionados os 4 builtins do compilador que faltavam (`find_from`, `match_from`, `profile`, `warning`) em `builtins` (espelhando `source/keylist.e`), e criadas as constantes separadas `thread_routines` (72 rotinas de `std/thread.e`, `std/try.e`, `std/parallel.e`, `std/process.e`) e `thread_constants` (22 constantes de `std/thread.e`, `std/try.e`, `std/process.e`).
+- **`include/euphoria/tokenize.e`:** adicionados `T_THREAD_ROUTINE`/`T_THREAD_CONSTANT` (após `T_TEXT`, preservando enum legado) com opt-in `keep_thread_routines()`/`keep_thread_constants()` (default `FALSE`), `LAST_MULTI` movido para `state` (preservando `last_multiline_token()` sem argumentos), corrigidos `==` (antes `T_PLUS`), `scan_prefixed_number()` (validação por base + prefixos `'!'`/`'@'`/`'#'` para `convert:to_number`), notação científica com `string_numbers(1)`, `error_string()`, `hex_string()` (`%c`), `token_names` (`T_TEXT` + tokens thread), detecção de `"""` e reset de `SUBSCRIPT`/`INCLUDE_NEXT`/`Token` em `tokenize_string()`.
+- **`include/euphoria/syncolor.e`:** corrigida alocação duplicada em `reset()`, removido `new()` solto no carregamento, corrigido uso de `BUILTIN_COLOR` para `T_BUILTIN`, adicionado `THREAD_COLOR` (acompanha `BUILTIN_COLOR` por padrão para manter `demo/eprint.ex` e `source/syncolor.e` seguros, sobrescrevível via `set_colors({{"THREAD", ...}})`) + `keep_thread_symbols()` (default `1`), `S_BRACKET_LEVEL` limitado a `>= 0` e variáveis de buffer tornadas locais de `SyntaxColor()`.
+- **`include/euphoria/stddebug.e`:** incluídos `std/parallel.e`, `std/process.e`, `std/syncmap.e`, `std/thread.e` e `std/try.e`.
+- **`include/euphoria/debug/debug.e` e `source/be_debug.c`:** adicionado `debug:thread_id()` (`M_THREAD_SELF` 304 sob `EU4_2`), corrigido loop de `get_parameter_syms()` (faltava avançar `next_sym`), adicionadas proteções contra ponteiro nulo/não inicializado e corrigido **bug real de `SIGSEGV`** em `be_debug.c:eu_call_stack()` quando chamado em worker threads (`while (stack_top > stack + 3)` + `if (new_pc == NULL) break;`).
+- **Testes de regressão (`tests/t_tokenize.e`, `tests/t_syncolor.e`):** validados **100%** em `linux-x64` (`eui` + `euc`), `windows-x64` (`eui.exe -batch`) e **Raspberry Pi 4 (`aarch64` via `ssh nas`)** — no Pi 4, o `eui` pré-correção reproduziu `26/27` em `t_syncolor.e` e o `eui` recompilado passou `27/27`, com `euc` também 100% verde.
+
+---
+
 ## 2026-12-28
 
 ### Release `v4.2.0-threaded.11` (`dbe55e13`) + Refresh Bundle `eu-web v0.2.1`

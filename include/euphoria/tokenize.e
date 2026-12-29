@@ -79,6 +79,8 @@ public enum
 	T_WHITE,
 	T_BUILTIN,
 	T_TEXT,
+	T_THREAD_ROUTINE,
+	T_THREAD_CONSTANT,
 	--****
 	-- === T_NUMBER formats and T_types
 	TF_HEX = 1,
@@ -166,7 +168,7 @@ end procedure
 --
 
 public function error_string(integer err)
-	if err >= ERR_OPEN and err <= ERR_EOF then
+	if err >= ERR_OPEN and err <= length(ERROR_STRING) then
 		return ERROR_STRING[err]
 	else
 		return ""
@@ -182,12 +184,16 @@ function default_state()
 		FALSE, --ID_BUILTIN
 		TRUE, --ID_KEYWORD
 		FALSE, --LITERAL_STRING
-		FALSE --STRING_KEEP_QUOTES
+		FALSE, --STRING_KEEP_QUOTES
+		FALSE, --ID_THREAD_ROUTINES
+		FALSE, --ID_THREAD_CONSTANTS
+		0 --LAST_MULTI
 	}
 end function
 
 atom g_state = eumem:malloc()
 eumem:ram_space[g_state] = default_state()
+atom g_last_state = g_state
 
 --**
 -- Create a new tokenizer state
@@ -227,7 +233,28 @@ DELETE_WHITE,
 ID_BUILTIN,
 ID_KEYWORD,
 LITERAL_STRING,
-STRING_KEEP_QUOTES
+STRING_KEEP_QUOTES,
+ID_THREAD_ROUTINES,
+ID_THREAD_CONSTANTS,
+LAST_MULTI
+
+--**
+-- Specify whether to identify Threaded Euphoria stdlib routines specially or not
+--
+-- default is FALSE
+
+public procedure keep_thread_routines(integer val = 1, atom state = g_state)
+	eumem:ram_space[state][ID_THREAD_ROUTINES] = val
+end procedure
+
+--**
+-- Specify whether to identify Threaded Euphoria stdlib constants specially or not
+--
+-- default is FALSE
+
+public procedure keep_thread_constants(integer val = 1, atom state = g_state)
+	eumem:ram_space[state][ID_THREAD_CONSTANTS] = val
+end procedure
 
 --**
 -- Specify whether to identify builtins specially or not
@@ -329,6 +356,14 @@ end type
 
 type uHex_Char(object c)
 	return integer(c) and ('A' <= c) and (c <= 'F')
+end type
+
+type Bin_Char(object c)
+	return integer(c) and (c = '0' or c = '1' or c = '_')
+end type
+
+type Oct_Char(object c)
+	return integer(c) and ((('0' <= c) and (c <= '7')) or (c = '_'))
 end type
 
 type lHex_Char(object c)
@@ -434,7 +469,7 @@ function scan_multicomment(atom state = g_state, multiline_token multi = 0)
 	
 	while 1 do
 		if (Look = io:EOF) then
-			last_multi = TF_COMMENT_MULTIPLE
+			eumem:ram_space[state][LAST_MULTI] = TF_COMMENT_MULTIPLE
 			return TRUE 
 		end if
 
@@ -526,21 +561,11 @@ public type multiline_token( object mlt )
 	return 0
 end type
 
-multiline_token last_multi = 0
-
---**
---
--- Returns:
--- One of 0, TF_COMMENT_MULTIPLE, TF_STRING_BACKTICK, TF_STRING_TRIPLE.
---
--- Comments:
--- After calling ##[[:tokenize_string]]##, this function will return a value of 0
--- if the line did not end in the middle of a multiline construct, or the value
--- for the respective token. This is meant to facilitate proper tokenizing of
--- individual lines of code.
-
-public function last_multiline_token()
-	return last_multi
+public function last_multiline_token(atom state = 0)
+	if state = 0 then
+		state = g_last_state
+	end if
+	return eumem:ram_space[state][LAST_MULTI]
 end function
 
 function raw_string( sequence delimiter, atom state, multiline_token multi = 0 )
@@ -569,7 +594,7 @@ function raw_string( sequence delimiter, atom state, multiline_token multi = 0 )
 			if not multi then
 				Token[TDATA] = delimiter & Token[TDATA]
 			end if
-			last_multi = Token[TFORM]
+			eumem:ram_space[state][LAST_MULTI] = Token[TFORM]
 		else
 			if multi then
 				Token[TDATA] = Token[TDATA] & delimiter
@@ -577,6 +602,8 @@ function raw_string( sequence delimiter, atom state, multiline_token multi = 0 )
 				Token[TDATA] = delimiter & Token[TDATA] & delimiter
 			end if
 		end if
+	elsif Look = io:EOF then
+		eumem:ram_space[state][LAST_MULTI] = Token[TFORM]
 	end if
 	
 	return TRUE
@@ -590,7 +617,7 @@ function scan_string(atom state = g_state)
 		return FALSE 
 	end if
 
-	if sti + 3 < length(source_text) then
+	if sti + 2 <= length(source_text) then
 		if equal(source_text[sti .. sti + 2], "\"\"\"") then
 			-- Got a raw string
 			sti += 2
@@ -766,6 +793,20 @@ function scan_number(atom state = g_state)
 				scan_char(state)
 			end while
 		end if
+
+		if (Look = 'e' or Look = 'E') then
+			integer nxt = lookahead(1, state)
+			if Digit_Char(nxt) or ((nxt = '+' or nxt = '-') and Digit_Char(lookahead(2, state))) then
+				Token[TFORM] = TF_ATOM
+				scan_char(state)
+				if Look = '+' or Look = '-' then
+					scan_char(state)
+				end if
+				while Digit_Char(Look) do
+					scan_char(state)
+				end while
+			end if
+		end if
 		
 		Token[TDATA] = source_text[startSti .. sti - 1]
 	else
@@ -808,7 +849,15 @@ function scan_prefixed_number(atom state = g_state)
 	end if
 
 	integer firstCh = lookahead(2, state)
-	if Digit_Char(firstCh) or Hex_Char(firstCh) then
+	integer validFirst = 0
+	switch pfxCh do
+		case 'b' then validFirst = Bin_Char(firstCh)
+		case 't' then validFirst = Oct_Char(firstCh)
+		case 'd' then validFirst = Digit_Char(firstCh)
+		case 'x' then validFirst = Hex_Char(firstCh)
+	end switch
+
+	if validFirst then
 		integer startSti = sti
 
 		scan_char(state) -- skip the leading zero
@@ -818,18 +867,36 @@ function scan_prefixed_number(atom state = g_state)
 
 		if pfxCh = 'x' then
 			Token[TFORM] = TF_HEX
+			while Hex_Char(Look) do
+				scan_char(state)
+			end while
+		elsif pfxCh = 'b' then
+			Token[TFORM] = TF_INT
+			while Bin_Char(Look) do
+				scan_char(state)
+			end while
+		elsif pfxCh = 't' then
+			Token[TFORM] = TF_INT
+			while Oct_Char(Look) do
+				scan_char(state)
+			end while
 		else
 			Token[TFORM] = TF_INT
+			while Digit_Char(Look) do
+				scan_char(state)
+			end while
 		end if
-
-		while Hex_Char(Look) or Digit_Char(Look) do
-			scan_char(state)
-		end while
 
 		if eumem:ram_space[state][STRING_NUMBERS] then
 			Token[TDATA] = source_text[startSti .. sti - 1]
 		else
-			Token[TDATA] = convert:to_number(source_text[startSti + 2 .. sti - 1])
+			sequence digits = source_text[startSti + 2 .. sti - 1]
+			switch pfxCh do
+				case 'b' then Token[TDATA] = convert:to_number('!' & digits)
+				case 't' then Token[TDATA] = convert:to_number('@' & digits)
+				case 'x' then Token[TDATA] = convert:to_number('#' & digits)
+				case else     Token[TDATA] = convert:to_number(digits)
+			end switch
 		end if
 
 		return TRUE
@@ -854,7 +921,7 @@ function hex_string(sequence textdata, integer string_type)
 		case 'U' then
 			maxnibbles = 8
 		case else
-			printf(2, "tokenize.e: Unknown base code '%s', ignored.\n", {string_type})
+			printf(2, "tokenize.e: Unknown base code '%c', ignored.\n", {string_type})
 	end switch
 
 	string_text = ""
@@ -976,10 +1043,12 @@ function scan_identifier(atom state = g_state)
 		if equal(Token[TDATA],"include") then
 			INCLUDE_NEXT = TRUE
 		end if
-	end if
-
-	if find(Token[TDATA],builtins) and eumem:ram_space[state][ID_BUILTIN] then
+	elsif find(Token[TDATA],builtins) and eumem:ram_space[state][ID_BUILTIN] then
 		Token[TTYPE] = T_BUILTIN
+	elsif eumem:ram_space[state][ID_THREAD_ROUTINES] and find(Token[TDATA], thread_routines) then
+		Token[TTYPE] = T_THREAD_ROUTINE
+	elsif eumem:ram_space[state][ID_THREAD_CONSTANTS] and find(Token[TDATA], thread_constants) then
+		Token[TTYPE] = T_THREAD_CONSTANT
 	end if
 
 	return TRUE
@@ -1053,7 +1122,7 @@ procedure next_token(atom state = g_state)
 			-- must check before T_PERIOD
 			SUBSCRIPT -= 1 -- pop subscript stack counter
 
-		elsif (Look = '=') and (Token[TTYPE] <= T_SINGLE_OPS) then
+		elsif (Look = '=') and (Token[TTYPE] < T_SINGLE_OPS) then
 			-- is a valid double op
 			-- double operators: += -= *= /= etc..
 			Token[TTYPE] -= T_DOUBLE_OPS - 3
@@ -1157,7 +1226,10 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 	ERR = FALSE
 	ERR_LNUM = 0
 	ERR_LPOS = 0
-	last_multi = 0
+	SUBSCRIPT = 0
+	INCLUDE_NEXT = FALSE
+	g_last_state = state
+	eumem:ram_space[state][LAST_MULTI] = 0
 	
 	tokens = {}
 
@@ -1170,10 +1242,7 @@ public function tokenize_string(sequence code, atom state = g_state, integer sto
 	LPos = 1
 	sti = 1
 	Look = source_text[sti]
-	Token[TTYPE] = io:EOF
-	Token[TDATA] = ""
-	Token[TLNUM] = 1
-	Token[TLPOS] = 1
+	Token = { io:EOF, "", 1, 1, 0 }
 
 	if multi then
 		sti = 0
@@ -1253,7 +1322,8 @@ public constant token_names = {
 	"T_IDENTIFIER", "T_KEYWORD", "T_PLUSEQ", "T_MINUSEQ", "T_MULTIPLYEQ", "T_DIVIDEEQ", "T_LTEQ", 
 	"T_GTEQ", "T_NOTEQ", "T_CONCATEQ", "T_PLUS", "T_MINUS", "T_MULTIPLY", "T_DIVIDE", "T_LT", "T_GT", 
 	"T_NOT", "T_CONCAT", "T_EQ", "T_LPAREN", "T_RPAREN", "T_LBRACE", "T_RBRACE", "T_LBRACKET",
-	"T_RBRACKET", "T_QPRINT", "T_COMMA", "T_PERIOD", "T_COLON", "T_DOLLAR", "T_SLICE", "T_WHITE", "T_BUILTIN"
+	"T_RBRACKET", "T_QPRINT", "T_COMMA", "T_PERIOD", "T_COLON", "T_DOLLAR", "T_SLICE", "T_WHITE",
+	"T_BUILTIN", "T_TEXT", "T_THREAD_ROUTINE", "T_THREAD_CONSTANT"
 }
 
 public constant token_forms = {

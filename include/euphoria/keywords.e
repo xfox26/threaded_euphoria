@@ -65,7 +65,7 @@ public constant keywords = {
 }
 
 --**
--- Sequence of Euphoria's built-in function names
+-- Sequence of Euphoria's built-in function names (matches source/keylist.e)
 
 public constant builtins = {
 	"?",
@@ -89,6 +89,7 @@ public constant builtins = {
 	"delete_routine",
 	"equal",
 	"find",
+	"find_from",
 	"floor",
 	"get_key",
 	"getc",
@@ -104,6 +105,7 @@ public constant builtins = {
 	"machine_func",
 	"machine_proc",
 	"match",
+	"match_from",
 	"mem_copy",
 	"mem_set",
 	"not_bits",
@@ -136,6 +138,7 @@ public constant builtins = {
 	"prepend",
 	"print",
 	"printf",
+	"profile",
 	"puts",
 	"rand",
 	"remainder",
@@ -164,5 +167,114 @@ public constant builtins = {
 	"task_yield",
 	"time",
 	"trace",
+	"warning",
 	"xor_bits"
+}
+
+--**
+-- Sequence of Threaded Euphoria standard library concurrency routines
+-- (from std/thread.e, std/try.e, std/parallel.e, and std/process.e)
+
+public constant thread_routines = {
+	"cancel_chan",
+	"cancel_create",
+	"cancel_destroy",
+	"cancel_fire",
+	"cancel_is_set",
+	"cancel_wait",
+	"chan_cap",
+	"chan_close",
+	"chan_create",
+	"chan_destroy",
+	"chan_is_closed",
+	"chan_len",
+	"chan_recv",
+	"chan_select",
+	"chan_send",
+	"chan_try_recv",
+	"chan_try_send",
+	"cond_broadcast",
+	"cond_create",
+	"cond_destroy",
+	"cond_signal",
+	"cond_timedwait",
+	"cond_wait",
+	"frozen_at",
+	"frozen_destroy",
+	"frozen_get",
+	"frozen_len",
+	"frozen_slice",
+	"mutex_create",
+	"mutex_destroy",
+	"mutex_lock",
+	"mutex_trylock",
+	"mutex_unlock",
+	"par_filter",
+	"par_map",
+	"par_reduce",
+	"par_sort",
+	"par_walk_dir",
+	"pool_await",
+	"pool_create",
+	"pool_map",
+	"pool_shutdown",
+	"pool_size",
+	"pool_submit",
+	"pool_submit_proc",
+	"process_run",
+	"shared_add",
+	"shared_create",
+	"shared_destroy",
+	"shared_freeze",
+	"shared_get",
+	"shared_set",
+	"thread_cpu_count",
+	"thread_create",
+	"thread_dump",
+	"thread_error",
+	"thread_get_crash_policy",
+	"thread_join",
+	"thread_join_all",
+	"thread_list",
+	"thread_recv",
+	"thread_self",
+	"thread_send",
+	"thread_set_crash_policy",
+	"thread_sleep",
+	"thread_start",
+	"thread_status",
+	"thread_try_recv",
+	"thread_yield",
+	"try_call",
+	"try_or",
+	"try_proc"
+}
+
+--**
+-- Sequence of Threaded Euphoria standard library concurrency constants
+-- (from std/thread.e, std/try.e, and std/process.e)
+
+public constant thread_constants = {
+	"CHAN_CLOSED",
+	"CHAN_EMPTY",
+	"CHAN_FULL",
+	"CHAN_OK",
+	"JOIN_ERROR",
+	"JOIN_OK",
+	"PROC_OK",
+	"PROC_SPAWN_ERR",
+	"PROC_TIMEOUT",
+	"SELECT_CLOSED",
+	"SELECT_RECV",
+	"SELECT_SEND",
+	"SELECT_TIMEOUT",
+	"THREAD_CRASH_ABORT",
+	"THREAD_CRASH_ISOLATE",
+	"THREAD_ERROR",
+	"THREAD_FINISHED",
+	"THREAD_NOT_FOUND",
+	"THREAD_RUNNING",
+	"THREAD_SUSPENDED",
+	"TRY_ERROR",
+	"TRY_OK"
 }

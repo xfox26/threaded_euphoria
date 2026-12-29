@@ -298,16 +298,20 @@ object eu_call_stack( int debugger ){
 	stack_s1 = NewS1(0);
 	stack_seq = MAKE_SEQ( stack_s1 );
 	
-	new_pc = (intptr_t*)*stack_top;
+	if( stack_top == NULL || stack == NULL || tpc == NULL ){
+		return stack_seq;
+	}
 	if( 0 == add_to_call_stack( &stack_seq, tpc, debugger ) ){
 		return stack_seq;
 	}
 	
-	stack_top -= 2;
-	while (stack_top >= stack) {
+	while (stack_top > stack + 3) {
 		// unwind the stack for this task
-		new_pc = (intptr_t *)*stack_top;
 		stack_top -= 2;
+		new_pc = (intptr_t *)*stack_top;
+		if (new_pc == NULL) {
+			break;
+		}
 		
 		if (*new_pc == (intptr_t)opcode(CALL_BACK_RETURN)) {
 			// we're in a callback routine

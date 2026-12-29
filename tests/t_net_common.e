@@ -50,4 +50,28 @@ test_equal("parse_url (mailto) constant values #1", "?subject=Hello%20John%20Doe
 
 test_equal("parse_url invalid", -1, parse_url("john.com"))
 
+-- IPv6 & join_host_port
+test_true( "is_ipv4 #1", is_ipv4("127.0.0.1"))
+test_false("is_ipv4 #2", is_ipv4("::1"))
+test_true( "is_ipv6 #1", is_ipv6("::1"))
+test_true( "is_ipv6 #2", is_ipv6("2001:db8::1"))
+test_true( "is_ipv6 #3", is_ipv6("::"))
+test_true( "is_ipv6 #4", is_ipv6("::ffff:192.0.2.1"))
+test_false("is_ipv6 #5", is_ipv6("2001::db8::1"))
+test_false("is_ipv6 #6", is_ipv6("127.0.0.1"))
+test_false("is_ipv6 #7", is_ipv6("gggg::1"))
+test_true( "is_inetaddr ipv6 #1", is_inetaddr("::1"))
+test_true( "is_inetaddr ipv6 #2", is_inetaddr("[::1]"))
+test_true( "is_inetaddr ipv6 #3", is_inetaddr("[::1]:8080"))
+test_false("is_inetaddr ipv6 #4", is_inetaddr("[::1]:99999"))
+test_false("is_inetaddr ipv6 #5", is_inetaddr("[::1"))
+
+test_equal("parse_ip_address ipv6 #1", {"::1", 8080}, parse_ip_address("[::1]:8080"))
+test_equal("parse_ip_address ipv6 #2", {"::1", 80}, parse_ip_address("[::1]"))
+test_equal("parse_ip_address ipv6 #3", {"::1", 443}, parse_ip_address("::1", 443))
+test_equal("parse_ip_address ipv6 #4", {"2001:db8::1", 80}, parse_ip_address("2001:db8::1"))
+test_equal("join_host_port #1", "127.0.0.1:8080", join_host_port("127.0.0.1", 8080))
+test_equal("join_host_port #2", "[::1]:8080", join_host_port("::1", 8080))
+test_equal("join_host_port #3", "[::1]:8080", join_host_port("[::1]", 8080))
+
 test_report()

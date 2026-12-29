@@ -3680,6 +3680,9 @@ object machine(object opcode, object x)
 
             case M_SOCK_BIND_STACK:
                 return eusock_bind_stack(x);
+
+            case M_SOCK_GETADDRINFO:
+                return eusock_getaddrinfo(x);
 	
 			case M_HAS_CONSOLE:
 				return has_console();

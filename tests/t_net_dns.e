@@ -47,6 +47,26 @@ ifdef not NO_INET then
 		test_fail("host_by_addr not run due to failing host_by_name")
 	end if
 
+	-- Modern thread-safe getaddrinfo / resolve (IPv4 + IPv6)
+	object gai = dns:getaddrinfo("localhost", 80)
+	test_true("getaddrinfo returns sequence", sequence(gai))
+	if sequence(gai) then
+		test_true("getaddrinfo non-empty", length(gai) > 0)
+		for i = 1 to length(gai) do
+			test_equal("getaddrinfo entry len", 5, length(gai[i]))
+			test_true("getaddrinfo valid ip", is_inetaddr(gai[i][ADDR_ADDRESS]))
+		end for
+	end if
+
+	object ips = dns:resolve("localhost")
+	test_true("resolve returns sequence", sequence(ips))
+	if sequence(ips) then
+		test_true("resolve non-empty", length(ips) > 0)
+		for i = 1 to length(ips) do
+			test_true("resolve valid ip", is_inetaddr(ips[i]))
+		end for
+	end if
+
 elsedef
     puts(2, " WARNING: DNS tests were not run\n")
 end ifdef

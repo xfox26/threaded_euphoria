@@ -461,6 +461,96 @@ public function receive(socket sock, atom flags = 0)
 	return machine_func(M_SOCK_RECV, { sock, flags })
 end function
 
+--**
+-- Sends all bytes in `data` over a connected stream socket, looping over
+-- partial writes until the entire sequence is sent or an error occurs.
+--
+-- Parameters:
+--   # ##sock## : connected stream socket
+--   # ##data## : byte sequence to send
+--   # ##flags## : optional send flags (default `0`)
+--
+-- Returns:
+--   Total bytes sent (`length(data)`) on success, or a negative `ERR_*` code
+--   on failure (or `ERR_IO` if `send()` returns `0` before completion).
+
+public function send_all(socket sock, sequence data, atom flags = 0)
+	integer total = length(data)
+	integer sent = 0
+	while sent < total do
+		integer n = send(sock, data[sent + 1 .. $], flags)
+		if n < 0 then
+			return n
+		elsif n = 0 then
+			return ERR_IO
+		end if
+		sent += n
+	end while
+	return sent
+end function
+
+--**
+-- Receives exactly `count` bytes from a connected stream socket.
+--
+-- Parameters:
+--   # ##sock## : connected stream socket
+--   # ##count## : exact number of bytes to read (`>= 0`)
+--   # ##flags## : optional receive flags (default `0`)
+--
+-- Returns:
+--   A byte **sequence** of length `count` on success, `0` on premature EOF
+--   (connection closed before `count` bytes arrived), or a negative `ERR_*`
+--   code on error.
+
+public function recv_exact(socket sock, integer count, atom flags = 0)
+	if count <= 0 then
+		return ""
+	end if
+	sequence buf = ""
+	while length(buf) < count do
+		object chunk = receive(sock, flags)
+		if atom(chunk) then
+			return chunk
+		end if
+		buf &= chunk
+	end while
+	return buf
+end function
+
+--**
+-- Receives data from a connected stream socket until `delimiter` appears in
+-- the accumulated buffer, `max_bytes` is reached, EOF occurs, or an error
+-- happens.
+--
+-- Parameters:
+--   # ##sock## : connected stream socket
+--   # ##delimiter## : byte sequence marker to stop at (e.g. `"\r\n\r\n"`)
+--   # ##max_bytes## : safety limit (`0` = unlimited, default `65536`)
+--   # ##flags## : optional receive flags (default `0`)
+--
+-- Returns:
+--   The accumulated byte **sequence** (including `delimiter` and any trailing
+--   bytes already read in the same chunk), `0` if EOF occurred with no bytes
+--   read, or a negative `ERR_*` code on error.
+
+public function recv_until(socket sock, sequence delimiter, integer max_bytes = 65536, atom flags = 0)
+	sequence buf = ""
+	while length(delimiter) = 0 or match(delimiter, buf) = 0 do
+		if max_bytes > 0 and length(buf) >= max_bytes then
+			exit
+		end if
+		object chunk = receive(sock, flags)
+		if atom(chunk) then
+			if chunk = 0 and length(buf) > 0 then
+				return buf
+			end if
+			return chunk
+		end if
+		buf &= chunk
+	end while
+	return buf
+end function
+
 --****
 -- === Options & Local Endpoint
 --

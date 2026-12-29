@@ -6,6 +6,25 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-28
 
+### Modernização e Correções em `include/std/net/*` + `M_SOCK_GETADDRINFO` (`INS-072`)
+- **`source/be_socket.c`, `source/be_socket.h`, `source/be_machine.c`, `source/execute.h`:**
+  - Adicionado `M_SOCK_GETADDRINFO` (`358`) com `eusock_getaddrinfo()`, thread-safe e com suporte dual-stack IPv4/IPv6 via `getaddrinfo()` / `inet_ntop()`.
+  - No Windows (`_WIN32`), `getaddrinfo`, `freeaddrinfo` e `inet_ntop` são carregados dinamicamente via `GetProcAddress(ws2_32.dll, ...)` dentro de `eusock_wsastart()`, preservando binários `-static` sem `-lws2_32`.
+- **`include/std/net/dns.e`:**
+  - Removido código morto comentado de 32 bits (`peek4u`), adicionadas `getaddrinfo()` e `resolve()` (IPv4+IPv6, thread-safe), e revisada toda a documentação eudoc.
+- **`include/std/net/common.e`:**
+  - Adicionadas `is_ipv4()`, `is_ipv6()` e `join_host_port()`; `is_inetaddr()` e `parse_ip_address()` agora suportam IPv6 (`::1`, `2001:db8::1`, `[::1]:8080`, `::ffff:192.0.2.1`). Corrigido aviso `builtin_chosen` com `eu:find()`.
+- **`include/std/net/url.e`:**
+  - Corrigidos bugs de *out-of-bounds* em URLs curtas, tratamento de `#fragment`, autoridade com IPv6 `[host]` e `:`/`@` na query string, `parse_querystring()` seguro (chaves sem `=`, `=` em valores, `%` truncado), `encode()` conforme RFC 3986 (`-._~` e typo `alphanum` removido) e `decode()` seguro contra `%XX` inválido.
+- **`include/std/net/socket.e`:**
+  - Adicionados helpers em Euphoria puro: `send_all()`, `recv_exact()` e `recv_until()`.
+- **`include/std/net/http.e`:**
+  - Adicionado aviso explícito no topo e na documentação das rotinas recomendando **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`, incluído no *Bundle*) para código de produção e HTTP/HTTPS/HTTP2 real.
+  - Migrado para `std/net/socket.e`, corrigidos proxy (`conn_port`), decodificação RFC 9112 *chunked* hexadecimal condicional, `redirect_url()`, inicialização de `content_1` em `http_get()`, Basic Auth a partir da URL, headers sem espaço após `:` e loop com `send_all()`.
+- **Validação:**
+  - `linux-x64` (`library`, `backend`, `interpreter`): `t_net_common.e`, `t_net_url.e`, `t_net_dns.e`, `t_net_socket.e` **4/4 (zero warnings)** + teste loopback HTTP/1.1 (`GET` `Content-Length`, `GET` *chunked* hex, `302` redirect relativo, Basic Auth, `POST` `Content-Length`) **6/6 requisições OK**.
+  - `windows-x64` (`library`, `interpreter` sem `-lws2_32`): `t_net_common.e`, `t_net_url.e`, `t_net_socket.e` **PASS** e probe `dns:getaddrinfo("localhost", 80)` / `dns:resolve("localhost")` retornando IPv6 `::1` + IPv4 `127.0.0.1` (`EXIT=0`).
+
 ### Correções `M_PARSE_SCINOT`, `M_FENV`, `log2ceil` 64-bit, `serialize.e F16B` e Testes Legados (`INS-071`)
 - **`M_PARSE_SCINOT` (`356`) em C (`source/execute.h`, `source/be_machine.c`, `source/scanner.e`, `include/std/get.e`, `include/std/scinot.e`):**
   - Parser de notação científica em C via `strtold()` (`__mingw_strtold()` no MinGW-w64) / `strtod()`, com classificação IEEE bit-a-bit (imune a `-ffast-math` / `-ffinite-math-only`) e `feraiseexcept(FE_OVERFLOW|FE_UNDERFLOW)`.

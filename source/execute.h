@@ -517,6 +517,7 @@ struct char_cell {
 #define M_PARSE_SCINOT        356
 /* Portable C <fenv.h> floating-point exception interface (include/std/fenv.e) */
 #define M_FENV                357
+#define M_SOCK_GETADDRINFO    358
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

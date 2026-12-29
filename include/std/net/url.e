@@ -1,6 +1,9 @@
 --****
--- == URL handling
--- 
+-- == URL Handling
+--
+-- Pure-Euphoria URL parsing, query-string parsing, and RFC 3986
+-- percent-encoding/decoding with IPv6 host support and fragment handling.
+--
 -- <<LEVELTOC level=2 depth=4>>
 --
 
@@ -10,74 +13,118 @@ include std/get.e
 include std/map.e
 
 --****
--- === Parsing
--- 
+-- === Helpers
+--
 
-constant 
+constant
 	PAIR_SEP_A = '&',
 	PAIR_SEP_B = ';',
 	HEX_SIG    = '%',
 	WHITESPACE = '+',
 	VALUE_SEP  = '=',
-	$
+	-- RFC 3986 unreserved characters: ALPHA / DIGIT / "-" / "." / "_" / "~"
+	unreserved = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~",
+	hexnums    = "0123456789ABCDEF"
+
+function hex_digit_val(integer c)
+	if c >= '0' and c <= '9' then
+		return c - '0'
+	elsif c >= 'A' and c <= 'F' then
+		return c - 'A' + 10
+	elsif c >= 'a' and c <= 'f' then
+		return c - 'a' + 10
+	end if
+	return -1
+end function
+
+--****
+-- === Query String Parsing
+--
 
 --**
--- Parse a query string into a map
--- 
+-- Parse a query string into a [[:map]].
+--
 -- Parameters:
---   # ##query_string##: Query string to parse
--- 
+--   # ##query_string## : Query string to parse (e.g. `"name=John&age=18"`).
+--     A non-sequence (e.g. `0`) returns an empty map.
+--
 -- Returns:
---   [[:map]] containing the key/value pairs
+--   A [[:map]] containing the decoded key/value pairs. Keys without an `=`
+--   separator are stored with an empty string `""` value.
 --
 -- Example 1:
 -- <eucode>
 -- map qs = parse_querystring("name=John&age=18")
--- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age) })
+-- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age") })
 -- </eucode>
--- 
 
 public function parse_querystring(object query_string)
-	integer i, char
-	object tmp
-	sequence charbuf, fname=""
 	map:map the_map = map:new()
 
-	if atom(query_string) then
+	if atom(query_string) or length(query_string) = 0 then
 		return the_map
 	end if
 
-	charbuf = {}  
-	i = 1
-	while i <= length(query_string) do
-		char = query_string[i]  -- character we're working on
+	integer len = length(query_string)
+	integer i = 1
+	integer in_value = 0
+	sequence keybuf = ""
+	sequence valbuf = ""
+
+	while i <= len do
+		integer char = query_string[i]
 		switch char do
 			case HEX_SIG then
-				tmp = stdget:value("#" & query_string[i+1] & query_string[i+2])
-				charbuf &= tmp[2]
-				i += 2 -- skip over hex digits
-				
+				integer decoded_char = HEX_SIG
+				if i + 2 <= len then
+					integer hi = hex_digit_val(query_string[i + 1])
+					integer lo = hex_digit_val(query_string[i + 2])
+					if hi >= 0 and lo >= 0 then
+						decoded_char = hi * 16 + lo
+						i += 2
+					end if
+				end if
+				if in_value then
+					valbuf &= decoded_char
+				else
+					keybuf &= decoded_char
+				end if
+
 			case WHITESPACE then
-				charbuf &= " "
-				
+				if in_value then
+					valbuf &= ' '
+				else
+					keybuf &= ' '
+				end if
+
 			case VALUE_SEP then
-				fname = charbuf
-				charbuf = {}
-				
+				if not in_value then
+					in_value = 1
+				else
+					-- Preserve additional '=' characters inside values (e.g. base64)
+					valbuf &= char
+				end if
+
 			case PAIR_SEP_A, PAIR_SEP_B then
-				map:put(the_map, fname, charbuf)
-				fname = {}
-				charbuf = {}
-				
+				if length(keybuf) > 0 then
+					map:put(the_map, keybuf, valbuf)
+				end if
+				keybuf = ""
+				valbuf = ""
+				in_value = 0
+
 			case else
-				charbuf &= char
-				
+				if in_value then
+					valbuf &= char
+				else
+					keybuf &= char
+				end if
 		end switch
 		i += 1
 	end while
 
-	if length(fname) then
-		map:put(the_map, fname, charbuf)
+	if length(keybuf) > 0 then
+		map:put(the_map, keybuf, valbuf)
 	end if
 
 	return the_map
@@ -89,277 +136,227 @@ end function
 -- Use with the result of [[:parse]].
 --
 -- Notes:
---   If the host name, port, path, username, password or query string are not part of the 
---   URL they will be returned as an integer value of zero.
+--   If the host name, port, path, username, password, or query string are not
+--   part of the URL, they are returned as integer `0`.
 --
 
-public enum 
+public enum
 	--**
-	-- The protocol of the URL
-	URL_PROTOCOL, 
+	-- The protocol (scheme) of the URL
+	URL_PROTOCOL,
 
 	--**
-	-- The hostname of the URL
-	URL_HOSTNAME, 
+	-- The hostname or IP address of the URL (without brackets for IPv6)
+	URL_HOSTNAME,
 
 	--**
-	-- The TCP port that the URL will connect to
-	URL_PORT, 
+	-- The TCP port of the URL (`0` if unspecified)
+	URL_PORT,
 
 	--**
-	-- The protocol-specific pathname of the URL
+	-- The protocol-specific pathname of the URL (`0` if unspecified)
 	URL_PATH,
 
 	--**
-	-- The username of the URL
+	-- The username of the URL (`0` if unspecified)
 	URL_USER,
 
 	--**
-	-- The password the URL
-	URL_PASSWORD, 
+	-- The password of the URL (`0` if unspecified)
+	URL_PASSWORD,
 
 	--**
-	-- The HTTP query string
+	-- The query string (without leading `?`), or parsed [[:map]] when
+	-- `querystring_also` is non-zero (`0` if unspecified)
 	URL_QUERY_STRING
 
 --**
--- Parse a URL returning its various elements.
--- 
+-- Parse a URL returning its components.
+--
+-- Supports standard URLs (`http`, `https`, `ftp`, `ws`, `wss`, etc.),
+-- `file:///path`, `mailto:user@domain?subject=...`, and bracketed IPv6 hosts
+-- (`http://[::1]:8080/path?q=1`). Any `#fragment` suffix is stripped before
+-- parsing so it does not pollute the port or query string.
+--
 -- Parameters:
---   # ##url##: URL to parse
---   # ##querystring_also##: Parse the query string into a map also?
---   
--- Returns: 
---   A multi-element sequence containing:
---   # protocol
---   # host name
---   # port
---   # path
---   # user name
---   # password
---   # query string
---   
---   Or, zero if the URL could not be parsed.
--- 
--- Notes:
---   If the host name, port, path, username, password or query string are not part of the 
---   URL they will be returned as an integer value of zero.
---   
+--   # ##url## : URL string to parse
+--   # ##querystring_also## : if non-zero, parse the query string into a [[:map]]
+--
+-- Returns:
+--   A 7-element **sequence** indexed by `URL_PROTOCOL`..`URL_QUERY_STRING`,
+--   or `0` if the URL has no scheme separator (`:`).
+--
 -- Example 1:
 -- <eucode>
--- sequence parsed = 
---       parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
--- -- parsed is
--- -- { 
--- --     "http",
--- --     "www.debian.org",
--- --     80,
--- --     "/index.html",
--- --     "user",
--- --     "pass",
--- --     "name=John&age=39"
--- -- }
+-- sequence parsed =
+--     parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
+-- -- { "http", "www.debian.org", 80, "/index.html", "user", "pass", "name=John&age=39" }
 -- </eucode>
--- 
 
-public function parse(sequence url, integer querystring_also=0)
-    sequence protocol = ""
-    object host_name, path, user_name, password, query_string
-    integer port
-    
-    -- Set the defaults for some optional values
-    host_name = 0
-    port = 0
-    path = 0
-    user_name = 0
-    password  = 0
-    query_string = 0
+public function parse(sequence url, integer querystring_also = 0)
+	integer colon_pos = find(':', url)
+	if colon_pos <= 1 then
+		return 0
+	end if
 
-	integer pos = find(':', url)
-    if not pos then
-        return 0
-    end if
+	-- Strip #fragment before parsing authority/path/query
+	integer frag_pos = find('#', url)
+	if frag_pos > 0 then
+		url = url[1 .. frag_pos - 1]
+	end if
 
-	protocol = url[1..pos - 1]
-    pos += 1
+	sequence protocol = url[1 .. colon_pos - 1]
+	object host_name = 0
+	integer port = 0
+	object path = 0
+	object user_name = 0
+	object password = 0
+	object query_string = 0
 
-	-- Can have a maximum of 2 // before we move into the hostname or possibly 
-    -- the path (http://john.com) or (file:///home/jeremy/hello.txt)
-    if url[pos] = '/' then
-        pos += 1
-    end if
-    if url[pos] = '/' then
-        pos += 1
-    end if
-	if url[pos] = '/' then
-        -- We do not have a username, password, host or port, we have moved right into 
-        -- the path area of the URL. Let's jump ahead
-        goto "parse_path"
-    end if
+	integer len = length(url)
+	integer pos = colon_pos + 1
 
-	integer at = find('@', url)
-    if not at then
-        -- We do not have a user or password, skip ahead to parsing the domain
-        goto "parse_domain"
-    end if
-    
-    integer password_colon = find(':', url, pos)
-    if password_colon > 0 and password_colon < at then
-        -- We have a password too!
-        user_name = url[pos..password_colon-1]
-        password = url[password_colon+1..at-1]
-    else
-    	-- Just a user name
-    	user_name = url[pos..at-1]
-    end if
-    
-    pos = at + 1
+	-- Consume up to two leading slashes (authority prefix)
+	if pos <= len and url[pos] = '/' then
+		pos += 1
+	end if
+	if pos <= len and url[pos] = '/' then
+		pos += 1
+	end if
 
-label "parse_domain"
-	
-    integer qs_start = find('?', url, pos)
+	-- file:///path -> directly into path section
+	if pos <= len and url[pos] = '/' then
+		integer qs_file = find('?', url, pos)
+		if qs_file > 0 then
+			if qs_file > pos then
+				path = url[pos .. qs_file - 1]
+			end if
+			query_string = url[qs_file + 1 .. $]
+		else
+			path = url[pos .. $]
+		end if
+		if querystring_also and sequence(query_string) and length(query_string) then
+			query_string = parse_querystring(query_string)
+		end if
+		return { protocol, host_name, port, path, user_name, password, query_string }
+	end if
+
+	if pos > len then
+		return { protocol, host_name, port, path, user_name, password, query_string }
+	end if
+
+	-- Determine authority boundary: earliest of '/', '?', or end of string
 	integer first_slash = find('/', url, pos)
-    integer port_colon = find(':', url, pos)
-    
-    if port_colon then
-        -- We can easily read the host until the port colon
-        host_name = url[pos..port_colon-1]
-    else
-    	-- Gotta go through a bit more complex way of getting the path
-        if not first_slash then
-            -- there is no path, thus we must parse to either the query string begin
-            -- or the string end
-            if not qs_start then
-                host_name = url[pos..$]
-            else
-            	host_name = url[pos..qs_start-1]
-            end if
-        else
-        	-- Ok, we can read up to the first slash
-        	host_name = url[pos..first_slash-1]
-        end if
-    end if
-    
-    if port_colon then
-        integer port_end = 0
+	integer qs_start = find('?', url, pos)
+	integer auth_end = len + 1
+	if first_slash > 0 and first_slash < auth_end then
+		auth_end = first_slash
+	end if
+	if qs_start > 0 and qs_start < auth_end then
+		auth_end = qs_start
+	end if
 
-		if first_slash then
-            port_end = first_slash - 1
-        elsif qs_start then
-            port_end = qs_start - 1
-        else
-        	port_end = length(url)
-        end if
+	sequence authority = url[pos .. auth_end - 1]
 
-		port = stdget:defaulted_value(url[port_colon+1..port_end], 0)
-    end if
-    
-    -- Increment the position to the next element to parse
-    if first_slash then
-        pos = first_slash
-    elsif qs_start then
-        pos = qs_start
-    else
-    	-- Nothing more to parse
-        goto "parse_done"
-    end if
-    
-label "parse_path"
-	
-    if not qs_start then
-        path = url[pos..$]
-        goto "parse_done"
-    end if
+	-- Parse optional user[:pass]@ strictly inside authority
+	integer at_pos = find('@', authority)
+	integer host_start = 1
+	if at_pos > 0 then
+		sequence userinfo = authority[1 .. at_pos - 1]
+		integer pw_colon = find(':', userinfo)
+		if pw_colon > 0 then
+			user_name = userinfo[1 .. pw_colon - 1]
+			password = userinfo[pw_colon + 1 .. $]
+		else
+			user_name = userinfo
+		end if
+		host_start = at_pos + 1
+	end if
 
-	-- Avoid getting a path when there is none.
-    if pos != qs_start then
-        path = url[pos..qs_start - 1]
-    end if
+	sequence hostport = authority[host_start .. $]
+	if length(hostport) > 0 then
+		if hostport[1] = '[' then
+			integer close_br = find(']', hostport)
+			if close_br > 0 then
+				host_name = hostport[2 .. close_br - 1]
+				if close_br < length(hostport) and hostport[close_br + 1] = ':' then
+					sequence pstr = hostport[close_br + 2 .. $]
+					port = stdget:defaulted_value(pstr, 0)
+				end if
+			else
+				host_name = hostport
+			end if
+		else
+			integer port_colon = find(':', hostport)
+			if port_colon > 0 then
+				host_name = hostport[1 .. port_colon - 1]
+				sequence pstr = hostport[port_colon + 1 .. $]
+				port = stdget:defaulted_value(pstr, 0)
+			else
+				host_name = hostport
+			end if
+		end if
+	end if
 
-    pos = qs_start
+	-- Path section
+	if first_slash > 0 and (qs_start = 0 or first_slash < qs_start) then
+		if qs_start > 0 then
+			path = url[first_slash .. qs_start - 1]
+		else
+			path = url[first_slash .. $]
+		end if
+	end if
 
-label "parse_query_string"
+	-- Query string section
+	if qs_start > 0 then
+		query_string = url[qs_start + 1 .. $]
+		if querystring_also and length(query_string) then
+			query_string = parse_querystring(query_string)
+		end if
+	end if
 
-	query_string = url[qs_start + 1..$]
-    
-    if querystring_also and length(query_string) then
-        query_string = parse_querystring(query_string)
-    end if
-
-label "parse_done"
-    return { protocol, host_name, port, path, user_name, password, query_string }
+	return { protocol, host_name, port, path, user_name, password, query_string }
 end function
 
 --****
--- === URL encoding and decoding
+-- === URL Encoding and Decoding
 --
-
--- TODO: This is causing a creole parsing problem
--- HTML form data is usually URL-encoded to package it into a GET or POST submission.
--- In a nutshell, here's how you URL-encode the name-value pairs of the form data:
--- # Convert all "unsafe" characters in the names and values to "%xx", where "xx" is the ascii
---	 value of the character, in hex. "Unsafe" characters include =, &, %, +, non-printable
---	 characters, and any others you want to encode-- there's no danger in encoding too many
---	 characters. For simplicity, you might encode all non-alphanumeric characters.
---	 A big nono is \n and \r chars in POST data.
--- # Change all spaces to pluses.
--- # String the names and values together with = and &, like
---	 name1=value1&name2=value2&name3=value3
--- # This string is your message body for POST submissions, or the query string for GET submissions.
---
--- For example, if a form has a field called "name" that's set to "Lucy", and a field called "neighbors"
--- that's set to "Fred & Ethel", the URL-encoded form data would be:
---
---	  name=Lucy&neighbors=Fred+%26+Ethel <<== note no \n or \r
---
--- with a length of 34.
-
-constant
-	alphanum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz01234567890",
-	hexnums = "0123456789ABCDEF"
 
 --**
--- Converts all non-alphanumeric characters in a string to their
--- percent-sign hexadecimal representation, or plus sign for
--- spaces.
+-- Percent-encodes a string according to RFC 3986, leaving unreserved
+-- characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) intact.
 --
 -- Parameters:
---	 # ##what## : the string to encode
---	 # ##spacecode## : what to insert in place of a space
+--   # ##what## : the byte string to encode
+--   # ##spacecode## : replacement for ASCII space (`"+"` by default for
+--     `application/x-www-form-urlencoded`; pass `"%20"` for strict URL paths)
 --
 -- Returns:
---	 A **sequence**, the encoded string.
---
--- Comments:
---	 ##spacecode## defaults to ##+## as it is more correct, however, some sites
---	 want ##%20## as the space encoding.
+--   The encoded **sequence**.
 --
 -- Example 1:
 -- <eucode>
--- puts(1, encode("Fred & Ethel"))
--- -- Prints "Fred+%26+Ethel"
+-- puts(1, encode("Fred & Ethel"))        -- "Fred+%26+Ethel"
+-- puts(1, encode("Fred & Ethel", "%20")) -- "Fred%20%26%20Ethel"
 -- </eucode>
--- 
+--
 -- See Also:
 --   [[:decode]]
---   
 
-public function encode(sequence what, sequence spacecode="+")
+public function encode(sequence what, sequence spacecode = "+")
 	sequence encoded = ""
-	object junk = "", junk1, junk2
 
 	for idx = 1 to length(what) do
-		if find(what[idx],alphanum) then
-			encoded &= what[idx]
-
-		elsif equal(what[idx],' ') then
+		integer c = what[idx]
+		if find(c, unreserved) then
+			encoded &= c
+		elsif c = ' ' then
 			encoded &= spacecode
-
-		elsif 1 then
-			junk = what[idx]
-			junk1 = floor(junk / 16)
-			junk2 = floor(junk - (junk1 * 16))
-			encoded &= "%" & hexnums[junk1+1] & hexnums[junk2+1]
+		else
+			integer byte_val = and_bits(c, #FF)
+			integer hi = floor(byte_val / 16)
+			integer lo = byte_val - (hi * 16)
+			encoded &= '%' & hexnums[hi + 1] & hexnums[lo + 1]
 		end if
 	end for
 
@@ -367,53 +364,46 @@ public function encode(sequence what, sequence spacecode="+")
 end function
 
 --**
--- Convert all encoded entities to their decoded counter parts
--- 
+-- Decodes a percent-encoded string (`%XX` hex sequences and `+` as spaces).
+-- Malformed `%` sequences are preserved literally without crashing.
+--
 -- Parameters:
---   # ##what##: what value to decode
---   
+--   # ##what## : encoded string to decode
+--
 -- Returns:
---   A decoded sequence
---   
+--   The decoded **sequence**.
+--
 -- Example 1:
 -- <eucode>
--- puts(1, decode("Fred+%26+Ethel"))
--- -- Prints "Fred & Ethel"
+-- puts(1, decode("Fred+%26+Ethel")) -- "Fred & Ethel"
 -- </eucode>
--- 
+--
 -- See Also:
 --   [[:encode]]
---   
 
 public function decode(sequence what)
-  integer k = 1
-  
-  while k <= length(what) do
-    if what[k] = '+' then
-      what[k] = ' ' -- space is a special case, converts into +
-    elsif what[k] = '%' then
-      if k = length(what) then
-        -- strip empty percent sign
-        what = what[1..k-1] & what[k+1 .. $]
-      elsif k+1 = length(what) then
-        what[k] = stdget:value("#0" & decode_upper(what[k+1]))
-        what[k] = what[k][2]
-        what = what[1..k] & what[k+2 .. $]
-      else
-        what[k] = stdget:value("#" & decode_upper(what[k+1..k+2]))
-        what[k] = what[k][2]
-        what = what[1..k] & what[k+3 .. $]
-      end if
-    else
-        -- do nothing if it is a regular char ('0' or 'A' or etc)
-    end if
+	sequence out = ""
+	integer len = length(what)
+	integer k = 1
 
-    k += 1
-  end while
+	while k <= len do
+		integer c = what[k]
+		if c = '+' then
+			out &= ' '
+		elsif c = '%' and k + 2 <= len then
+			integer hi = hex_digit_val(what[k + 1])
+			integer lo = hex_digit_val(what[k + 2])
+			if hi >= 0 and lo >= 0 then
+				out &= (hi * 16 + lo)
+				k += 2
+			else
+				out &= c
+			end if
+		else
+			out &= c
+		end if
+		k += 1
+	end while
 
-  return what
-end function
-
-function decode_upper(object x)
-  return x - (x >= 'a' and x <= 'z') * ('a' - 'A')
+	return out
 end function

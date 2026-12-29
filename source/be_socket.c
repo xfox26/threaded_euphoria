@@ -896,6 +896,27 @@ int eusock_getip_option(int x)
 	);
 	recv_fntype recvPtr;
 
+	typedef int WSAAPI (*getaddrinfo_fntype)(
+	  const char *pNodeName,
+	  const char *pServiceName,
+	  const struct addrinfo *pHints,
+	  struct addrinfo **ppResult
+	);
+	getaddrinfo_fntype getaddrinfoPtr;
+
+	typedef void WSAAPI (*freeaddrinfo_fntype)(
+	  struct addrinfo *pAddrInfo
+	);
+	freeaddrinfo_fntype freeaddrinfoPtr;
+
+	typedef const char * WSAAPI (*inet_ntop_fntype)(
+	  INT Family,
+	  const VOID *pAddr,
+	  PSTR pStringBuf,
+	  size_t StringBufSize
+	);
+	inet_ntop_fntype inet_ntopPtr;
+
 
     static eu_os_mutex_t eu_sock_init_mutex = EU_OS_MUTEX_INIT;
     static _Atomic int eusock_wsa_ready = 0;
@@ -1062,6 +1083,9 @@ int eusock_getip_option(int x)
 			eu_os_mutex_unlock(&eu_sock_init_mutex);
 			RTFatal("Could not load routine accept.");
 		}
+		getaddrinfoPtr = (getaddrinfo_fntype)GetProcAddress(mod, "getaddrinfo");
+		freeaddrinfoPtr = (freeaddrinfo_fntype)GetProcAddress(mod, "freeaddrinfo");
+		inet_ntopPtr = (inet_ntop_fntype)GetProcAddress(mod, "inet_ntop");
 		
     	err = (*WSAStartupPtr)(wVersionRequested, &wsaData);
     	if (err != 0)
@@ -1103,6 +1127,9 @@ int eusock_getip_option(int x)
 #define inet_addr (*inet_addrPtr)
 #define send (*sendPtr)
 #define recv (*recvPtr)
+#define getaddrinfo (*getaddrinfoPtr)
+#define freeaddrinfo (*freeaddrinfoPtr)
+#define inet_ntop (*inet_ntopPtr)
 
 
     void eusock_wsacleanup()
@@ -2542,5 +2569,123 @@ object eusock_bind_stack(object x)
 		return eusock_geterror();
 
 	return ERR_OK;
+}
+
+/*
+ * getaddrinfo(node, service, family, socktype)
+ *   -> sequence of { ai_flags, ai_family, ai_socktype, ai_protocol, ip_string }
+ *   -> or negative integer on failure.
+ * Thread-safe modern IPv4/IPv6 name resolution via OS getaddrinfo().
+ */
+
+object eusock_getaddrinfo(object x)
+{
+	struct addrinfo hints;
+	struct addrinfo *res = NULL;
+	struct addrinfo *cur;
+	s1_ptr arg_s;
+	object node_obj, service_obj, family_obj, socktype_obj;
+	char *node_str = NULL;
+	char *service_str = NULL;
+	char service_buf[16];
+	int rc;
+	int count = 0;
+	s1_ptr out_s;
+
+	if (!IS_SEQUENCE(x) || SEQ_PTR(x)->length != 4)
+		RTFatal("M_SOCK_GETADDRINFO expects a 4-element sequence");
+
+	arg_s = SEQ_PTR(x);
+	node_obj = arg_s->base[1];
+	service_obj = arg_s->base[2];
+	family_obj = arg_s->base[3];
+	socktype_obj = arg_s->base[4];
+
+	if (IS_SEQUENCE(node_obj)) {
+		s1_ptr ns = SEQ_PTR(node_obj);
+		node_str = EMalloc(ns->length + 1);
+		MakeCString(node_str, node_obj, ns->length + 1);
+	}
+
+	if (IS_SEQUENCE(service_obj)) {
+		s1_ptr ss = SEQ_PTR(service_obj);
+		service_str = EMalloc(ss->length + 1);
+		MakeCString(service_str, service_obj, ss->length + 1);
+	} else if (IS_ATOM(service_obj)) {
+		int port = ATOM_INT_VAL(service_obj);
+		if (port > 0 && port <= 0xFFFF) {
+			snprintf(service_buf, sizeof(service_buf), "%d", port);
+			service_str = service_buf;
+		}
+	}
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = IS_ATOM(family_obj) ? ATOM_INT_VAL(family_obj) : AF_UNSPEC;
+	hints.ai_socktype = IS_ATOM(socktype_obj) ? ATOM_INT_VAL(socktype_obj) : 0;
+
+	eusock_ensure_init();
+#ifdef _WIN32
+	if (getaddrinfoPtr == NULL || freeaddrinfoPtr == NULL) {
+		if (node_str)
+			EFree(node_str);
+		if (service_str && service_str != service_buf)
+			EFree(service_str);
+		return ERR_OPNOTSUPP;
+	}
+#endif
+	rc = getaddrinfo(node_str, service_str, &hints, &res);
+
+	if (node_str)
+		EFree(node_str);
+	if (service_str && service_str != service_buf)
+		EFree(service_str);
+
+	if (rc != 0 || res == NULL) {
+		if (res)
+			freeaddrinfo(res);
+		return (rc < 0) ? rc : ((rc > 0) ? -rc : ERR_FAULT);
+	}
+
+	for (cur = res; cur != NULL; cur = cur->ai_next) {
+		if (cur->ai_family == AF_INET || cur->ai_family == AF_INET6)
+			count++;
+	}
+
+	out_s = NewS1(count);
+	{
+		int idx = 1;
+		for (cur = res; cur != NULL; cur = cur->ai_next) {
+			char ipbuf[INET6_ADDRSTRLEN];
+			const void *src = NULL;
+			s1_ptr entry;
+
+			if (cur->ai_family == AF_INET) {
+				src = &((struct sockaddr_in *)cur->ai_addr)->sin_addr;
+			} else if (cur->ai_family == AF_INET6) {
+				src = &((struct sockaddr_in6 *)cur->ai_addr)->sin6_addr;
+			} else {
+				continue;
+			}
+
+			if (
+#ifdef _WIN32
+			    inet_ntopPtr == NULL ||
+#endif
+			    inet_ntop(cur->ai_family, src, ipbuf, sizeof(ipbuf)) == NULL)
+				ipbuf[0] = '\0';
+
+			entry = NewS1(5);
+			entry->base[1] = cur->ai_flags;
+			entry->base[2] = cur->ai_family;
+			entry->base[3] = cur->ai_socktype;
+			entry->base[4] = cur->ai_protocol;
+			entry->base[5] = NewString(ipbuf);
+			out_s->base[idx++] = MAKE_SEQ(entry);
+		}
+		out_s->length = idx - 1;
+	}
+
+	freeaddrinfo(res);
+	return MAKE_SEQ(out_s);
 }
 

@@ -47,7 +47,7 @@
       "name": "web",
       "repo": "xfox26/eu-web",
       "prefix": "eu-web",
-      "tag": "v0.2.0",
+      "tag": "v0.2.1",
       "enabled": true
     },
     {

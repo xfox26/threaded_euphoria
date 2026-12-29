@@ -12,7 +12,9 @@ include std/filesys.e
 include std/get.e
 include std/hash.e
 include std/machine.e
-ifdef EU_4_0 then
+ifdef EU4_2 then
+	include std/fenv.e as fenv
+elsifdef EU_4_0 then
 	include fenv.e as fenv
 	include scinot.e
 elsedef
@@ -1213,12 +1215,22 @@ function my_sscanf(sequence yytext)
 	fenv:clear(FE_ALL_EXCEPT)
 	atom e_location = find( 'e', lower(yytext) )
 	if e_location then
-		ifdef BITS32 then
-			mantissa = scientific_to_atom( yytext, DOUBLE )
-		elsifdef BITS64 then
-			mantissa = scientific_to_atom( yytext, EXTENDED )
+		ifdef EU4_2 then
+			ifdef BITS32 then
+				mantissa = machine_func(356, {yytext, 1})
+			elsifdef BITS64 then
+				mantissa = machine_func(356, {yytext, 2})
+			elsedef
+				InternalErr( ERROR_IN_PARSING_SCIENTIFIC_NOTATION, "Scanning scientific notation in my_sscanf" )
+			end ifdef
 		elsedef
-			InternalErr( ERROR_IN_PARSING_SCIENTIFIC_NOTATION, "Scanning scientific notation in my_sscanf" )
+			ifdef BITS32 then
+				mantissa = scientific_to_atom( yytext, DOUBLE )
+			elsifdef BITS64 then
+				mantissa = scientific_to_atom( yytext, EXTENDED )
+			elsedef
+				InternalErr( ERROR_IN_PARSING_SCIENTIFIC_NOTATION, "Scanning scientific notation in my_sscanf" )
+			end ifdef
 		end ifdef
 		sequence exp_part = value(yytext[e_location+1..$])
 		sequence man_part = value(yytext[1..e_location-1])

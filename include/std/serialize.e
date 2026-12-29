@@ -23,7 +23,11 @@ constant I2B = 249,   -- 2-byte signed integer follows
 		 S1B = 254,   -- sequence, 1-byte length follows, then elements
 		 S4B = 255,   -- sequence, 4-byte length follows, then elements
 		 I8B = 0,     -- 8-byte integer, for 4.1 compatibility
-		 F10B= 1      -- 10-byte floating point, for 4.1 compatibility
+		 F10B= 1,     -- 10-byte floating point, for 4.1 compatibility
+		 F16B= 2      -- 16-byte IEEE 754 binary128 floating point (linux-arm64)
+
+constant M_A_TO_F128 = 354,
+		 M_F128_TO_A = 355
 
 constant MIN1B = -9,
 		 MAX1B = 237,
@@ -126,6 +130,15 @@ function deserialize_file(integer fh, integer c)
 						getc(fh), getc(fh),
 						getc(fh), getc(fh),
 						getc(fh), getc(fh)})
+				elsif len = F16B then
+					return machine_func(M_F128_TO_A, {getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh),
+						getc(fh), getc(fh)})
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -215,6 +228,15 @@ function deserialize_object(sequence sdata, integer pos, integer c)
 							sdata[pos+4], sdata[pos+5],
 							sdata[pos+6], sdata[pos+7],
 							sdata[pos+8], sdata[pos+9]}), pos + 10}
+				elsif len = F16B then
+					return {machine_func(M_F128_TO_A, {sdata[pos], sdata[pos+1],
+							sdata[pos+2], sdata[pos+3],
+							sdata[pos+4], sdata[pos+5],
+							sdata[pos+6], sdata[pos+7],
+							sdata[pos+8], sdata[pos+9],
+							sdata[pos+10], sdata[pos+11],
+							sdata[pos+12], sdata[pos+13],
+							sdata[pos+14], sdata[pos+15]}), pos + 16}
 				else
 					error:crash( "Invalid sequence serialization" )
 				end if
@@ -443,7 +465,11 @@ public function serialize(object x)
 			if x = convert:float64_to_atom( x4 ) then
 				return F8B & convert:atom_to_float64(x)
 			else
-				return S4B & F10B & repeat( 0, 3 ) & convert:atom_to_float80( x )
+				ifdef ARM64 and EU4_2 then
+					return S4B & F16B & repeat( 0, 3 ) & machine_func(M_A_TO_F128, x)
+				elsedef
+					return S4B & F10B & repeat( 0, 3 ) & convert:atom_to_float80( x )
+				end ifdef
 			end if
 		end if
 

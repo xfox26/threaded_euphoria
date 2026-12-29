@@ -23,6 +23,9 @@
 #include <stdio.h>
 #include <inttypes.h>
 #include <math.h>
+#include <errno.h>
+#include <fenv.h>
+#include <float.h>
 
 #include <be_ver.h>
 
@@ -1935,6 +1938,222 @@ static object atom_to_float80(object x)
 	return fpsequence(buf, len);
 }
 
+static int eu_ld_classify_nonfinite_or_subnormal(long double ld, int *is_zero, int *is_subnormal)
+/* Returns 1 if inf/NaN; immune to -ffast-math / -ffinite-math-only. */
+{
+#if LDBL_MANT_DIG == 64
+	unsigned char b[10];
+	uint64_t m;
+	uint16_t es;
+	int32_t exp;
+	memcpy(b, &ld, 10);
+	memcpy(&m, b, 8);
+	memcpy(&es, b + 8, 2);
+	exp = (int32_t)(es & 0x7FFFU);
+	*is_zero = (exp == 0 && m == 0);
+	*is_subnormal = (exp == 0 && m != 0);
+	return (exp == 0x7FFF);
+#elif LDBL_MANT_DIG == 113 && defined(__SIZEOF_LONG_DOUBLE__) && (__SIZEOF_LONG_DOUBLE__ == 16)
+	uint64_t lo, hi;
+	int32_t exp;
+	uint64_t hi_frac;
+	memcpy(&lo, &ld, 8);
+	memcpy(&hi, ((unsigned char *)&ld) + 8, 8);
+	exp = (int32_t)((hi >> 48) & 0x7FFFULL);
+	hi_frac = hi & 0x0000FFFFFFFFFFFFULL;
+	*is_zero = (exp == 0 && hi_frac == 0 && lo == 0);
+	*is_subnormal = (exp == 0 && (hi_frac != 0 || lo != 0));
+	return (exp == 0x7FFF);
+#else
+	uint64_t bits;
+	double d = (double)ld;
+	int32_t exp;
+	uint64_t frac;
+	memcpy(&bits, &d, 8);
+	exp = (int32_t)((bits >> 52) & 0x7FFULL);
+	frac = bits & 0x000FFFFFFFFFFFFFULL;
+	*is_zero = (exp == 0 && frac == 0);
+	*is_subnormal = (exp == 0 && frac != 0);
+	return (exp == 0x7FF);
+#endif
+}
+
+static int eu_d_classify_nonfinite_or_zero(double d, int *is_zero)
+/* Returns 1 if inf/NaN; immune to -ffast-math / -ffinite-math-only. */
+{
+	uint64_t bits;
+	int32_t exp;
+	uint64_t frac;
+	memcpy(&bits, &d, 8);
+	exp = (int32_t)((bits >> 52) & 0x7FFULL);
+	frac = bits & 0x000FFFFFFFFFFFFFULL;
+	*is_zero = (exp == 0 && frac == 0);
+	return (exp == 0x7FF);
+}
+
+static object eu_parse_scinot(object x)
+/* Parse decimal scientific-notation string into native floating-point atom.
+ * Argument: { string, mode } where mode is 0=NATIVE, 1=DOUBLE, 2=EXTENDED.
+ * Raises FE_OVERFLOW / FE_UNDERFLOW via feraiseexcept() for scanner.e. */
+{
+	s1_ptr s;
+	object_ptr obj_ptr;
+	object str_obj, mode_obj;
+	int mode, use_ext;
+	s1_ptr str_s1;
+	intptr_t slen, i, out_len = 0;
+	int has_nonzero = 0;
+	int seen_exp = 0;
+	char stack_buf[256];
+	char *buf = stack_buf;
+	char *endp = NULL;
+	eudouble result;
+
+	if (!IS_SEQUENCE(x)) {
+		RTFatal("M_PARSE_SCINOT expects a 2-element sequence");
+	}
+	s = SEQ_PTR(x);
+	if (s->length != 2) {
+		RTFatal("M_PARSE_SCINOT expects {string, mode}");
+	}
+	obj_ptr = s->base + 1;
+	str_obj = obj_ptr[0];
+	mode_obj = obj_ptr[1];
+	if (!IS_SEQUENCE(str_obj) || !IS_ATOM_INT(mode_obj)) {
+		RTFatal("M_PARSE_SCINOT invalid argument types");
+	}
+	mode = (int)INT_VAL(mode_obj);
+	use_ext = (mode == 2) || (mode == 0 && INTPTR_MAX == INT64_MAX);
+
+	str_s1 = SEQ_PTR(str_obj);
+	slen = str_s1->length;
+	if (slen >= (intptr_t)sizeof(stack_buf)) {
+		buf = (char *)EMalloc((size_t)slen + 1);
+	}
+	for (i = 1; i <= slen; i++) {
+		object ch = str_s1->base[i];
+		if (!IS_ATOM_INT(ch)) {
+			if (buf != stack_buf) EFree(buf);
+			RTFatal("M_PARSE_SCINOT string must contain ASCII characters");
+		}
+		char c = (char)INT_VAL(ch);
+		if (c == '_') continue;
+		if (c == 'e' || c == 'E') seen_exp = 1;
+		else if (!seen_exp && c >= '1' && c <= '9') has_nonzero = 1;
+		buf[out_len++] = c;
+	}
+	buf[out_len] = '\0';
+
+	errno = 0;
+	if (use_ext) {
+#if defined(__MINGW32__) && (defined(__x86_64__) || defined(__i386__))
+		long double ld = __mingw_strtold(buf, &endp);
+#else
+		long double ld = strtold(buf, &endp);
+#endif
+		int is_zero = 0, is_subnormal = 0;
+		int is_nonfin = eu_ld_classify_nonfinite_or_subnormal(ld, &is_zero, &is_subnormal);
+		if (is_nonfin) {
+			feraiseexcept(FE_OVERFLOW);
+		} else if ((is_zero && has_nonzero) || is_subnormal) {
+			feraiseexcept(FE_UNDERFLOW);
+		}
+		result = (eudouble)ld;
+	} else {
+		double d = strtod(buf, &endp);
+		int is_zero = 0;
+		int is_nonfin = eu_d_classify_nonfinite_or_zero(d, &is_zero);
+		if (is_nonfin) {
+			feraiseexcept(FE_OVERFLOW);
+		} else if (is_zero && has_nonzero) {
+			feraiseexcept(FE_UNDERFLOW);
+		}
+		result = (eudouble)d;
+	}
+
+	if (buf != stack_buf) {
+		EFree(buf);
+	}
+	return NewDouble(result);
+}
+
+static int eu_fenv_to_native(int mask)
+{
+	int native = 0;
+#ifdef FE_INVALID
+	if (mask & 1) native |= FE_INVALID;
+#endif
+#ifdef FE_DIVBYZERO
+	if (mask & 2) native |= FE_DIVBYZERO;
+#endif
+#ifdef FE_OVERFLOW
+	if (mask & 4) native |= FE_OVERFLOW;
+#endif
+#ifdef FE_UNDERFLOW
+	if (mask & 8) native |= FE_UNDERFLOW;
+#endif
+#ifdef FE_INEXACT
+	if (mask & 16) native |= FE_INEXACT;
+#endif
+	return native;
+}
+
+static int eu_fenv_from_native(int native)
+{
+	int mask = 0;
+#ifdef FE_INVALID
+	if (native & FE_INVALID) mask |= 1;
+#endif
+#ifdef FE_DIVBYZERO
+	if (native & FE_DIVBYZERO) mask |= 2;
+#endif
+#ifdef FE_OVERFLOW
+	if (native & FE_OVERFLOW) mask |= 4;
+#endif
+#ifdef FE_UNDERFLOW
+	if (native & FE_UNDERFLOW) mask |= 8;
+#endif
+#ifdef FE_INEXACT
+	if (native & FE_INEXACT) mask |= 16;
+#endif
+	return mask;
+}
+
+static object eu_m_fenv(object x)
+/* Portable floating-point exception control via C <fenv.h>.
+ * Argument: { op, mask } where op is 0=clear, 1=raise, 2=test, and mask uses
+ * normalized bits: 1=INVALID, 2=DIVBYZERO, 4=OVERFLOW, 8=UNDERFLOW, 16=INEXACT. */
+{
+	s1_ptr s;
+	object_ptr obj_ptr;
+	int op, mask, native;
+
+	if (!IS_SEQUENCE(x)) {
+		RTFatal("M_FENV expects a 2-element sequence");
+	}
+	s = SEQ_PTR(x);
+	if (s->length != 2) {
+		RTFatal("M_FENV expects {op, mask}");
+	}
+	obj_ptr = s->base + 1;
+	if (!IS_ATOM_INT(obj_ptr[0]) || !IS_ATOM_INT(obj_ptr[1])) {
+		RTFatal("M_FENV invalid argument types");
+	}
+	op = (int)INT_VAL(obj_ptr[0]);
+	mask = (int)INT_VAL(obj_ptr[1]);
+	native = eu_fenv_to_native(mask);
+
+	if (op == 0) {
+		return feclearexcept(native);
+	} else if (op == 1) {
+		return feraiseexcept(native);
+	} else if (op == 2) {
+		return eu_fenv_from_native(fetestexcept(native));
+	}
+	RTFatal("M_FENV unknown operation");
+	return -1;
+}
+
 static object atom_to_float128(object x)
 /* convert an atom to a sequence of 16 bytes IEEE 754 binary128 format */
 {
@@ -3476,6 +3695,12 @@ object machine(object opcode, object x)
 
 			case M_F128_TO_A:
 				return float_to_atom( x, 16 );
+
+			case M_PARSE_SCINOT:
+				return eu_parse_scinot( x );
+
+			case M_FENV:
+				return eu_m_fenv( x );
 			
 			case M_INFINITY: 
 				return NewDouble( (eudouble) INFINITY );

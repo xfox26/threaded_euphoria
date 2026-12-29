@@ -1,12 +1,20 @@
 include std/dll.e
 include std/utils.e
 
--- true if running wine
-constant wine = not equal(getenv("WINELOADERNOEXEC"),-1)
-constant libm = iff(wine, 0, open_dll({"libm.so.6", "libm.so", "mscrv120.dll"}))
-constant feclearexcept = iff(wine, -1, define_c_func(libm, "feclearexcept", {C_INT}, C_INT))
-constant feraiseexcept = iff(wine, -1, define_c_func(libm, "feraiseexcept", {C_INT}, C_INT))
-constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT}, C_INT))
+ifdef EU4_2 then
+	constant EU_M_FENV = 357
+	constant libm = 0
+	constant feclearexcept = -1
+	constant feraiseexcept = -1
+	constant fetestexcept = -1
+elsedef
+	-- true if running wine
+	constant wine = not equal(getenv("WINELOADERNOEXEC"),-1)
+	constant libm = iff(wine, 0, open_dll({"libm.so.6", "libm.so", "msvcr120.dll", "ucrtbase.dll"}))
+	constant feclearexcept = iff(wine, -1, define_c_func(libm, "feclearexcept", {C_INT}, C_INT))
+	constant feraiseexcept = iff(wine, -1, define_c_func(libm, "feraiseexcept", {C_INT}, C_INT))
+	constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT}, C_INT))
+end ifdef
 
 public type fexcept_t(object s)
     if atom(s) then
@@ -28,7 +36,16 @@ public constant FE_INEXACT = 'e',
 	 FE_INVALID   = 'i',
 	 FE_ALL_EXCEPT = "eiouz"
 
-ifdef ARM or ARM64 then
+ifdef EU4_2 then
+        -- Normalized platform-independent bitmask matching M_FENV (357)
+        type enum c_fe by *2
+                C_FE_INVALID = 1,
+                C_FE_DIVBYZERO = 2,
+                C_FE_OVERFLOW = 4,
+                C_FE_UNDERFLOW = 8,
+                C_FE_INEXACT = 16
+        end type
+elsifdef ARM or ARM64 then
         type enum c_fe by *2
                 C_FE_INVALID = 1,
                 C_FE_DIVBYZERO = 2,
@@ -94,11 +111,15 @@ public function clear(object e_p)
 	else
 		ee = e_p
 	end if
-	if feclearexcept != -1 then
-		return c_func(feclearexcept, {e_to_c(ee)})
-	else
-		return -1
-	end if
+	ifdef EU4_2 then
+		return machine_func(EU_M_FENV, {0, e_to_c(ee)})
+	elsedef
+		if feclearexcept != -1 then
+			return c_func(feclearexcept, {e_to_c(ee)})
+		else
+			return -1
+		end if
+	end ifdef
 end function
 
 public function raise(object e_p)
@@ -108,10 +129,14 @@ public function raise(object e_p)
 	else
 		ee = e_p
 	end if
-	if feraiseexcept = -1 then
-		return -1
-	end if
-	return c_func(feraiseexcept, {e_to_c(ee)})
+	ifdef EU4_2 then
+		return machine_func(EU_M_FENV, {1, e_to_c(ee)})
+	elsedef
+		if feraiseexcept = -1 then
+			return -1
+		end if
+		return c_func(feraiseexcept, {e_to_c(ee)})
+	end ifdef
 end function
 
 
@@ -122,10 +147,15 @@ public function test(object e_p)
 	else
 		ee = e_p
 	end if
-	if fetestexcept = -1 then
-		return 0
-	end if
-	integer ce = c_func(fetestexcept, {e_to_c(ee)})
+	integer ce
+	ifdef EU4_2 then
+		ce = machine_func(EU_M_FENV, {2, e_to_c(ee)})
+	elsedef
+		if fetestexcept = -1 then
+			return 0
+		end if
+		ce = c_func(fetestexcept, {e_to_c(ee)})
+	end ifdef
 	sequence ans = c_to_e(ce)
 	if integer(e_p) then
 		return ce

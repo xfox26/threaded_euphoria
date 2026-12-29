@@ -9,7 +9,9 @@ namespace stdget
 
 include std/error.e
 include std/io.e
+ifdef not EU4_2 then
 include std/scinot.e
+end ifdef
 
 --****
 -- === Error Status Constants
@@ -283,7 +285,11 @@ function get_number()
 			return {GET_FAIL, 0} -- no exponent
 		end if
 		
-		mantissa = scientific_to_atom( number_string )
+		ifdef EU4_2 then
+			mantissa = machine_func(356, {number_string, 0})
+		elsedef
+			mantissa = scientific_to_atom( number_string )
+		end ifdef
 	end if
 
 	return {GET_SUCCESS, mantissa}

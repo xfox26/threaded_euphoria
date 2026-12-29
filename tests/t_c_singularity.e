@@ -17,7 +17,7 @@ type truth_type(object x)
 end type
 truth_type truth
 
-constant libc = open_dll({"libc.so", "crtdll.dll"})
+constant libc = open_dll({"libc.so", "ucrtbase.dll", "msvcrt.dll", "crtdll.dll"})
 -- Used to return function offsets from the EUI binary
 constant this_binary = 0
 

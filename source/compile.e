@@ -1676,16 +1676,16 @@ function log2ceil(object i)
         end for
         return i
     end if
-    if not integer(i) then
-        return -floor(-log(i)/log(2))
-    end if
-    sequence bits = int_to_bits(i)
-    integer first_bit = rfind(1, bits)
-    if first_bit = 0 then
+    if i <= 0 then
         return MININT
     end if
-    integer next_bit  = find(1, bits[1..first_bit-1])
-    return first_bit - 1 + (next_bit != 0)
+    integer p = 0
+    atom v = 1
+    while v < i do
+        v *= 2
+        p += 1
+    end while
+    return p
 end function
 
 type integer62(atom a)
@@ -1725,7 +1725,7 @@ function IntegerMultiply(integer a, integer b)
 	-- For the minimum, if the range includes 0, then the minimum is 0
 	realshort min_la
 	realshort min_lb
-	if range_a[1] * range_a[2] > 0 then
+	if (range_a[1] > 0) = (range_a[2] > 0) then
 	    min_la = log2ceil((max(min(abs(range_a[1]), abs(range_a[2])), 1)))
 	else
 	    min_la = 0
@@ -1755,7 +1755,7 @@ function IntegerMultiply(integer a, integer b)
 	max_la = log2ceil(max(max(abs(range_a[1]), abs(range_a[2])), 1))
 	max_lb = log2ceil(max(max(abs(range_b[1]), abs(range_b[2])), 1))
 
-	if range_a[1] * range_a[2] > 0 then
+	if (range_a[1] > 0) = (range_a[2] > 0) then
 	    min_la = log2ceil((max(min(abs(range_a[1]), abs(range_a[2])), 1)))
 	else
 	    min_la = 0
@@ -1767,7 +1767,7 @@ function IntegerMultiply(integer a, integer b)
 	    min_lb = 0
 	end if
 		
-	sequence range_lap64 = {min_la*min_lb, max_la*max_lb}	
+	sequence range_lap64 = {min_la+min_lb, max_la+max_lb}	
 	
 	
 	sequence intcode = 	 "@1 = @2 * @3;\n"

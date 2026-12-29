@@ -12,6 +12,12 @@ include std/mathcons.e
 --****
 -- == Scientific Notation Parsing
 --
+-- Under Euphoria 4.2+, `scientific_to_atom()` and `scientific_to_float()`
+-- delegate directly to the built-in C parser (`M_PARSE_SCINOT`, using native
+-- `strtold`/`strtod` with full platform precision including IEEE 754 `binary128`
+-- on `linux-arm64`), while keeping the pure-Euphoria implementation as fallback
+-- for Euphoria 4.1 bootstrap builds.
+--
 -- <<LEVELTOC level=2 depth=4>>
 --
 -- === Parsing routines
@@ -313,6 +319,16 @@ constant
 -- Does not check if the string exceeds IEEE 754 double precision limits.
 --
 public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
+	ifdef EU4_2 then
+		if fp = NATIVE then
+			fp = NATIVE_FORMAT
+		end if
+		if fp = DOUBLE then
+			return atom_to_float64( machine_func(356, {s, 1}) )
+		elsif fp = EXTENDED then
+			return atom_to_float80( machine_func(356, {s, 2}) )
+		end if
+	end ifdef
 	integer dp, e, exp
 	sequence int_bits, frac_bits, mbits, ebits, sbits
 	
@@ -586,15 +602,25 @@ end function
 -- Euphoria atom floating point number.
 
 public  function scientific_to_atom( sequence s, floating_point fp = NATIVE )
-	if fp = NATIVE then
-		fp = NATIVE_FORMAT
-	end if
-	sequence float = scientific_to_float( s, fp )
-	if fp = DOUBLE then
-		return float64_to_atom( float )
-	elsif fp = EXTENDED then
-		return float80_to_atom( float )
-	end if
+	ifdef EU4_2 then
+		integer mode = 0
+		if fp = DOUBLE then
+			mode = 1
+		elsif fp = EXTENDED then
+			mode = 2
+		end if
+		return machine_func(356, {s, mode})
+	elsedef
+		if fp = NATIVE then
+			fp = NATIVE_FORMAT
+		end if
+		sequence float = scientific_to_float( s, fp )
+		if fp = DOUBLE then
+			return float64_to_atom( float )
+		elsif fp = EXTENDED then
+			return float80_to_atom( float )
+		end if
+	end ifdef
 end function
 
 

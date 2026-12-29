@@ -6,6 +6,23 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-28
 
+### Correções `M_PARSE_SCINOT`, `M_FENV`, `log2ceil` 64-bit, `serialize.e F16B` e Testes Legados (`INS-071`)
+- **`M_PARSE_SCINOT` (`356`) em C (`source/execute.h`, `source/be_machine.c`, `source/scanner.e`, `include/std/get.e`, `include/std/scinot.e`):**
+  - Parser de notação científica em C via `strtold()` (`__mingw_strtold()` no MinGW-w64) / `strtod()`, com classificação IEEE bit-a-bit (imune a `-ffast-math` / `-ffinite-math-only`) e `feraiseexcept(FE_OVERFLOW|FE_UNDERFLOW)`.
+  - `scanner.e` e `std/get.e` usam `machine_func(356, ...)` diretamente sob `EU4_2` (reduzindo binários em ~35 KB por não incluir mais `scinot.e`).
+  - `std/scinot.e` foi **mantida sem `@deprecated@`** como wrapper transparente: tanto `scientific_to_atom()` quanto `scientific_to_float()` delegam para `M_PARSE_SCINOT` (+ `atom_to_float64`/`atom_to_float80`) sob `EU4_2`, mantendo fallback Euphoria para o bootstrap 4.1.0.
+- **`M_FENV` (`357`) nativo em C (`source/execute.h`, `source/be_machine.c`, `include/std/fenv.e`):**
+  - Substituído o carregamento via `open_dll()` (que continha typo `"mscrv120.dll"` e falhava no Windows; `ucrtbase.dll` não exporta `feraiseexcept` e retorna flags incompatíveis em `fetestexcept`) por chamada direta ao `<fenv.h>` do runtime C com bitmask normalizado (`1=INVALID, 2=DIVBYZERO, 4=OVERFLOW, 8=UNDERFLOW, 16=INEXACT`). Corrige **todas as 10 falhas** `t_c_overflow_*` / `t_c_underflow_*` no Windows. Fallback 4.1.0 também atualizado para `"msvcr120.dll", "ucrtbase.dll"`.
+- **`source/compile.e` (`log2ceil()` e aritmética de intervalo 64-bit):** substituído `int_to_bits()` (32-bit, truncava `2^32` → `MININT`) e corrigidos `range_lap64` (`*` → `+`) e testes de mesmo sinal (`range_a[1] * range_a[2] > 0`). Corrige `0xffffffff + power(2,32)*0xffffffff` retornando `-1` no `euc` (`linux-x64` e `linux-arm64`).
+- **`include/std/serialize.e` (`F16B = 2`):** serializa `binary128` via `M_A_TO_F128` (`354`) em `ARM64 and EU4_2` e decodifica `F16B` via `M_F128_TO_A` (`355`) em todas as plataformas (compatível com leitura de `F10B`), corrigindo `t_map.e` em `linux-arm64`.
+- **Testes legados:**
+  - `tests/t_c_singularity.e:20`: incluídas `"ucrtbase.dll", "msvcrt.dll"` antes de `"crtdll.dll"` (corrige falha no Windows 64-bit).
+  - Removidos `tests/t_c_integer_destroys.e` e `tests/t_c_integer_destroys.d/control.err` (obsoletos após commit upstream `793ba705` / *ticket 937*, substituídos por `t_937.e` e `t_autoclose.e`).
+- **Validação (sem nova tag):**
+  - Recompilados `eubin` (bootstrap 4.1.0), `linux-x64`, `linux-arm64` e `windows-x64`.
+  - Testes direcionados finais (incluindo todos os fixes + regressão): **WSL `linux-x64` 24/24 (100%)**, **Raspberry Pi 4 `linux-arm64` 19/19 (100%)**, **Windows x64 `eui.exe` 18/18 (100%)** + probe `fenv` validado.
+  - Suítes completas anteriores (antes do fix final de `fenv`/`singularity`/`integer_destroys`): WSL `339/350` (97%), Pi `eui` `194/208` (93%) e `euc` shards `329/350` (94%), Windows `eui.exe` `188/208` (90%).
+
 ### Correção Crítica `linux-arm64` (`INS-070`): `F16B` (`binary128`), `float80`, `LONG64`, `EARM64`, `euc -dll` e `std/fenv.e`
 - **Causa raiz confirmada no Raspberry Pi 4 (`aarch64`, `sizeof(long double) = 16`, `LDBL_MANT_DIG = 113`):**
   - `compress.e` serializava literais não-`float64`-exatos com `F10B` (`atom_to_float80`), copiando apenas os 10 bytes de mantissa; `be_decompress.c` e `be_machine.c:float_to_atom()` liam bytes não inicializados/fora dos limites da union.

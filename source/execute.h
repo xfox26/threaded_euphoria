@@ -514,6 +514,9 @@ struct char_cell {
 /* Internal IEEE binary128 serialization helpers (source/compress.e) */
 #define M_A_TO_F128           354
 #define M_F128_TO_A           355
+#define M_PARSE_SCINOT        356
+/* Portable C <fenv.h> floating-point exception interface (include/std/fenv.e) */
+#define M_FENV                357
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

@@ -142,5 +142,17 @@ test_equal( "deserialize file positive 8-byte int", 0x10_0000_1000, deserialize(
 test_equal( "deserialize file long double", 1.3, deserialize( fh ) )
 close( fh )
 
+delete_file("serialize.dat")
+
+-- Round-trip non-dyadic floats (covers F16B binary128 on ARM64 and F10B x87 on x86/x64)
+include std/mathcons.e
+sequence fp_vals = {0.01, 0.02, 0.1, 3.14, PI, E}
+for i = 1 to length(fp_vals) do
+	sequence enc = serialize(fp_vals[i])
+	sequence dec = deserialize(enc)
+	test_equal(sprintf("serialize float round-trip #%d", i), fp_vals[i], dec[1])
+end for
+test_not_equal("serialize 0.01 != 0.02", deserialize(serialize(0.01)), deserialize(serialize(0.02)))
+
 delete_file("cust.dat")
 test_report()

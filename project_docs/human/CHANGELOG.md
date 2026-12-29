@@ -6,6 +6,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-28
 
+### Novos Testes de Regressão, Limpeza de Órfãos e Ajuste ARM64
+- **Novos testes adicionados:**
+  - `tests/t_fenv.e`: suíte direta para `std/fenv.e` / `M_FENV` (`357`) (`clear`, `raise`, `test` com flags individuais `integer`, `sequence` `FE_ALL_EXCEPT` e limpeza seletiva).
+  - `tests/t_literals.e`: checks de `scientific_to_float()` (`DOUBLE` 8B, `EXTENDED` 10B, `NATIVE`, `-0.0`, underscore e overflow).
+  - `tests/t_serialize.e`: round-trip de floats não-diádicos (`0.01`, `0.02`, `0.1`, `3.14`, `PI`, `E`) e `0.01 != 0.02` (`F16B`/`F10B`).
+  - `tests/t_int_opt_safety.e`: regressão 64-bit `0xffffffff + power(2,32)*0xffffffff = 18446744073709551615` (`log2ceil()`).
+- **Ajuste ARM64 nos testes x87/x86-64 (padrão `t_c_singularity.e`):** adicionado `ifdef ARM64` em `t_c_overflow_sbni.e`, `t_c_overflow_shni.e`, `t_c_overflow_sdnf.e` e `t_c_slice_past_end_double.e` preservando integralmente o comportamento em x86/x64.
+- **Limpeza local:** removidos 3 diretórios `.d` órfãos não rastreados (`t_c_deseq_func.d`, `t_c_fwd_dollar_length.d`, `t_fwd_enum_type.d`) e sobras de execução local em `tests/`.
+- **Validação (sem nova tag):** **WSL `linux-x64` 12/12 (100%)**, **Raspberry Pi 4 `linux-arm64` 12/12 (100%)**, **Windows x64 8/8 (100%)**.
+
 ### Modernização e Correções em `include/std/net/*` + `M_SOCK_GETADDRINFO` (`INS-072`)
 - **`source/be_socket.c`, `source/be_socket.h`, `source/be_machine.c`, `source/execute.h`:**
   - Adicionado `M_SOCK_GETADDRINFO` (`358`) com `eusock_getaddrinfo()`, thread-safe e com suporte dual-stack IPv4/IPv6 via `getaddrinfo()` / `inet_ntop()`.

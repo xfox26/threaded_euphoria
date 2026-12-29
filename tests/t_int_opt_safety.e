@@ -482,4 +482,12 @@ function b16_alloc_and_autoclose()
 end function
 test_equal("BUG-016 allocate_string cleanup=1 freed cleanly", 1, b16_alloc_and_autoclose())
 
+-- 14. 64-bit log2ceil() / range math regression (INS-071):
+--     0xffffffff + power(2,32)*0xffffffff must equal 2^64-1, not -1 in euc.
+ifdef BITS64 then
+	atom u64_max = 0xffffffff + power(2, 32) * 0xffffffff
+	test_equal("INS-071 64-bit log2ceil u64_max", 18446744073709551615, u64_max)
+	test_true("INS-071 64-bit log2ceil u64_max positive", u64_max > 0)
+end ifdef
+
 test_report()

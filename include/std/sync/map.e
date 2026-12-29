@@ -7,9 +7,14 @@
 --
 -- A sharded, thread-safe key-value map built on top of ##mutex_*## and
 -- ##shared_*## from ##std/thread.e##. Safe to share across any number of OS
--- threads without manual locking.
+-- threads without manual locking. Call [[:smap_destroy]] when all threads are
+-- done using the map.
 --
 -- Keys and values can be any Euphoria object (strings, numbers, nested sequences).
+--
+-- **Single-Threaded Use:** For single-threaded or thread-local maps, prefer
+-- [[:std/map.e]] (##namespace map##), which provides an O(1) hash table without
+-- mutex/copy overhead, a richer API, and automatic cleanup via reference counting.
 --
 
 namespace sync_map

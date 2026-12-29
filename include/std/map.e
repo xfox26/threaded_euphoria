@@ -36,6 +36,11 @@
 -- As the number of items in the map grows, the map may increase its size
 -- to accommodate larger numbers of items.
 --
+-- **Thread Safety:** ##std/map.e## is **not thread-safe** and is intended for
+-- single-threaded use (or thread-local maps) with O(1) hash table lookups and
+-- automatic cleanup via reference counting. For maps shared concurrently across
+-- OS threads without manual locking, use [[:std/sync/map.e]] (##namespace sync_map##).
+--
 
 namespace map
 

@@ -6,6 +6,12 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-28
 
+### Release `v4.2.0-threaded.11` (`dbe55e13`) + Refresh Bundle `eu-web v0.2.1`
+- **Release `v4.2.0-threaded.11` (`dbe55e13`, run `52430829204`, 14/14 jobs verdes):** publicado com Pure + Bundle + `SHA256SUMS.txt` nos 6 alvos canônicos (`linux-x64/x86/arm64/arm`, `windows-x64/x86`) e notas de release resumidas no GitHub.
+- **Fix 32-bit `EU4_2` (`dbe55e13`):** removido uso implícito de `bits_to_bytes()` em `source/scanner.e:1006` (`MAX_ATOM = float64_to_atom( {#FF, #FF, #FF, #FF, #FF, #FF, #EF, #7F} )`), corrigindo o build de `linux-x86`, `windows-x86` e `linux-arm` (que haviam falhado no run `52429750596`).
+- **`eu-web v0.2.1` (commit `a124209`, CI `52432285486` verde, Release `52432488226` 7/7 verde):** atualizado `TEU_TAG` para `v4.2.0-threaded.11` após migração de `std/sync/map.e` → `std/syncmap.e`.
+- **Bundle atualizado (`0b66eb16`, `refresh-bundle.yml` run `52432680411`, 8/8 jobs verdes, `1m32s`):** `bundle.json` e `README.md` atualizados para `eu-web v0.2.1`; `v4.2.0-threaded.11` inclui todas as 9 extensões oficiais (`json v0.1.3`, `sqlite v0.1.4`, `audio v0.1.2`, `eulibcurl v0.1.3`, `mqtt v0.1.3`, `lvgl v0.2.3`, `web v0.2.1`, `image v0.1.0`, `crypto v0.1.0`).
+
 ### Renomeação e Alinhamento de API: `std/sync/map.e` → `std/syncmap.e`
 - **Movido e renomeado:** `include/std/sync/map.e` → `include/std/syncmap.e` (`namespace syncmap`), removendo o diretório vazio `include/std/sync/`.
 - **API alinhada com `std/map.e` (conversão quase *drop-in* via `include std/syncmap.e as map`):**

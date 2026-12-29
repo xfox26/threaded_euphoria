@@ -1003,7 +1003,7 @@ ifdef BITS32 then
 		MAXCHK16 = 0x03FFFFFF,
 		-- take no chances with the parsing engine to declare the maximum double here or we will
 		-- inherit a limit from the way the translator parses the number!
-		MAX_ATOM = float64_to_atom( bits_to_bytes( repeat(1,52) & 0 & repeat(1,10) & 0 ) ),
+		MAX_ATOM = float64_to_atom( {#FF, #FF, #FF, #FF, #FF, #FF, #EF, #7F} ),
 		almost_max_16   = (MAX_ATOM-15) / 16,
 		$
 	

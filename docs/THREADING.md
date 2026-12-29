@@ -125,11 +125,11 @@ Deadlock-free subprocess runner using two concurrent reader threads (`stdout` an
 
 - `process_run(cmd, timeout_sec = -1, on_chunk_rid = -1)` — returns `{status, exit_code, stdout_data, stderr_data}` (`PROC_OK = 0`, `PROC_TIMEOUT = -1`, `PROC_SPAWN_ERR = -2`). Optional streaming callback `procedure(integer stream_tag, sequence data)`.
 
-### Concurrent Map (`std/sync/map.e`)
+### Concurrent Map (`std/syncmap.e`)
 
-Sharded, thread-safe key-value map built atop `mutex_*` + `shared_*`:
+Sharded, thread-safe key-value map built atop `mutex_*` + `shared_*` (`namespace syncmap`), aligned with `std/map.e` naming and argument order for low-friction migration (`include std/map.e` → `include std/syncmap.e as map`):
 
-- `smap_create(num_shards = 16)`, `smap_set`, `smap_get(m, key, default_val = 0)`, `smap_has`, `smap_delete`, `smap_add(m, key, delta)`, `smap_len`, `smap_keys`, `smap_clear`, `smap_destroy`.
+- `new(num_shards = 16)`, `put(m, key, val, op = PUT)` (`PUT`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `APPEND`, `CONCAT`, `LEAVE`), `add(m, key, delta)`, `get(m, key, default_val = 0)`, `has(m, key)`, `remove(m, key)`, `clear(m)`, `size(m)`, `keys(m, sorted_result = 0)`, `values(m, key_list = 0, default_values = 0)`, `pairs(m, sorted_result = 0)`, `syncmap:delete(m)`.
 
 ### Thread Introspection (`thread_dump`)
 

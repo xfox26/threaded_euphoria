@@ -6,6 +6,14 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ## 2026-12-28
 
+### Renomeação e Alinhamento de API: `std/sync/map.e` → `std/syncmap.e`
+- **Movido e renomeado:** `include/std/sync/map.e` → `include/std/syncmap.e` (`namespace syncmap`), removendo o diretório vazio `include/std/sync/`.
+- **API alinhada com `std/map.e` (conversão quase *drop-in* via `include std/syncmap.e as map`):**
+  - Substituídos os nomes `smap_*` por `new(num_shards = 16)`, `put(m, key, val, op = PUT)`, `add(m, key, delta)`, `get(m, key, default_val = 0)`, `has(m, key)`, `remove(m, key)`, `clear(m)`, `size(m)`, `keys(m, sorted_result = 0)`, `values(m, key_list = 0, default_values = 0)`, `pairs(m, sorted_result = 0)` e `delete(m)`.
+  - Adicionado enum público de operações (`PUT`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `APPEND`, `CONCAT`, `LEAVE`) com liberação segura do mutex antes de `error:crash()` em operações inválidas.
+- **Documentação e testes atualizados:** referência cruzada em `include/std/map.e`, `docs/THREADING.md`, `docs/manual.af` (`../include/std/syncmap.e`) e `tests/t_sync_map.e`.
+- **Validação:** `eutest` em `tests/t_sync_map.e` (interpretado + traduzido) **2/2 (100%)**, Windows x64 `eui.exe -batch` **exit 0**, e teste de compatibilidade *drop-in* (`include std/syncmap.e as map`) **DROPIN_OK**.
+
 ### Novos Testes de Regressão, Limpeza de Órfãos e Ajuste ARM64
 - **Novos testes adicionados:**
   - `tests/t_fenv.e`: suíte direta para `std/fenv.e` / `M_FENV` (`357`) (`clear`, `raise`, `test` com flags individuais `integer`, `sequence` `FE_ALL_EXCEPT` e limpeza seletiva).

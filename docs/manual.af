@@ -224,6 +224,7 @@ end ifdef
 ../include/std/flags.e
 ../include/std/hash.e
 ../include/std/map.e
+../include/std/syncmap.e
 ../include/std/stack.e
 ../include/std/scinot.e
 

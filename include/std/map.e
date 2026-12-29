@@ -39,7 +39,7 @@
 -- **Thread Safety:** ##std/map.e## is **not thread-safe** and is intended for
 -- single-threaded use (or thread-local maps) with O(1) hash table lookups and
 -- automatic cleanup via reference counting. For maps shared concurrently across
--- OS threads without manual locking, use [[:std/sync/map.e]] (##namespace sync_map##).
+-- OS threads without manual locking, use [[:std/syncmap.e]] (##namespace syncmap##).
 --
 
 namespace map

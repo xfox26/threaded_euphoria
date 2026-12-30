@@ -1,6 +1,7 @@
 --
--- TODO: document this file, i.e. what is it for, how is it used, do we have tests
--- using it, is it up to date, etc...
+-- Injected by source/scanner.e when STDDEBUG is enabled to preload standard
+-- library modules (including Threaded Euphoria's parallel, process, syncmap,
+-- thread, and try modules).
 --
 
 namespace stddebug

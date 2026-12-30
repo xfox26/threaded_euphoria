@@ -1,7 +1,8 @@
 --****
 -- == Keyword Data
 --
--- Keywords and routines built in to Euphoria.
+-- Keywords and routines built in to Euphoria, plus separate lists of
+-- Threaded Euphoria standard library concurrency routines and constants.
 --
 -- <<LEVELTOC level=2 depth=4>>
 --

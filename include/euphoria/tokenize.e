@@ -561,6 +561,21 @@ public type multiline_token( object mlt )
 	return 0
 end type
 
+--**
+-- Return the multiline token left open at the end of the last tokenized string.
+--
+-- Parameters:
+-- # ##state## : tokenizer state handle (default ##0##, which queries the most
+--   recently tokenized state for backwards compatibility).
+--
+-- Returns:
+-- One of ##0##, ##TF_COMMENT_MULTIPLE##, ##TF_STRING_BACKTICK##, ##TF_STRING_TRIPLE##.
+--
+-- Comments:
+-- After calling ##[[:tokenize_string]]##, this function returns ##0## if the line
+-- did not end in the middle of a multiline construct, or the token form constant
+-- for the open construct. This facilitates proper line-by-line tokenizing.
+
 public function last_multiline_token(atom state = 0)
 	if state = 0 then
 		state = g_last_state

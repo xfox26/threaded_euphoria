@@ -13,6 +13,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 - **`include/euphoria/stddebug.e`:** incluídos `std/parallel.e`, `std/process.e`, `std/syncmap.e`, `std/thread.e` e `std/try.e`.
 - **`include/euphoria/debug/debug.e` e `source/be_debug.c`:** adicionado `debug:thread_id()` (`M_THREAD_SELF` 304 sob `EU4_2`), corrigido loop de `get_parameter_syms()` (faltava avançar `next_sym`), adicionadas proteções contra ponteiro nulo/não inicializado e corrigido **bug real de `SIGSEGV`** em `be_debug.c:eu_call_stack()` quando chamado em worker threads (`while (stack_top > stack + 3)` + `if (new_pc == NULL) break;`).
 - **Testes de regressão (`tests/t_tokenize.e`, `tests/t_syncolor.e`):** validados **100%** em `linux-x64` (`eui` + `euc`), `windows-x64` (`eui.exe -batch`) e **Raspberry Pi 4 (`aarch64` via `ssh nas`)** — no Pi 4, o `eui` pré-correção reproduziu `26/27` em `t_syncolor.e` e o `eui` recompilado passou `27/27`, com `euc` também 100% verde.
+- **Comentários e docstrings sincronizados:** restaurado/atualizado o docstring de `last_multiline_token(state)` em `tokenize.e`, documentados `THREAD_COLOR`, `set_colors()`, `keep_thread_symbols()`, `keep_newlines()` e `reset()` em `syncolor.e`, atualizado cabeçalho de `keywords.e`, substituído TODO em `stddebug.e` e documentado o sentinela `NULL` em `be_debug.c:eu_call_stack()`.
 
 ---
 

@@ -306,7 +306,7 @@ object eu_call_stack( int debugger ){
 	}
 	
 	while (stack_top > stack + 3) {
-		// unwind the stack for this task
+		// unwind the stack for this task; worker trampolines push a NULL pc sentinel
 		stack_top -= 2;
 		new_pc = (intptr_t *)*stack_top;
 		if (new_pc == NULL) {

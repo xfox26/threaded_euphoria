@@ -4,6 +4,16 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2026-12-31
+
+### Nova rodada completa de benchmark vs. OpenEuphoria 4.2.0 vanilla (`0b9e2ea2`) e atualização do `README.md`
+- Compilado `oe4.2.0-vanilla` (`0b9e2ea2`, baseline `fdac8fd9` + fixes GCC 14) com o mesmo toolchain (`GCC 14.2.0` / `MinGW-w64 14-win32`) e executado `benchmarks/run_bench.sh --default --abba --cooldown 1` (`single/`, `parallel/`, `runtime/`) contra o `HEAD` atual (`f9dcb247`), com `audit_perf_symbols.sh` **32/32 PASS**.
+- **Single-thread vs. vanilla 4.2.0:** `linux-x64 eui` **-25.4%** (`1.38x` geomean, 30/31), `linux-x64 euc` **-35.1%** (`1.92x`, 28/30), `windows-x64 eui` **-22.1%** (`1.31x`, 31/31), `windows-x64 euc` **-35.3%** (`1.92x`, 30/31), `windows-x86 eui` **-28.6%** (`1.45x`, 31/31), `windows-x86 euc` **-35.2%** (`1.90x`, 29/31).
+- **Correções observadas:** vanilla `linux-x64 euc` deu timeout (120s) em `05_st_cooperative_tasks.ex` (corrigido via `<ucontext.h>` fibers) e erro de checksum em `windows-x86 euc` `int_floor_div_and_bits` (`539049` vs. `47485`).
+- Atualizada a seção `## Benchmarks` do `README.md` com os novos resultados de single-thread, destaques de `euc`, escalonamento multi-core (`PAR-01`) e primitivas de runtime (`RT-01`..`RT-05`).
+
+---
+
 ## 2026-12-29
 
 ### Modernização de `include/euphoria/*` (Opção A) e correção de `SIGSEGV` em `be_debug.c`

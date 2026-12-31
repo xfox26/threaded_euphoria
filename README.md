@@ -153,16 +153,47 @@ end if
 ## Benchmarks
 
 Reproducible single-thread, parallel, and runtime benchmark suites live in [benchmarks/](./benchmarks/README.md).
-Verified delta of final Threaded Euphoria vs. single-threaded OpenEuphoria `4.1.0` (`OldBin`, lower is faster):
+Benchmarked side-by-side against **OpenEuphoria 4.2.0 (vanilla)** (`0b9e2ea2` — upstream `fdac8fd9` + minimal GCC 14 build fixes) using the same toolchain (**GCC 14.2.0** / **MinGW-w64 14-win32**) on an **Intel Core i7-10510U (4C/8T, WSL2)** with `benchmarks/run_bench.sh --default --abba --cooldown 1` (`audit_perf_symbols.sh` **32/32 PASS**):
 
-| Platform | Runtime | Mean Delta vs. 4.1.0 | Notes |
-| :--- | :--- | :---: | :--- |
-| `windows-x64` | `eui` | **-29.6%** | Faster on 28/29 probes |
-| `linux-x64` | `eui` | **-19.8%** | Faster on 28/29 probes |
-| `windows-x86` | `eui` | **-11.8%** | Faster on 26/29 probes |
-| `linux-x64` | `euc` | **-4.3%** | Faster on 25/28 probes (`ST-08` multi-global `1.66x` faster after `_0g_fn`/SLP fix) |
-| `windows-x64` | `euc` | **-10.8%** (`ST-08`) | `24.80 ms → 7.3 ms` after `_0g_fn` hoist + `-fno-tree-slp-vectorize` |
-| `windows-x86` | `euc` | **-30.6%** (`ST-08`) | `21.73 ms → 7.4 ms` (`0` `__emutls_get_address` calls across all binaries) |
+### Single-Thread Performance (`ST-01`..`ST-09`)
+
+| Platform | Mode | Probes Faster | Mean Delta | Median Delta | Geomean Speedup |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `linux-x64` | `eui` | **30 / 31** | `-25.4%` | `-20.6%` | **1.38x** |
+| `linux-x64` | `euc` | **28 / 30** | `-35.1%` | `-24.0%` | **1.92x** |
+| `windows-x64` | `eui` | **31 / 31** | `-22.1%` | `-19.3%` | **1.31x** |
+| `windows-x64` | `euc` | **30 / 31** | `-35.3%` | `-21.1%` | **1.92x** |
+| `windows-x86` | `eui` | **31 / 31** | `-28.6%` | `-20.6%` | **1.45x** |
+| `windows-x86` | `euc` | **29 / 31** | `-35.2%` | `-20.4%` | **1.90x** |
+
+#### Selected Single-Thread Highlights (`euc`)
+
+| Probe | `linux-x64` | `windows-x64` | `windows-x86` |
+| :--- | :---: | :---: | :---: |
+| `tight_int_loop_dispatch` | **11.09x** (33.7 → 3.0 ms) | **14.65x** (38.0 → 2.6 ms) | **12.33x** (30.9 → 2.5 ms) |
+| `seq_inplace_mutate_256` | **11.11x** (29.6 → 2.7 ms) | **12.30x** (32.7 → 2.7 ms) | **10.36x** (28.8 → 2.8 ms) |
+| `int_arith_branch_chain` | **6.95x** (49.3 → 7.1 ms) | **7.57x** (57.4 → 7.6 ms) | **7.09x** (51.1 → 7.2 ms) |
+| `multi_global_rw_hotloop` | **6.02x** (44.6 → 7.4 ms) | **6.72x** (61.7 → 9.2 ms) | **4.74x** (44.9 → 9.5 ms) |
+| `int_floor_div_and_bits` | **6.17x** (19.6 → 3.2 ms) | **5.61x** (21.7 → 3.9 ms) | **6.35x**\* (20.4 → 3.2 ms) |
+| `sieve8k_cow_find` | **4.47x** (219.6 → 49.1 ms) | **4.83x** (247.4 → 51.2 ms) | **6.46x** (267.6 → 41.4 ms) |
+| `find_from_int_scan` | **2.63x** (171.6 → 65.2 ms) | — | **2.52x** (174.4 → 69.3 ms) |
+
+*\*Correctness bonus: upstream `oe4.2.0-vanilla` hung (120s timeout) on `linux-x64 euc` `05_st_cooperative_tasks.ex` (fixed via POSIX `<ucontext.h>` fibers) and produced a wrong checksum on `windows-x86 euc` `int_floor_div_and_bits` (`539049` vs. `47485`, which Threaded Euphoria passes on all 6/6 platform/mode pairs).*
+
+### Multi-Core Scaling (`PAR-01`, 8 threads vs. 1 thread on 4C/8T)
+
+| Workload (Dynamic Pool) | `linux-x64 euc` | `linux-x64 eui` | `windows-x64 euc` | `windows-x64 eui` |
+| :--- | :---: | :---: | :---: | :---: |
+| `primes_dynamic_pool` | **4.65x** (92.6 → 19.9 ms) | **4.23x** (153.5 → 36.3 ms) | **4.47x** (89.8 → 20.1 ms) | **4.25x** (151.5 → 35.6 ms) |
+| `mandelbrot_dynamic_pool` | **3.79x** (258.4 → 68.2 ms) | **3.86x** (386.6 → 100.1 ms) | **3.72x** (262.4 → 70.5 ms) | **3.59x** (396.6 → 110.4 ms) |
+| `matmul_frozen_pool` (`shared_freeze`) | **3.27x** (79.4 → 24.3 ms) | **3.32x** (108.5 → 32.7 ms) | **2.90x** (93.3 → 32.2 ms) | **3.50x** (105.2 → 30.0 ms) |
+
+### Runtime Primitives Highlights (`RT-01`..`RT-05`)
+
+- **Worker pool vs. raw thread waves:** `windows-x64 euc` **172.9k jobs/s** (2.31 ms vs 65.17 ms), `linux-x64 euc` **21.5k jobs/s** (18.56 ms vs 82.45 ms)
+- **Channel throughput (`chan_spsc_buf_64`):** up to **2.39M msgs/s** (`windows-x64 euc`) / **1.22M msgs/s** (`linux-x64 euc`)
+- **Zero-copy `shared_freeze()` reads (`frozen_at_20k_1T`):** **15.45M reads/s** (`linux-x64 euc`) / **14.28M reads/s** (`windows-x64 euc`) vs. ~9.7k–11.3k reads/s with cloned `shared_get`
+- **Hybrid M:N (8 OS threads × 8 tasks vs. 1 OS × 64 tasks):** **3.6x** (`linux-x64 euc`) / **3.5x** (`windows-x64 euc`)
 
 ---
 

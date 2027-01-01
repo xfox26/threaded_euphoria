@@ -7,7 +7,7 @@ operating system.
 
 === Windows
 
-> **Threaded Euphoria notice:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Threaded Euphoria. The default compiler toolchain on Windows is **MinGW-w64 (GCC)** (64-bit or 32-bit, targeting ##msvcrt##). Prebuilt portable archives work out of the box for ##eui##; see [[#c_compiler_toolchain|"C Compiler Toolchain for euc"]] below to compile standalone executables with ##euc##.
+> **Euphoria MT notice:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Euphoria MT. The default compiler toolchain on Windows is **MinGW-w64 (GCC)** (64-bit or 32-bit, targeting ##msvcrt##). Prebuilt portable archives (##euphoriamt-1.0.0-<platform>## / ##euphoriamt-bundle-1.0.0-<platform>##) work out of the box for ##eui##; download them from [[https://github.com/xfox26/EuphoriaMT/releases]] or [[https://euphoriamt.org]], and see [[#c_compiler_toolchain|"C Compiler Toolchain for euc"]] below to compile standalone executables with ##euc##.
 
 *(The legacy OpenEuphoria notes below are kept only for historical reference.)*
 
@@ -18,7 +18,7 @@ Euphoria is frequently tested on Windows versions: XP, Vista, 7.
 
 To install Euphoria on //Windows//, visit the following URL:
 
-:http://openeuphoria.org/wiki/view/DownloadEuphoria.wc
+:https://github.com/xfox26/EuphoriaMT/releases
 
 The "Standard" version is a complete Euphoria installation, with
 Interpreter, Binder, Translator. Included are demo programs and
@@ -164,7 +164,7 @@ The Packaging scripts are maintained in the source code repository for these thr
 
 Euphoria may be installed using either a tarball source and binary archive ( ##.tar.gz## or ##.tar.bz2## )
 
-:http://openeuphoria.org/wiki/view/DownloadEuphoria.wc
+:https://github.com/xfox26/EuphoriaMT/releases
 The distribution specific packages installs Euphoria in locations according to the filesystem location conventions of that particular distribution.
 To install this version, you must manually unarchive the tarball.  Then you can move the various files to locations in your filesystem. 
 You might need to:
@@ -296,15 +296,15 @@ $ su
 
 
 @[:c_compiler_toolchain|]
-== C Compiler Toolchain for euc (Threaded Euphoria)
+== C Compiler Toolchain for euc (Euphoria MT)
 
 While the interpreter (##eui##) runs with zero configuration, translating Euphoria programs into native executables with ##euc## requires a **GCC** C compiler on your ##PATH##.
 
-> **Important:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Threaded Euphoria. The default compiler is **GCC** on Linux and **MinGW-w64 (GCC)** on Windows.
+> **Important:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Euphoria MT. The default compiler is **GCC** on Linux and **MinGW-w64 (GCC)** on Windows.
 
 === Windows (MinGW-w64 / GCC)
 
-Threaded Euphoria uses native Win32 threads (##_beginthreadex##, ##SRWLOCK##, ##CONDITION_VARIABLE##), so you do **not** need ##winpthreads##, ##make##, or MSVC (##cl.exe##).
+Euphoria MT uses native Win32 threads (##_beginthreadex##, ##SRWLOCK##, ##CONDITION_VARIABLE##), so you do **not** need ##winpthreads##, ##make##, or MSVC (##cl.exe##).
 
 To match the prebuilt ##eu.a## runtime library cleanly, install **MinGW-w64 GCC 14** targeting **##msvcrt##** (not ##ucrt##) with the **##win32##** thread model:
 
@@ -349,7 +349,7 @@ Verify with {{{gcc --version}}} and {{{euc -v}}}.
 @[:set_up_the_euphoria_configuration_file|]
 == Set Up the Euphoria Configuration File (eu.cfg)
 
-> **Threaded Euphoria zero-config:** Portable release archives work out of the box without editing ##eu.cfg## or setting ##EUDIR##. Both ##eui## and ##euc## automatically resolve ##<eu_root>/include## and ##open_dll()## automatically searches ##<eu_root>/lib/## relative to the executable path. Creating or editing ##eu.cfg## (or running the optional ##makecfg.sh## / ##makecfg.bat## helper) is only needed for custom layouts.
+> **Euphoria MT zero-config:** Portable release archives work out of the box without editing ##eu.cfg## or setting ##EUDIR##. Both ##eui## and ##euc## automatically resolve ##<eu_root>/include## and ##open_dll()## automatically searches ##<eu_root>/lib/## relative to the executable path. Creating or editing ##eu.cfg## (or running the optional ##makecfg.sh## / ##makecfg.bat## helper) is only needed for custom layouts.
 
 Euphoria supports reading command line switches from configuration files. The 
 default name for the configuration file is ##eu.cfg##. However you can specify

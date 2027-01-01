@@ -7,15 +7,14 @@ If you get stuck, here are some things you can do:
 example, ##guru declare global include##
 # Check the list of common problems ([[:Common Problems and Solutions]]).
 # Read the relevant parts of the documentation, i.e. 
-[[:toc|Euphoria Programming Language v4.0]] or [[:API Reference]].
+[[:toc|Euphoria MT 1.0.0]] or [[:API Reference]].
 # Try running your program with trace:
 <eucode>
 with trace
 trace(1)
 </eucode>
-# The [[http://openeuphoria.org/forum/index.wc|Euphoria Forum]] has a 
-search facility. You can search the archive of all previous messages. There is a
-good chance that your question has already been discussed.
+# [[https://github.com/xfox26/EuphoriaMT/issues|Euphoria MT GitHub Issues]] has a
+searchable history of bugs, discussions, and solutions.
 # Post a message on the forum.
 # Visit the Euphoria IRC channel, [[irc://irc.freenode.net/#euphoria]].
 
@@ -81,7 +80,7 @@ and ctrace.out must be writable by the server process or they won't be updated.
 //How do I read/write ports?//
 
 There are collections of machine-level routines from the
-[[http://www.rapideuphoria.com|Euphoria Web Page]].
+[[https://archive.euphoriamt.org|Euphoria MT Archive]].
 
 ==== Program has no errors, no output
 

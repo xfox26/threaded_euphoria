@@ -11,8 +11,10 @@ It has taken quite a few people to get this far and we would like to
 recognize them here. Contributors are listed in alphabetical 
 order by their last name.
 
-For an up-to-date listing, see the [[https://openeuphoria.org/wiki/view/EuphoriaContributors.wc|Euphoria Contributors]]
- page at the [[http://openeuphoria.org/wiki/view/home.wc|Euphoria Wiki]].
+Euphoria MT is developed at [[https://github.com/xfox26/EuphoriaMT | github.com/xfox26/EuphoriaMT]]
+([[https://euphoriamt.org | euphoriamt.org]]), building on the legacy of
+OpenEuphoria. For historical upstream contributors, see
+[[https://openeuphoria.org/wiki/view/EuphoriaContributors.wc | OpenEuphoria Contributors]].
 
 === Current Developers
 

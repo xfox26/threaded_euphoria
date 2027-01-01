@@ -11,7 +11,7 @@ program, either "as is" or with your modifications. (You will probably need at
 least a few of the standard ##euphoria\include## files  in any large program).
 
 We would appreciate it if you told people that your program was developed using
-Euphoria, and gave them the address: [[http://www.openeuphoria.org/]] of our
+Euphoria MT, and gave them the address: [[https://euphoriamt.org/]] of our
 Web page, but we do not require any such acknowledgment.
 
 Icon files, such as ##euphoria.ico## in ##euphoria\bin##, may be distributed
@@ -30,6 +30,7 @@ Some additional 3rd-party legal restrictions might apply when you use the
 ----
 
 {{{
+Copyright (c) 2026-2027 by Euphoria MT
 Copyright (c) 2007-2024 by OpenEuphoria Group
 Copyright (c) 1993-2006 Rapid Deployment Software (RDS)
 

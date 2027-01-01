@@ -1,6 +1,6 @@
-# Native Multithreading in Threaded Euphoria
+# Native Multithreading in Euphoria MT
 
-Threaded Euphoria adds true **1:1 OS-level parallel execution** (POSIX `pthreads` on Linux; native Win32 `_beginthreadex`, `SRWLOCK`, and `CONDITION_VARIABLE` on Windows with zero external DLLs) to both the interpreter (`eui`) and the C translator (`euc`).
+Euphoria MT adds true **1:1 OS-level parallel execution** (POSIX `pthreads` on Linux; native Win32 `_beginthreadex`, `SRWLOCK`, and `CONDITION_VARIABLE` on Windows with zero external DLLs) to both the interpreter (`eui`) and the C translator (`euc`).
 
 > **Compiler requirement for `euc`:** **GCC** (Linux) or **MinGW-w64 GCC `msvcrt`** (Windows). **Open Watcom**, **DOS**, and **Windows 95/98/ME** are no longer supported — see [README.md](../README.md#installing-the-c-compiler-required-for-euc) and [docs/installing.txt](./installing.txt) for per-platform setup.
 
@@ -145,7 +145,7 @@ Sharded, thread-safe key-value map built atop `mutex_*` + `shared_*` (`namespace
 - `try_proc(rid, args = {})` — runs a procedure and returns `{TRY_OK, 0}` or `{TRY_ERROR, message}`.
 - `try_or(rid, args = {}, fallback = 0)` — returns the computed value, or `fallback` on runtime error.
 
-> **Note (`euc` release builds):** `RTFatal` and `crash()` errors are always captured in both `eui` and `euc`. In `euc` release builds (without `-debug`), OpenEuphoria compiles integer divide-by-zero and bounds checks into raw C operations (hardware `SIGFPE`/OOB).
+> **Note (`euc` release builds):** `RTFatal` and `crash()` errors are always captured in both `eui` and `euc`. In `euc` release builds (without `-debug`), Euphoria MT compiles integer divide-by-zero and bounds checks into raw C operations (hardware `SIGFPE`/OOB).
 
 ---
 

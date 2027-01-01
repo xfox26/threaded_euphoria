@@ -29,7 +29,7 @@
 #
 
 # Output file generation options
-:@@(title Threaded Euphoria v4.2.0)@
+:@@(title Euphoria MT 1.0.0)@
 
 ifdef HTML
 :%%maxnumlevel = 4
@@ -48,7 +48,7 @@ end ifdef
 
 ########
 :%%output=eu_intro
-:= Threaded Euphoria Programming Language v4.2.0
+:= Euphoria MT Programming Language 1.0.0
 :@[toc|]
 :<<LEVELTOC level=1 depth=4>>
 
@@ -186,8 +186,10 @@ end ifdef
 ../include/std/filesys.e
 ../include/std/io.e
 ../include/std/os.e
+../include/std/parallel.e
 ../include/std/pipeio.e
 ../include/std/pretty.e
+../include/std/process.e
 ../include/std/task.e
 ../include/std/thread.e
 ../include/std/try.e
@@ -213,6 +215,7 @@ end ifdef
 ../include/std/base64.e
 
 # Math Routines
+../include/std/fenv.e
 ../include/std/math.e
 ../include/std/mathcons.e
 ../include/std/rand.e
@@ -267,6 +270,7 @@ end ifdef
 :%%output=relnotes
 := Release Notes
 :<<LEVELTOC level=1 depth=2>>
+../docs/release/1.0.0.txt
 ../docs/release/4.2.0.txt
 ../docs/release/4.1.0.txt
 ../docs/release/4.0.6.txt

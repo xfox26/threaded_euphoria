@@ -3,7 +3,7 @@
 
 === Introduction
 
-Threaded Euphoria extends Euphoria with **true OS-level native multithreading**
+Euphoria MT extends Euphoria with **true OS-level native multithreading**
 across both the interpreter (##eui##) and the Euphoria-to-C translator (##euc##),
 on Linux (POSIX ##pthreads##) and Windows (Win32 native threads, ##SRWLOCK##, and
 ##CONDITION_VARIABLE## with zero external DLL dependencies).
@@ -17,7 +17,7 @@ operating system and execute in true parallel across multiple CPU cores.
 
 Traditional multithreaded languages share all global variables and heap objects
 implicitly across threads, which leads to subtle data races and memory
-corruption. Threaded Euphoria avoids this entire class of bugs by combining
+corruption. Euphoria MT avoids this entire class of bugs by combining
 Euphoria's value semantics with **per-thread isolated heaps and module globals**:
 
 * **1:1 OS Threads:** Every thread created with ##thread_create()## maps to a
@@ -275,7 +275,7 @@ pool_shutdown(pool)
 
 === Error Handling and Isolated Try/Catch (std/try.e)
 
-By default, Threaded Euphoria runs with the crash policy
+By default, Euphoria MT runs with the crash policy
 ##THREAD_CRASH_ISOLATE##. If a worker thread raises a runtime error (such as an
 out-of-bounds subscript, type-check failure, or explicit ##crash()##), the
 error is captured cleanly instead of terminating the entire process:
@@ -283,8 +283,8 @@ error is captured cleanly instead of terminating the entire process:
 * The worker transitions to ##THREAD_ERROR##.
 * ##thread_join(tid)## returns ##{JOIN_ERROR, error_message}##.
 * ##thread_error(tid)## returns the captured error string.
-* If the main thread exits while worker threads are still running, Threaded
-  Euphoria prints a clear diagnostic listing pending thread IDs so leaked
+* If the main thread exits while worker threads are still running, Euphoria MT
+  prints a clear diagnostic listing pending thread IDs so leaked
   workers never silently hang or fail unnoticed.
 
 Call ##thread_set_crash_policy(THREAD_CRASH_ABORT)## if you prefer worker

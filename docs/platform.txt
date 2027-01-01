@@ -3,7 +3,7 @@
 
 === Introduction
 
-OpenEuphoria currently supports Euphoria on many different
+Euphoria MT currently supports Euphoria on many different
 **platforms**. More platforms will be added in the future.
 
 [[**DOS**|:The Discontinued DOS32 Platform]] platform support has been discontinued.

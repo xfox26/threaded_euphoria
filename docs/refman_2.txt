@@ -2794,15 +2794,18 @@ needed performance boost for a program.
 
 Euphoria predefines some words itself:
 
-==== Euphoria Version Definitions
+==== Euphoria MT Version Definitions
 
-* **EU4** - Major Euphoria Version
-* **EU4_2** - Major and Minor Euphoria Version
-* **EU4_2_0** - Major, Minor and Release Euphoria Version
+* **EUMT** - Defined on all versions of Euphoria MT
+* **EUMT_1** - Major Euphoria MT Version
+* **EUMT_1_0** - Major and Minor Euphoria MT Version
+* **EUMT_1_0_0** - Major, Minor and Patch Euphoria MT Version
 
-Euphoria is released with the common version scheme of Major, Minor and Release
-version identifiers in the form of major.minor.release. When 4.2.1 is
-released, ##EU4_2_1## will be defined and ##EU4## will still be defined, but ##EU4_2_0## will no longer be defined.  When 4.3 is released, ##EU4_2## will no longer be defined, but ##EU4_3## will be defined. Finally, when 5.0 is released, ##EU4## will no longer be defined, but ##EU5## will be defined.
+Euphoria MT uses Semantic Versioning (##major.minor.patch##) starting at
+**1.0.0**. When 1.0.1 is released, ##EUMT_1_0_1## will be defined while
+##EUMT##, ##EUMT_1##, and ##EUMT_1_0## remain defined and ##EUMT_1_0_0## is no
+longer defined. When 1.1.0 is released, ##EUMT_1_1## replaces ##EUMT_1_0##.
+Legacy ##EU4_2## is no longer defined in Euphoria MT 1.0.0.
 
 ==== Platform Definitions
 
@@ -4072,13 +4075,8 @@ temporarily affected by the "##without warning strict##" directive.
                          built-in and another global which does not override it.
                          Euphoria chooses the built-in.
 | ##not_used## |  A variable has not been used and is going out of scope.
-<<<<<<< HEAD
 | ##no_value## | A variable never got assigned a value and is going out of scope.
 | ##custom## |  Any warning that was defined using the ##warning## procedure.
-=======
-| ##no_value## | A variable is used but *never* gets assigned a value.
-| ##custom## |  Any warning that was defined using the warning() procedure.
->>>>>>> origin/4.0
 | ##not_reached## | After a keyword that branches unconditionally, the only
                     thing that should appear is an end of block keyword, or
                     possibly a label that a goto statement can target.
@@ -4137,9 +4135,9 @@ The following tags have a predefined meaning in Euphoria:
 * OSX:      platform is OS X for Macintosh
 * SAFE:     turns on a slower debugging version of ##memory.e## called
             ##safe.e## when defined. Switching mode by renaming files **//no longer works//**.
-* EU4:      defined on all versions of the version 4 interpreter
-* EU4_0:    defined on all versions of the interpreter from 4.0.0 to 4.0.X
-* EU4_0_0:  defined only for version 4.0.0 of the interpreter
+* ##EUMT##: defined on all versions of Euphoria MT
+* ##EUMT_1##: defined on all versions of Euphoria MT 1.x
+* ##EUMT_1_0_0##: defined only for Euphoria MT 1.0.0 (replaces legacy ##EU4_2##)
 
 The name of a tag may contain any character that is a valid
 identifier character, that is ##A-Za-z0-9_##. It is not required, but

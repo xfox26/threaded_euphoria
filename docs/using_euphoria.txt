@@ -157,7 +157,7 @@ associations have been setup during the installation process.
 You can use any plain text editor for writing Euphoria source-code.
 
 Code-editors provide a syntax highlighter. The wiki lists many editors suitable for Euphoria. Check 
-the wiki for [[https://openeuphoria.org/wiki/view/Editors.wc|more information about Euphoria editors]].
+See [[https://euphoriamt.org | euphoriamt.org]] and [[https://docs.euphoriamt.org | docs.euphoriamt.org]] for editor integrations (including ##eumt-lsp##).
 
 You can examine the source-code for the demonstration editor ##edx## to see how editors and highlighters work.
 Notice the use of colors. You can adjust these colors along with the cursor size and many other 
@@ -169,7 +169,7 @@ Notice the use of colors. You can adjust these colors along with the cursor size
 
 Create some new benchmark tests. See ##demo\bench##. Do you get the same speed ratios as we
 did in comparison with other popular languages? Report your findings on 
-[[http://openeuphoria.org/forum/index.wc|the forum]].
+[[https://github.com/xfox26/EuphoriaMT/issues | GitHub Issues]].
 
 ==== Read the Manual
 
@@ -185,7 +185,7 @@ and will present you with a //sorted// list of the most relevant chunks of text 
 answer your enquiry.
 
 ==== Visit the EuForum
-[[http://openeuphoria.org/forum/index.wc|Euphoria Discussion Forum]]
+[[https://euphoriamt.org | Euphoria MT]] &middot; [[https://archive.euphoriamt.org | Archive]]
 
 
 ==== Trace a Demo
@@ -416,7 +416,7 @@ code.
 
 ##edx## is a simple text-mode editor that runs on all platforms and is
 distributed with Euphoria. There is a list of other editors at the
-[[https://openeuphoria.org/wiki/view/Editors.wc|OpenEuphoria web site]], many of which include extra
+[[https://euphoriamt.org | Euphoria MT web site]], many of which include extra
 features such as syntax highlighting.
 
 %%output=distributing

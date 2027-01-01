@@ -263,7 +263,7 @@ public function version_string_short()
 end function
 
 --**
--- Get the release tag string of the hosting Threaded Euphoria build.
+-- Get the release tag string of the hosting Euphoria MT build.
 --
 -- Returns:
 --   A **sequence**, containing the git tag (e.g. "v1.0.0"),

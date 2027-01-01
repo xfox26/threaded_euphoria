@@ -560,6 +560,52 @@ void call_crash_routines()
 	}
 }
 
+int eu_err_options = 0;
+
+static int eu_env_flag_true(const char *name)
+{
+	const char *v = getenv(name);
+	if (v == NULL) return 0;
+	if (strcmp(v, "1") == 0 || strcmp(v, "true") == 0 || strcmp(v, "TRUE") == 0)
+		return 1;
+	return 0;
+}
+
+int eu_err_no_exerr(void)
+{
+	return ((eu_err_options & EU_ERR_OPT_NO_EXERR) != 0) || eu_env_flag_true("EX_NO_EXERR");
+}
+
+int eu_err_json_enabled(void)
+{
+	return ((eu_err_options & EU_ERR_OPT_JSON) != 0) || eu_env_flag_true("EX_ERR_JSON");
+}
+
+void eu_fputs_json_escaped(FILE *f, const char *s)
+{
+	const unsigned char *p;
+	if (s == NULL) return;
+	for (p = (const unsigned char *)s; *p != '\0'; p++) {
+		unsigned char c = *p;
+		switch (c) {
+			case '"':  fputs("\\\"", f); break;
+			case '\\': fputs("\\\\", f); break;
+			case '\b': fputs("\\b", f); break;
+			case '\f': fputs("\\f", f); break;
+			case '\n': fputs("\\n", f); break;
+			case '\r': fputs("\\r", f); break;
+			case '\t': fputs("\\t", f); break;
+			default:
+				if (c < 0x20) {
+					fprintf(f, "\\u%04x", (unsigned int)c);
+				} else {
+					fputc((int)c, f);
+				}
+				break;
+		}
+	}
+}
+
 #if defined(__unix) || defined(EMINGW)
 static void SimpleRTFatal(char *msg, va_list ap) __attribute__ ((noreturn));
 #endif
@@ -569,12 +615,17 @@ static void SimpleRTFatal(char *msg, va_list ap)
 /* Fatal errors for translated code */
 {
 	va_list aq;
+	va_list aj;
+	int use_json;
+	int suppress_exerr;
 #	ifdef va_copy
 		va_copy(aq, ap);
+		va_copy(aj, ap);
 #	else
 		/* Syntax error here is on purpose.  We need to handle the case here that
 		 * va_copy() is missing differently for each compiler. */
 		va_copy(aq, ap);
+		va_copy(aj, ap);
 
 #	endif
 
@@ -589,7 +640,36 @@ static void SimpleRTFatal(char *msg, va_list ap)
 	}
 	eu_thread_crash_lock();
 
-	if (crash_msg == NULL || crash_count > 0) {
+	use_json = eu_err_json_enabled();
+	suppress_exerr = eu_err_no_exerr();
+
+	if (use_json) {
+		char formatted_msg[1024];
+		const char *err_file = "";
+		long err_line = 0;
+		char file_buf[512];
+		file_buf[0] = '\0';
+		vsnprintf(formatted_msg, sizeof(formatted_msg), msg, aj);
+		formatted_msg[sizeof(formatted_msg) - 1] = '\0';
+		if (last_traced_line != NULL) {
+			const char *colon = strrchr(last_traced_line, ':');
+			if (colon != NULL && colon > last_traced_line) {
+				size_t flen = (size_t)(colon - last_traced_line);
+				if (flen >= sizeof(file_buf)) flen = sizeof(file_buf) - 1;
+				memcpy(file_buf, last_traced_line, flen);
+				file_buf[flen] = '\0';
+				err_file = file_buf;
+				err_line = strtol(colon + 1, NULL, 10);
+			}
+		}
+		fputs("{\"severity\":\"error\",\"kind\":\"runtime\",\"code\":\"\",\"file\":\"", stderr);
+		eu_fputs_json_escaped(stderr, err_file);
+		fprintf(stderr, "\",\"line\":%ld,\"column\":1,\"thread_id\":%" PRIdPTR ",\"message\":\"",
+		        err_line, eu_thread_self_id());
+		eu_fputs_json_escaped(stderr, formatted_msg);
+		fputs("\",\"stack\":[]}\n", stderr);
+		fflush(stderr);
+	} else if (crash_msg == NULL || crash_count > 0) {
 		screen_output(stderr, "\nFatal run-time error:\n");
 		screen_output_va(stderr, msg, aq);
 		screen_output(stderr, "\n\n");
@@ -597,23 +677,29 @@ static void SimpleRTFatal(char *msg, va_list ap)
 	else {
 		screen_output(stderr, crash_msg);
 	}
+	va_end(aj);
 	va_end(aq);
-	if (TempErrFile == NULL)
-	{
-		TempErrFile = iopen(TempErrName, "w");
-	}
-	if (TempErrFile != NULL) {
-		iprintf(TempErrFile, "Fatal run-time error:\n");
-		vfprintf(TempErrFile, msg, ap);
-		iprintf(TempErrFile, "\n");
 
-		if (last_traced_line != NULL) {
-			if (crash_msg == NULL || crash_count > 0)
-				iprintf(stderr, "%s\n", last_traced_line);
-			iprintf(TempErrFile, "%s\n", last_traced_line);
+	if (!suppress_exerr) {
+		if (TempErrFile == NULL)
+		{
+			TempErrFile = iopen(TempErrName, "w");
 		}
-		iclose(TempErrFile);
-		TempErrFile = NULL;
+		if (TempErrFile != NULL) {
+			iprintf(TempErrFile, "Fatal run-time error:\n");
+			vfprintf(TempErrFile, msg, ap);
+			iprintf(TempErrFile, "\n");
+
+			if (last_traced_line != NULL) {
+				if (!use_json && (crash_msg == NULL || crash_count > 0))
+					iprintf(stderr, "%s\n", last_traced_line);
+				iprintf(TempErrFile, "%s\n", last_traced_line);
+			}
+			iclose(TempErrFile);
+			TempErrFile = NULL;
+		}
+	} else if (!use_json && last_traced_line != NULL && (crash_msg == NULL || crash_count > 0)) {
+		iprintf(stderr, "%s\n", last_traced_line);
 	}
 
 

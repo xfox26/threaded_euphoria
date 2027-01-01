@@ -357,6 +357,7 @@ EU_INTERPRETER_FILES = \
 	$(TRUNKDIR)/source/backend.e \
 	$(TRUNKDIR)/source/c_out.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/dump_builtins.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/global.e \
 	$(TRUNKDIR)/source/intinit.e \
@@ -367,6 +368,7 @@ EU_TRANSLATOR_FILES = \
 	$(TRUNKDIR)/source/c_decl.e \
 	$(TRUNKDIR)/source/c_out.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/dump_builtins.e \
 	$(TRUNKDIR)/source/compile.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/global.e \
@@ -377,6 +379,7 @@ EU_BACKEND_RUNNER_FILES = \
 	$(TRUNKDIR)/source/backend.e \
 	$(TRUNKDIR)/source/il.e \
 	$(TRUNKDIR)/source/cominit.e \
+	$(TRUNKDIR)/source/dump_builtins.e \
 	$(TRUNKDIR)/source/compress.e \
 	$(TRUNKDIR)/source/error.e \
 	$(TRUNKDIR)/source/intinit.e \

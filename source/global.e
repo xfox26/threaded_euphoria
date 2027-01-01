@@ -436,6 +436,8 @@ export integer Argc = 0                 -- (our) number of args to main
 export sequence Argv = {}               -- (our) arguments to main
 export integer test_only = 0            -- testing code, not executing
 export integer batch_job = 0            -- batch processing, do not "Press Enter" on error
+export integer no_exerr = 0             -- do not create ex.err file on error
+export integer json_output = 0          -- output structured JSON Lines diagnostics on stderr
 export object TempWarningName
 -- With/Without Options
 

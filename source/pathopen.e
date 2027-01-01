@@ -216,12 +216,39 @@ export procedure add_include_directory( sequence path )
 	end if
 end procedure
 
+function resolve_cfg_path( sequence parm, sequence conf_dir, integer is_dir )
+	if length(parm) = 0 or length(conf_dir) = 0 then
+		return parm
+	end if
+
+	ifdef UNIX then
+		if parm[1] = '~' or find(parm[1], SLASH_CHARS) then
+			return parm
+		end if
+	elsedef
+		if find(parm[1], SLASH_CHARS) or find(':', parm) then
+			return parm
+		end if
+	end ifdef
+
+	sequence base = conf_dir
+	if length(base) > 1 and find(base[$], SLASH_CHARS) then
+		base = base[1..$-1]
+	end if
+	sequence joined = base & SLASH & parm
+	if is_dir and not find(joined[$], SLASH_CHARS) then
+		joined &= SLASH
+	end if
+	return joined
+end function
+
 sequence seen_conf = {}
 export function load_euphoria_config( sequence file )
 	integer fn
 	object in
 	integer spos, epos
 	sequence conf_path
+	sequence conf_dir
 	sequence new_args = {}
 	sequence arg
 	sequence parm
@@ -236,6 +263,7 @@ export function load_euphoria_config( sequence file )
 	end if
 	
 	conf_path = canonical_path( file,,CORRECT )
+	conf_dir = strip_file_from_path( conf_path )
 	
 	-- Prevent recursive configuration loads.
 	if find(conf_path, seen_conf) != 0 then
@@ -245,7 +273,12 @@ export function load_euphoria_config( sequence file )
 		
 	section = "all"
 	fn = open( conf_path, "r" )
-	if fn = -1 then return {} end if
+	if fn = -1 then
+		fn = open( file, "r" )
+		if fn = -1 then return {} end if
+		conf_path = file
+		conf_dir = strip_file_from_path( conf_path )
+	end if
 	
 	in = gets( fn )
 	while sequence( in ) do
@@ -354,13 +387,21 @@ export function load_euphoria_config( sequence file )
 			end switch
 			
 			if needed then
-				if equal(arg, "-c") then
+				sequence low_arg = lower(arg)
+				if equal(low_arg, "-c") then
 					if length(parm) > 0 then
-						new_args &= load_euphoria_config(parm)
+						new_args &= load_euphoria_config(resolve_cfg_path(parm, conf_dir, 0))
 					end if
 				else
+					if length(parm) > 0 then
+						if equal(low_arg, "-i") or equal(low_arg, "-eudir") then
+							parm = resolve_cfg_path(parm, conf_dir, 1)
+						elsif equal(low_arg, "-lib") or equal(low_arg, "-lib-pic") then
+							parm = resolve_cfg_path(parm, conf_dir, 0)
+						end if
+					end if
 					new_args = append(new_args, arg)
-					if length(parm > 0) then
+					if length(parm) > 0 then
 						new_args = append(new_args, parm)
 					end if
 				end if

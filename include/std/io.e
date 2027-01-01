@@ -15,7 +15,8 @@ constant M_SEEK  = 19,
 		 M_WHERE = 20,
 		 M_FLUSH = 60,
 		 M_LOCK_FILE = 61,
-		 M_UNLOCK_FILE = 62
+		 M_UNLOCK_FILE = 62,
+		 M_SET_BINARY_MODE = 359
 
 --****
 -- === Constants
@@ -684,6 +685,45 @@ end function
 
 --****
 -- === Low Level File and Device Handling
+
+--**
+-- Switch an open stream (such as [[:STDIN]], [[:STDOUT]], [[:STDERR]], or any handle
+-- returned by [[:open]]) between binary and text translation mode.
+--
+-- Parameters:
+--   # ##fn## : an integer, the open file handle.
+--   # ##binary## : an integer, nonzero for binary mode (default ##1##) or ##0## for text mode.
+--
+-- Returns:
+--   An **integer**, ##1## on success or ##0## on failure.
+--
+-- Comments:
+-- On //Windows//, standard streams (`STDIN`, `STDOUT`, `STDERR`) open in text mode
+-- by default, translating `\n` to `\r\n` and treating `0x1A` (Ctrl-Z) as EOF.
+-- Calling `set_binary_mode(STDIN)` and `set_binary_mode(STDOUT)` ensures binary-safe
+-- framing for protocols such as LSP, DAP, MCP, and binary CLI pipes without needing
+-- platform-specific `msvcrt.dll` FFI calls.
+--
+-- On POSIX platforms (Linux, macOS, BSD), streams do not perform newline translation,
+-- so this routine flushes the stream and returns ##1##.
+--
+-- Example 1:
+-- <eucode>
+-- include std/io.e
+-- set_binary_mode(STDIN)
+-- set_binary_mode(STDOUT)
+-- </eucode>
+--
+-- See Also:
+--   [[:open]], [[:flush]], [[:STDIN]], [[:STDOUT]]
+
+public function set_binary_mode(integer fn, integer binary = 1)
+	ifdef EU4_2 then
+		return machine_func(M_SET_BINARY_MODE, {fn, binary != 0})
+	elsedef
+		return 1
+	end ifdef
+end function
 
 --
 -- Described under lock_file()

@@ -38,6 +38,69 @@ export integer forward_bp = 0           -- cached line index for a possible forw
 export integer putback_forward_bp = 0   -- cached line index for a possible forward reference
 export integer last_forward_bp = 0      -- cached line index for a possible forward reference
 export sequence warning_list = {}
+sequence warning_records = {}
+
+--**
+-- Escape a string for safe embedding inside a JSON double-quoted string.
+export function json_escape(sequence s)
+	sequence out = ""
+	for i = 1 to length(s) do
+		integer c = s[i]
+		switch c do
+			case '"' then
+				out &= "\\\""
+			case '\\' then
+				out &= "\\\\"
+			case 8 then
+				out &= "\\b"
+			case 12 then
+				out &= "\\f"
+			case '\n' then
+				out &= "\\n"
+			case '\r' then
+				out &= "\\r"
+			case '\t' then
+				out &= "\\t"
+			case else
+				if c >= 0 and c < #20 then
+					out &= sprintf("\\u%04x", {c})
+				else
+					out &= c
+				end if
+		end switch
+	end for
+	return out
+end function
+
+function strip_trailing_eol(sequence s)
+	while length(s) > 0 and (s[$] = '\n' or s[$] = '\r') do
+		s = s[1..$-1]
+	end while
+	return s
+end function
+
+--**
+-- Emit a single diagnostic object as a JSON Line on stderr.
+export procedure emit_json_diagnostic(sequence severity, sequence kind, sequence code,
+		sequence file_path, integer line_no, integer col_no, sequence message,
+		sequence src_line = "")
+	sequence js = sprintf(
+		"{\"severity\":\"%s\",\"kind\":\"%s\",\"code\":\"%s\",\"file\":\"%s\",\"line\":%d,\"column\":%d,\"message\":\"%s\"",
+		{
+			json_escape(severity),
+			json_escape(kind),
+			json_escape(code),
+			json_escape(file_path),
+			line_no,
+			col_no,
+			json_escape(strip_trailing_eol(message))
+		})
+	if length(src_line) > 0 then
+		js &= sprintf(",\"source_line\":\"%s\"", {json_escape(strip_trailing_eol(src_line))})
+	end if
+	js &= ",\"stack\":[]}\n"
+	screen_output(STDERR, js)
+end procedure
 
 --**
 -- output messages to the screen or a file
@@ -79,8 +142,17 @@ export procedure Warning(object msg, integer mask, sequence args = {})
 			w_name = "" -- not maskable
 		end if
 
+		sequence w_cat = ""
+		if orig_mask != 0 then
+			w_cat = warning_names[orig_mask]
+		end if
+
+		sequence raw_msg
 		if atom(msg) then
+			raw_msg = GetMsgText(msg, 0, args)
 			msg = GetMsgText(msg, 1, args)
+		else
+			raw_msg = msg
 		end if
 		
 		text = GetMsgText(WARNING_1T2, 0, {w_name, msg})
@@ -89,6 +161,13 @@ export procedure Warning(object msg, integer mask, sequence args = {})
 		end if
 
 		warning_list = append(warning_list, text)
+		sequence w_file = ""
+		integer w_line = 0
+		if current_file_no >= 1 and current_file_no <= length(known_files) then
+			w_file = known_files[current_file_no]
+			w_line = line_number
+		end if
+		warning_records = append(warning_records, {w_cat, w_file, w_line, raw_msg})
 	end if
 end procedure
 
@@ -142,7 +221,13 @@ export function ShowWarnings()
 		TempWarningName = 99 -- Flag that we have done this already.
 	end if
 
-	if batch_job = 0 or errfile != STDERR then
+	if json_output and errfile = STDERR then
+		for i = 1 to length(warning_records) do
+			sequence rec = warning_records[i]
+			emit_json_diagnostic("warning", "warning", rec[1], rec[2], rec[3], 1, rec[4])
+		end for
+		warning_records = {}
+	elsif batch_job = 0 or errfile != STDERR then
 		for i = 1 to length(warning_list) do
 			puts(errfile, warning_list[i])
 			if errfile = STDERR then
@@ -258,17 +343,38 @@ end procedure
 -- Handle fatal compilation errors
 export procedure CompileErr(object msg, object args = {}, integer preproc = 0 )
 	sequence errmsg
+	sequence err_code = ""
+	sequence raw_msg = ""
 
 	if integer(msg) then
+		err_code = sprintf("%04d", {msg})
+		raw_msg = format(GetMsgText(msg, 0), args)
 		msg = GetMsgText(msg)
+		msg = format(msg, args)
+	else
+		msg = format(msg, args)
+		raw_msg = msg
+		if length(msg) >= 8 and msg[1] = '<' and equal(msg[6..8], ">::") then
+			err_code = msg[2..5]
+			raw_msg = text:trim(msg[9..$])
+		end if
 	end if
-	
-	msg = format(msg, args)
 
 	Errors += 1
-	if not preproc and length(known_files) then
-		errmsg = sprintf("%s:%d\n%s\n", {known_files[current_file_no],
-					 line_number, msg})
+	sequence err_file = ""
+	integer err_line = 0
+	integer err_col = 1
+	sequence src_line = ""
+	if not preproc and length(known_files) and current_file_no >= 1 and current_file_no <= length(known_files) then
+		err_file = known_files[current_file_no]
+		err_line = line_number
+		if bp > 1 then
+			err_col = bp - 1
+		end if
+		if sequence(ThisLine) and length(ThisLine) > 0 and ThisLine[1] != END_OF_FILE_CHAR then
+			src_line = ThisLine
+		end if
+		errmsg = sprintf("%s:%d\n%s\n", {err_file, err_line, msg})
 	else
 		errmsg = msg
 		if length(msg) > 0 and msg[$] != '\n' then
@@ -276,25 +382,31 @@ export procedure CompileErr(object msg, object args = {}, integer preproc = 0 )
 		end if
 	end if
 	
-	if not preproc then
+	integer suppress_file = preproc or no_exerr or test_only
+
+	if not suppress_file then
 		-- try to open err file *before* displaying diagnostics on screen
 		OpenErrFile() -- exits if error filename is ""
 	end if
-	screen_output(STDERR, errmsg)
+
+	if json_output then
+		emit_json_diagnostic("error", "compile", err_code, err_file, err_line, err_col, raw_msg, src_line)
+	else
+		screen_output(STDERR, errmsg)
+		if not preproc then
+			ShowErr(STDERR)
+		end if
+	end if
 	
 	if not preproc then
-		ShowErr(STDERR)
-
-		puts(TempErrFile, errmsg)
-
-		ShowErr(TempErrFile)
-
-		ShowWarnings()
-
-		ShowDefines(TempErrFile)
-
-		close(TempErrFile)
-		TempErrFile = -2
+		if not suppress_file then
+			puts(TempErrFile, errmsg)
+			ShowErr(TempErrFile)
+			ShowWarnings()
+			ShowDefines(TempErrFile)
+			close(TempErrFile)
+			TempErrFile = -2
+		end if
 		ifdef CRASH_ON_ERROR then
 			display( call_stack() )
 		end ifdef

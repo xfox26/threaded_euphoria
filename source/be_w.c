@@ -542,13 +542,8 @@ void show_console()
                                 NULL);
     }
 
-    if (EuConsole){
-	/* when this is set, allow stderr to be redirected so rxvt (which redirects it to a pipe) will work */
-    	stderr_cons = GetStdHandle(STD_ERROR_HANDLE);
-    	err_to_screen = GetConsoleScreenBufferInfo(stderr_cons, &info);
-    } else {
-    	err_to_screen = TRUE;  /* stderr always goes to screen in WIN32 */
-    }
+    stderr_cons = GetStdHandle(STD_ERROR_HANDLE);
+    err_to_screen = GetConsoleScreenBufferInfo(stderr_cons, &info);
 
     console_input = GetStdHandle(STD_INPUT_HANDLE);	// get console keyboard handle
     GetConsoleMode(console_input, &orig_console_mode);	// save initial modes.
@@ -1021,9 +1016,9 @@ void screen_output(IFILE f, char *out_string)
 #else
         if (f == stdout || f == stderr) {
 #ifdef _WIN32
-            show_console();  // needed to initialize out_to_screen in WIN32
+            show_console();  // needed to initialize out_to_screen/err_to_screen in WIN32
 #endif
-            if (out_to_screen || ((f == stderr) && err_to_screen)) {  //stderr always goes to screen if stdout is not being redirected
+            if ((f == stdout && out_to_screen) || (f == stderr && err_to_screen)) {
                 eu_os_mutex_lock(&eu_console_mutex);
                 if (current_screen != MAIN_SCREEN)
                     MainScreen();
@@ -1040,8 +1035,8 @@ void screen_output(IFILE f, char *out_string)
         }
 
         iputs(out_string, f);
-        if ((f == stdout || f == stderr) &&	EuConsole) {
-		// for rxvt
+        if (f == stderr || (f == stdout && EuConsole)) {
+		// keep stderr unbuffered and flush stdout under rxvt/EuConsole
 		iflush(f);
         }
     }

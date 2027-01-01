@@ -383,6 +383,10 @@ public type enum message_index
     BUILDDIR_IS_UNDEFINED,
 	NUMBER_IS_TOO_SMALL,
 	NUMBER_IS_TOO_BIG,
+    USE_A_NONSTANDARD_PIC_LIBRARY,
+    SUPPRESS_EX_ERR_FILE_CREATION,
+    OUTPUT_DIAGNOSTICS_IN_JSON_LINES,
+    DUMP_BUILTINS_JSON,
     $
 end type
 
@@ -686,7 +690,7 @@ constant StdErrMsgs = {
     { SPECIFY_ADDITIONAL_LINKER_FLAGS_FOR_TRANSLATOR, "Specify additional linker flags for translator!" },
     { SPECIFY_A_CONFIGURATION_FILE                 , "Specify a configuration file" },
     { SPECIFY_THE_FILENAME_FOR_THE_COVERAGE_DATABASE, "Specify the filename for the coverage database." },
-    { SPECIFY_THE_TARGET_ARCHITECTURE_X86_X86_64_ARM, "Specify the target architecture (X86, X86_64, ARM)" },
+    { SPECIFY_THE_TARGET_ARCHITECTURE_X86_X86_64_ARM, "Specify the target architecture (X86, X86_64, ARM, ARM64)" },
     { STATEMENTS_HAVE_BEEN_INSERTED_TO_TRACE_EXECUTION_OF_YOUR_PROGRAM, "Statements have been inserted to trace execution of your program." },
     { STATUS_1_COMMAND_2                           , "Status: [1] Command: [2]" },
     { STATUS_1_COMMAND_2_A                         , "Status: [1] Command: [2]" },
@@ -738,6 +742,10 @@ constant StdErrMsgs = {
     { USER_SUPPLIED_ICON_FILE_USED_IGNORED_WHEN_SHROUDING, "User supplied icon file used. (ignored when shrouding)" },
     { USER_SUPPLIED_LIBRARY_DOES_NOT_EXIST__1      , "User supplied library does not exist:\n    [1]" },
     { USE_A_NONSTANDARD_LIBRARY                    , "Use a non-standard library" },
+    { USE_A_NONSTANDARD_PIC_LIBRARY                , "Use a non-standard PIC library for shared libraries" },
+    { SUPPRESS_EX_ERR_FILE_CREATION                , "Do not create an ex.err file on error" },
+    { OUTPUT_DIAGNOSTICS_IN_JSON_LINES             , "Output compile and runtime diagnostics as JSON Lines on stderr" },
+    { DUMP_BUILTINS_JSON                           , "Print keywords, types, and built-in routines as JSON and exit" },
     { USE_THE_MNOCYGWIN_FLAG_WITH_MINGW            , "Use the -mno-cygwin flag with MinGW" },
     { USING_MANAGED_MEMORY                         , "Using Managed Memory" },
     { USING_SYSTEM_MEMORY                          , "Using System Memory" },

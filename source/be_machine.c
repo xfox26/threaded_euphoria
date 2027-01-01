@@ -26,6 +26,10 @@
 #include <errno.h>
 #include <fenv.h>
 #include <float.h>
+#ifdef _WIN32
+#include <io.h>
+#include <fcntl.h>
+#endif
 
 #include <be_ver.h>
 
@@ -1518,6 +1522,37 @@ static object GetPosition()
 	obj_ptr[2] = MAKE_INT(pos.col);
 
 	return MAKE_SEQ(result);
+}
+
+static object eu_set_binary_mode(object x)
+/* switch an open stream handle between binary (1) and text (0) mode */
+{
+	s1_ptr s;
+	IFILE f;
+	int binary;
+
+	if (!IS_SEQUENCE(x)) {
+		RTFatal("set_binary_mode requires a sequence {fn, binary}");
+	}
+	s = SEQ_PTR(x);
+	if (s->length < 2) {
+		RTFatal("set_binary_mode requires {fn, binary}");
+	}
+	f = which_file(s->base[1], EF_READ | EF_WRITE);
+	binary = (int)get_pos_int("set_binary_mode", s->base[2]);
+	iflush(f);
+#ifdef _WIN32
+	{
+		int fd = _fileno(f);
+		if (fd < 0) {
+			return ATOM_0;
+		}
+		return (_setmode(fd, binary ? _O_BINARY : _O_TEXT) != -1) ? ATOM_1 : ATOM_0;
+	}
+#else
+	(void)binary;
+	return ATOM_1;
+#endif
 }
 
 static object flush_file(object x)
@@ -3683,6 +3718,13 @@ object machine(object opcode, object x)
 
             case M_SOCK_GETADDRINFO:
                 return eusock_getaddrinfo(x);
+
+            case M_SET_BINARY_MODE:
+                return eu_set_binary_mode(x);
+
+            case M_ERR_OPTIONS:
+                eu_err_options = (int)get_pos_int("err_options", x);
+                return ATOM_1;
 	
 			case M_HAS_CONSOLE:
 				return has_console();

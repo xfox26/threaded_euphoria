@@ -518,6 +518,9 @@ struct char_cell {
 /* Portable C <fenv.h> floating-point exception interface (include/std/fenv.e) */
 #define M_FENV                357
 #define M_SOCK_GETADDRINFO    358
+/* Portable stream binary/text mode switch (include/std/io.e) and error options */
+#define M_SET_BINARY_MODE     359
+#define M_ERR_OPTIONS         360
 
 enum CLEANUP_TYPES {
 	CLEAN_UDT,

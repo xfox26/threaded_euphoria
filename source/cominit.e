@@ -33,6 +33,12 @@ include msgtext.e
 export sequence src_name = ""
 export sequence switches = {}
 
+integer dump_builtins_rid = -1
+
+export procedure set_dump_builtins_rid(integer rid)
+	dump_builtins_rid = rid
+end procedure
+
 constant COMMON_OPTIONS = {
 	{ "eudir",     0, GetMsgText(OVERRIDES_THE_VALUE_OF_EUDIR,0), { HAS_PARAMETER, "dir" } },
 	{ "c",         0, GetMsgText(SPECIFY_A_CONFIGURATION_FILE,0), { MULTIPLE, HAS_PARAMETER, "filename" } },
@@ -48,6 +54,9 @@ constant COMMON_OPTIONS = {
 	{ "batch",     0, GetMsgText(TURN_ON_BATCH_PROCESSING_DO_NOT_PRESS_ENTER_ON_ERROR,0), { } },
 	{ "strict",    0, GetMsgText(ENABLE_ALL_WARNINGS,0), { } },
 	{ "test",      0, GetMsgText(TEST_SYNTAX_ONLY_DO_NOT_EXECUTE,0), { } },
+	{ "no-exerr",  "no-exerr", GetMsgText(SUPPRESS_EX_ERR_FILE_CREATION,0), { } },
+	{ "json",      "json", GetMsgText(OUTPUT_DIAGNOSTICS_IN_JSON_LINES,0), { } },
+	{ "dump-builtins", "dump-builtins", GetMsgText(DUMP_BUILTINS_JSON,0), { } },
 	{ "trace-lines",0, GetMsgText(TRACE_LINES_CMD, 0), { HAS_PARAMETER, "lines" } },
 	{ "copyright", 0, GetMsgText(DISPLAY_ALL_COPYRIGHT_NOTICES,0), { } },
 	{ "v", "version", GetMsgText(DISPLAY_THE_VERSION_NUMBER,0), { } },
@@ -321,6 +330,80 @@ end function
 --**
 -- Validates that the apparent option is valid, and that it has a parameter
 -- if required.  Raises a [[:CompileErr]] if a required parameter is missing.
+function option_matches_arg(sequence opt_def, sequence arg)
+	if length(arg) < 2 then
+		return 0
+	end if
+	integer has_case = find(HAS_CASE, opt_def[OPTIONS])
+	sequence cand
+	integer name_type
+	if arg[1] = '-' and arg[2] = '-' then
+		cand = arg[3..$]
+		name_type = LONGNAME
+	elsif arg[1] = '-' or arg[1] = '/' then
+		cand = arg[2..$]
+		name_type = SHORTNAME
+	else
+		return 0
+	end if
+	if atom(opt_def[name_type]) then
+		return 0
+	end if
+	if has_case then
+		return equal(opt_def[name_type], cand)
+	end if
+	return equal(text:lower(opt_def[name_type]), text:lower(cand))
+end function
+
+function dedupe_last_wins(sequence args, sequence opts)
+	sequence out = {}
+	integer i = 1
+	while i <= length(args) do
+		sequence arg = args[i]
+		sequence this_opt = {}
+		if length(arg) >= 2 then
+			if arg[1] = '-' and arg[2] = '-' then
+				this_opt = find_opt(LONGNAME, arg[3..$], opts)
+			elsif arg[1] = '-' or arg[1] = '/' then
+				this_opt = find_opt(SHORTNAME, arg[2..$], opts)
+			end if
+		end if
+
+		if length(this_opt) then
+			integer has_param = (find(HAS_PARAMETER, this_opt[OPTIONS]) != 0)
+			integer is_multi = (find(MULTIPLE, this_opt[OPTIONS]) != 0)
+			integer step = 1
+			if has_param and i < length(args) then
+				step = 2
+			end if
+			if not is_multi then
+				-- Remove any earlier occurrence of the same scalar option from 'out'
+				integer k = 1
+				while k <= length(out) do
+					if option_matches_arg(this_opt, out[k]) then
+						if has_param and k < length(out) then
+							out = eu:remove(out, k, k + 1)
+						else
+							out = eu:remove(out, k)
+						end if
+					else
+						k += 1
+					end if
+				end while
+			end if
+			out = append(out, arg)
+			if step = 2 then
+				out = append(out, args[i + 1])
+			end if
+			i += step
+		else
+			out = append(out, arg)
+			i += 1
+		end if
+	end while
+	return out
+end function
+
 function validate_opt( integer opt_type, sequence arg, sequence args, integer ix )
 	sequence opt
 	if opt_type = SHORTNAME then
@@ -336,7 +419,7 @@ function validate_opt( integer opt_type, sequence arg, sequence args, integer ix
 	end if
 	
 	if find( HAS_PARAMETER, this_opt[OPTIONS] ) then
-		if ix = length( args ) - 1 then
+		if ix >= length( args ) then
 			-- missing parameter
 			CompileErr( MISSING_CMD_PARAMETER, { arg } )
 		else
@@ -358,10 +441,8 @@ end function
 -- validating that option.
 --
 -- Returns ##{0,0}## when it is finished checking options.
--- It does not check the entire argument list, as at least
--- the last argument is assumed to be 
 function find_next_opt( integer ix, sequence args )
-	while ix < length( args ) do
+	while ix <= length( args ) do
 		sequence arg = args[ix]
 		if length( arg ) > 1 then
 			if arg[1] = '-' then
@@ -415,7 +496,8 @@ export function expand_config_options(sequence args)
 		next_idx = find_next_opt( idx, args )
 		idx = next_idx[1]
 	end while
-	return cmd_1_2 & merge_parameters( GetDefaultArgs( files ), args[1..next_idx[2]], options, 1 ) & args[next_idx[2]+1..$]
+	sequence cli_opts = dedupe_last_wins( args[1..next_idx[2]], options )
+	return cmd_1_2 & merge_parameters( GetDefaultArgs( files ), cli_opts, options, 1 ) & args[next_idx[2]+1..$]
 end function
 
 --**
@@ -424,6 +506,15 @@ end function
 export procedure handle_common_options(m:map opts)
 	sequence opt_keys = m:keys(opts)
 	integer option_w = 0
+
+	object env_no_exerr = getenv("EX_NO_EXERR")
+	if sequence(env_no_exerr) and (equal(env_no_exerr, "1") or equal(lower(env_no_exerr), "true")) then
+		no_exerr = 1
+	end if
+	object env_json = getenv("EX_ERR_JSON")
+	if sequence(env_json) and (equal(env_json, "1") or equal(lower(env_json), "true")) then
+		json_output = 1
+	end if
 
 	for idx = 1 to length(opt_keys) do
 		sequence key = opt_keys[idx]
@@ -443,6 +534,18 @@ export procedure handle_common_options(m:map opts)
 
 			case "test" then
 				test_only = 1
+
+			case "no-exerr" then
+				no_exerr = 1
+
+			case "json" then
+				json_output = 1
+
+			case "dump-builtins" then
+				if dump_builtins_rid != -1 then
+					call_proc(dump_builtins_rid, {})
+				end if
+				abort(0)
 
 			case "strict" then
 				Strict_is_on = 1

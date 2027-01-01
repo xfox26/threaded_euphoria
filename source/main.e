@@ -25,6 +25,7 @@ include mode.e
 include common.e
 include platform.e
 include cominit.e
+include dump_builtins.e
 include emit.e
 include symtab.e
 include scanner.e
@@ -153,7 +154,12 @@ procedure main()
 
 	if src_file = -1 then
 		-- too early for normal error processing
-		screen_output(STDERR, GetMsgText(CANT_OPEN_1, 0, {known_files[$]}))
+		if json_output then
+			emit_json_diagnostic("error", "compile", sprintf("%04d", {CANT_OPEN_1}),
+				known_files[$], 1, 1, GetMsgText(CANT_OPEN_1, 0, {known_files[$]}))
+		else
+			screen_output(STDERR, GetMsgText(CANT_OPEN_1, 0, {known_files[$]}))
+		end if
 		if not batch_job and not test_only then
 			maybe_any_key(GetMsgText(PAUSED_PRESS_ANY_KEY,0), STDERR)
 		end if

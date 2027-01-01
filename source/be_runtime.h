@@ -248,5 +248,12 @@ uintptr_t general_call_back(
 						   uintptr_t arg4, uintptr_t arg5, uintptr_t arg6,
 						   uintptr_t arg7, uintptr_t arg8, uintptr_t arg9);
 
+#define EU_ERR_OPT_NO_EXERR 1
+#define EU_ERR_OPT_JSON     2
+extern int eu_err_options;
+int eu_err_no_exerr(void);
+int eu_err_json_enabled(void);
+void eu_fputs_json_escaped(FILE *f, const char *s);
+
 #endif /* BE_RUNTIME_H */
 

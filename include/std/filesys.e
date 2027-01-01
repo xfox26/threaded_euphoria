@@ -1646,12 +1646,19 @@ public function canonical_path(sequence path_in, integer directory_given = 0, ca
     end if
 
 	ifdef WINDOWS then
-		-- Strip off any drive letter attached.
+		-- Strip off any drive letter attached (preserve UNC paths without a drive prefix).
 	    if ( (length(lPath) > 1) and (lPath[2] = ':' ) ) then
 			lDrive = lPath[1..2]
 			lPath = lPath[3..$]
+		elsif (length(lPath) >= 2 and lPath[1] = '\\' and lPath[2] = '\\') then
+			lDrive = ""
 		else
-			lDrive = driveid(current_dir()) & ':'
+			sequence cur_drv = driveid(current_dir())
+			if length(cur_drv) > 0 then
+				lDrive = cur_drv & ':'
+			else
+				lDrive = ""
+			end if
 		end if
 	end ifdef
 

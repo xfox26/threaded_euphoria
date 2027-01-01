@@ -281,6 +281,11 @@ procedure BackEnd(integer il_file)
 		external_debugger_ptr = allocate_string( external_debugger )
 	end if
 
+	ifdef EU4_2 then
+		-- Propagate -no-exerr (bit 0) and --json (bit 1) to the C runtime
+		machine_proc(360, or_bits(no_exerr, json_output * 2))
+	end ifdef
+
 	-- M_BACKEND:
 	machine_proc(65, 
 		{

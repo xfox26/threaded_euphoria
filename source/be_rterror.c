@@ -12,6 +12,7 @@
 #define _LARGE_FILE_API
 #define _LARGEFILE64_SOURCE
 #include <stdint.h>
+#include <inttypes.h>
 #if defined(_WIN32) && INTPTR_MAX == INT64_MAX
 // MSVCRT doesn't handle long double output correctly
 #define __USE_MINGW_ANSI_STDIO 1
@@ -143,6 +144,11 @@ void OpenErrFile()
 // open the error diagnostics file - normally "ex.err"
 {
 	int n;
+
+	if (eu_err_no_exerr()) {
+		TempErrFile = NULL;
+		return;
+	}
 
 	if (TempErrFile == NULL)	
 		TempErrFile = iopen(TempErrName, "w");
@@ -1111,7 +1117,9 @@ static char TPTempBuff[TPTEMP_BUFF_SIZE]; // TempBuff might contain the error me
 static void sf_output(char *string)
 // output error info to ex.err and optionally to the screen
 {
-	iprintf(TempErrFile, "%s", string);
+	if (TempErrFile != NULL) {
+		iprintf(TempErrFile, "%s", string);
+	}
 	if (screen_err_out) {
 		screen_output(stderr, string);
 	}
@@ -1312,7 +1320,7 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 	
 	buffer_screen();
 	
-	if (crash_msg == NULL) {
+	if (crash_msg == NULL && !eu_err_json_enabled()) {
 		screen_err_out = TRUE;  
 		screen_output(stderr, "\n");
 	}
@@ -1372,17 +1380,18 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 				sf_output(TPTempBuff);
 				if (screen_err_out)
 					Print(stderr,  s_ptr->obj, 1, 50, 0, FALSE);
-				Print(TempErrFile, s_ptr->obj, 1, 50, 0, FALSE);
+				if (TempErrFile != NULL)
+					Print(TempErrFile, s_ptr->obj, 1, 50, 0, FALSE);
 			}
 			CheckSubsError();
 		}
 		sf_output(" \n");
 		
-		iflush(TempErrFile); // in case we crash later
-		
-		DumpPrivates(TempErrFile, current_proc);
-	
-		iflush(TempErrFile); // in case we crash later
+		if (TempErrFile != NULL) {
+			iflush(TempErrFile); // in case we crash later
+			DumpPrivates(TempErrFile, current_proc);
+			iflush(TempErrFile); // in case we crash later
+		}
 			
 		levels = 0;
 		skipping = 0;
@@ -1426,7 +1435,9 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 				sf_output("\n... called from ");
 				TracePrint(current_proc, new_pc - 1); 
 				sf_output(" \n");
-				DumpPrivates(TempErrFile, current_proc);        
+				if (TempErrFile != NULL) {
+					DumpPrivates(TempErrFile, current_proc);
+				}
 				levels++;
 			}
 			else {
@@ -1440,7 +1451,9 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 			sf_output(TempBuff);
 		}   
 	
-		iflush(TempErrFile); // in case we crash later
+		if (TempErrFile != NULL) {
+			iflush(TempErrFile); // in case we crash later
+		}
 	
 		EU_TCB[EU_CURRENT_TASK].status = ST_DEAD;  // mark as "deleted"
 		
@@ -1463,11 +1476,108 @@ static void TraceBack(char *msg, symtab_ptr s_ptr)
 		sf_output("\n");
 	} // end while
 	
-	DumpGlobals(TempErrFile);
-	
-	iflush(TempErrFile); // in case we crash later
-	
-	RecentLines();
+	if (TempErrFile != NULL) {
+		DumpGlobals(TempErrFile);
+		iflush(TempErrFile); // in case we crash later
+		RecentLines();
+	}
+}
+
+static void EmitRuntimeJsonError(const char *msg, symtab_ptr s_ptr)
+/* Emit a single structured JSON Line for the runtime error on stderr
+   without mutating EU_EXPR_TOP, preserving human ex.err traceback afterwards. */
+{
+	const char *err_file = "";
+	unsigned int err_line = 0;
+	const char *err_routine = "";
+	char type_buf[256];
+	const char *err_msg = msg ? msg : "";
+	symtab_ptr proc = NULL;
+	object_ptr stack_top = EU_EXPR_TOP;
+	object_ptr stack = EU_EXPR_STACK;
+	int frame_count = 0;
+
+	if (s_ptr != NULL) {
+		snprintf(type_buf, sizeof(type_buf), "type_check failure, %s",
+		         s_ptr->name ? s_ptr->name : "?");
+		type_buf[sizeof(type_buf) - 1] = '\0';
+		err_msg = type_buf;
+	}
+
+	if (tpc != NULL) {
+		proc = Locate(tpc);
+		if (proc != NULL) {
+			long gline = FindLine(tpc, proc);
+			if (proc->name != NULL) {
+				err_routine = proc->name;
+			}
+			if (gline > 0 && slist != NULL) {
+				unsigned int fl = slist[gline].file_no;
+				if (file_name != NULL && file_name[fl] != NULL) {
+					err_file = file_name[fl];
+				}
+				err_line = slist[gline].line;
+			}
+		}
+	}
+
+	fputs("{\"severity\":\"error\",\"kind\":\"runtime\",\"code\":\"\",\"file\":\"", stderr);
+	eu_fputs_json_escaped(stderr, err_file);
+	fprintf(stderr, "\",\"line\":%u,\"column\":1,\"routine\":\"", err_line);
+	eu_fputs_json_escaped(stderr, err_routine);
+	fprintf(stderr, "\",\"thread_id\":%" PRIdPTR ",\"message\":\"", eu_thread_self_id());
+	eu_fputs_json_escaped(stderr, err_msg);
+	fputs("\",\"stack\":[", stderr);
+
+	if (stack_top != NULL && stack != NULL) {
+		while (stack_top > stack + 3 && frame_count < MAX_TRACEBACK) {
+			intptr_t *new_pc;
+			stack_top -= 2;
+			new_pc = (intptr_t *)*stack_top;
+			if (new_pc == NULL) {
+				break;
+			}
+			if (*new_pc == (intptr_t)opcode(CALL_BACK_RETURN)) {
+				if (stack_top <= stack + 3) {
+					break;
+				}
+				stack_top -= 2;
+				new_pc = (intptr_t *)*stack_top;
+				if (new_pc == NULL) {
+					break;
+				}
+			}
+			proc = Locate(new_pc - 1);
+			if (proc == NULL) {
+				break;
+			}
+			{
+				const char *sf = "";
+				unsigned int sl = 0;
+				const char *sr = proc->name ? proc->name : "";
+				long gl = FindLine(new_pc - 1, proc);
+				if (gl > 0 && slist != NULL) {
+					unsigned int fl = slist[gl].file_no;
+					if (file_name != NULL && file_name[fl] != NULL) {
+						sf = file_name[fl];
+					}
+					sl = slist[gl].line;
+				}
+				if (frame_count > 0) {
+					fputc(',', stderr);
+				}
+				fputs("{\"file\":\"", stderr);
+				eu_fputs_json_escaped(stderr, sf);
+				fprintf(stderr, "\",\"line\":%u,\"column\":1,\"routine\":\"", sl);
+				eu_fputs_json_escaped(stderr, sr);
+				fputs("\"}", stderr);
+				frame_count++;
+			}
+		}
+	}
+
+	fputs("]}\n", stderr);
+	fflush(stderr);
 }
 
 #if defined(EXTRA_CHECK) || defined(HEAP_CHECK)
@@ -1588,25 +1698,32 @@ void CleanUpError_va(char *msg, symtab_ptr s_ptr, va_list ap)
 
 	eu_thread_crash_lock();
 
-	if (crash_msg != NULL) {
+	if (eu_err_json_enabled()) {
+		EmitRuntimeJsonError(msgtext, s_ptr);
+	}
+	if (crash_msg != NULL && !eu_err_json_enabled()) {
 		ClearScreen();
 		screen_output(stderr, crash_msg);
 	}
 	OpenErrFile();
-	TraceBack(msgtext, s_ptr);
+	if (TempErrFile != NULL || !eu_err_json_enabled()) {
+		TraceBack(msgtext, s_ptr);
+	}
 	
-	iprintf(TempErrFile, "\n");
-	
-	// store all warnings at end of ex.err
-	for (i = 0; i < warning_count; i++)
-		iprintf(TempErrFile, "%s", warning_list[i]);
-	
-	iclose(TempErrFile);
-	
-	if (crash_msg == NULL) {
-		screen_output(stderr, "\n--> See ");
-		screen_output(stderr, TempErrName);
-		screen_output(stderr, " \n");
+	if (TempErrFile != NULL) {
+		iprintf(TempErrFile, "\n");
+		
+		// store all warnings at end of ex.err
+		for (i = 0; i < warning_count; i++)
+			iprintf(TempErrFile, "%s", warning_list[i]);
+		
+		iclose(TempErrFile);
+		
+		if (crash_msg == NULL && !eu_err_json_enabled()) {
+			screen_output(stderr, "\n--> See ");
+			screen_output(stderr, TempErrName);
+			screen_output(stderr, " \n");
+		}
 	}
 	
 	call_crash_routines();  

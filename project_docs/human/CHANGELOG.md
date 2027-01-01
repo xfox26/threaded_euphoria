@@ -14,6 +14,22 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2027-01-01
+
+### Melhorias de Core do `UPSTREAM_FEEDBACK.md` (Tooling/LSP) + Correções Críticas no Windows
+- **`[UP-IMP-001]` Diagnósticos estruturados em JSON Lines (`--json` / `EX_ERR_JSON=1`):** emitidos em `stderr` para erros de compilação (incluindo arquivo inexistente em `source/main.e`), warnings (`source/error.e`), erros de runtime interpretados com stack completa e `thread_id` (`source/be_rterror.c`) e executáveis traduzidos `euc` (`source/be_runtime.c`), preservando `ex.err` humano quando não suprimido.
+- **`[UP-IMP-002]` Manifesto de runtime (`eui --dump-builtins` / `euc --dump-builtins`):** criado `source/dump_builtins.e` exportando JSON determinístico com `schema_version`, `version`, `tag`, `keywords`, `contextual_keywords` (`as`, `namespace`), `types`, `builtins` (com `kind`, `arity`, `min_args`, `max_args`, `default_arg_indices` de `source/keylist.e`) e `stdlib_concurrency` (de `include/euphoria/keywords.e`).
+- **`[UP-IMP-004]` Modo binário portável em `std/io.e`:** adicionada `io:set_binary_mode(fn, binary = 1)` via opcode `M_SET_BINARY_MODE` (`359`), chamando `_setmode(_fileno(f), _O_BINARY/_O_TEXT)` no Windows e flush seguro em POSIX (verificado emitindo exatamente `b'X\nY'` sem `\r\n` no `STDOUT` do Windows x64).
+- **`[UP-IMP-005]` Supressão de `ex.err` (`-test`, `-no-exerr` / `EX_NO_EXERR=1`):** `eui -test` não grava mais `ex.err` no `cwd`; adicionada flag `-no-exerr`/`--no-exerr` e env `EX_NO_EXERR=1` propagadas ao runtime C via `M_ERR_OPTIONS` (`360`).
+- **`[UP-IMP-007]` CLI idempotente e `euc --help` limpo:** corrigidos `<0356>::`, `<0600>::`, descrição de `-lib-pic` e inclusão de `ARM64` em `source/traninit.e` + `source/msgtext.e`; corrigidos off-by-one em `find_next_opt()`/`validate_opt()` e adicionada deduplicação "última ocorrência vence" (`dedupe_last_wins()`) em `source/cominit.e` para flags escalares repetidas na CLI ou conflitantes com `eu.cfg`.
+- **`[UP-IMP-008]` Caminhos relativos em `eu.cfg`:** `source/pathopen.e:load_euphoria_config()` agora resolve `-i`, `-eudir`, `-c`, `-lib` e `-lib-pic` relativos contra a pasta do próprio `eu.cfg` (e corrigido o typo `length(parm > 0)` → `length(parm) > 0`).
+- **Correções bônus de bugs legados no Windows encontradas na validação:**
+  - **`source/be_w.c`:** `show_console()` forçava `err_to_screen = TRUE` sem `EUCONS` e redirecionava `stderr` para `CONOUT$` mesmo em pipe, engolindo `puts(2, ...)` e erros de compilação no Windows — corrigido para detectar `GetConsoleScreenBufferInfo(STD_ERROR_HANDLE, ...)` e dar flush em `stderr`.
+  - **`include/std/filesys.e`:** `canonical_path()` prefixava `:` em caminhos UNC do Windows (`\\wsl.localhost\...` → `:\\wsl.localhost\...`) quando `driveid(current_dir())` era vazio — corrigido para manter `lDrive = ""`.
+- **Testes e validação:** criadas as suítes `tests/t_io_binary_mode.e` e `tests/t_cli_tooling.e`; validadas **100%** junto às regressões (`t_tokenize.e`, `t_syncolor.e`, `t_threads.e`) em **`linux-x64`** e **`windows-x64`**.
+
+---
+
 ## 2026-12-29
 
 ### Modernização de `include/euphoria/*` (Opção A) e correção de `SIGSEGV` em `be_debug.c`

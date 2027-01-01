@@ -1,78 +1,38 @@
 {
   "schema_version": "1.0",
-  "project": "threaded_euphoria",
-  "repository": "https://github.com/xfox26/threaded_euphoria",
+  "project": "Euphoria MT",
+  "version": "1.0.0",
+  "former_name": "threaded_euphoria",
+  "repository_target": "https://github.com/xfox26/EuphoriaMT",
+  "repository_current": "https://github.com/xfox26/threaded_euphoria",
+  "website": "https://euphoriamt.org",
+  "docs_url": "https://docs.euphoriamt.org",
+  "archive_url": "https://archive.euphoriamt.org",
   "upstream": "https://github.com/OpenEuphoria/euphoria",
-  "upstream_base_commit": "fdac8fd9",
-  "baseline_verified_commit": "0b9e2ea2",
-  "phase_3a_verified_commit": "1878b8a1",
-  "phase_3b_verified_commit": "b798b4c0",
-  "phase_3c_verified_commit": "595e5529",
-  "phase_4a_4b_verified_commit": "844e3463",
-  "phase_4c_verified_commit": "2e843ee8",
-  "phase_4d_verified_commit": "02ed1c32",
-  "phase_5b_verified_commit": "45c0eb2d",
-  "perf_step_1_verified_commit": "f3d06631",
-  "perf_step_2_verified_commit": "a146cb8f",
-  "perf_step_3_verified_commit": "833ec70e",
-  "perf_step_4_verified_commit": "d715e5e9",
-  "perf_step_5_verified_commit": "b05754b2",
-  "release_tag": "v4.2.0-threaded.10",
-  "release_url": "https://github.com/xfox26/threaded_euphoria/releases/tag/v4.2.0-threaded.10",
-  "last_updated": "2026-12-26T23:36:00-03:00",
-  "current_phase": "released_v4_2_0_threaded_10",
-  "next_phase": "idle_or_next_roadmap_item",
-  "code_scanning_alerts_fixed": 29,
-  "awaiting_user_decision": null,
-  "environment": {
+  "pre_rebrand_tag": "v4.2.0-threaded.12",
+  "release_tag_target": "v1.0.0",
+  "ci_paused": true,
+  "ifdef_version_defines": ["EUMT", "EUMT_1", "EUMT_1_0", "EUMT_1_0_0"],
+  "package_prefixes": {
+    "pure": "euphoriamt-1.0.0-<platform>",
+    "bundle": "euphoriamt-bundle-1.0.0-<platform>"
+  },
+  "docs_theme": "Light (default) / Dark toggle aligned with euphoriamt.org",
+  "last_updated": "2027-01-01T20:32:00-03:00",
+  "current_phase": "euphoria_mt_1_0_0_phase_1_complete",
+  "next_phase": "phase_2_bundle_and_satellite_repos",
+  "verified_platforms_phase_1": {
+    "linux_x64": "PASS (all 9 -v banners, --dump-builtins, make test-threads 13/13, eutest 20/20, TSan 4/4, ASan 4/4, htmldoc 224/224)",
+    "windows_x64": "PASS (all 5 -v banners, eui.exe -batch 7/7 incl. t_cli_tooling.e)",
+    "linux_arm64_pi4": "PASS (all 9 -v banners, --dump-builtins, eui 10/10, euc 9/9, binary128 sleep_10x10ms=0.110s)",
+    "linux_arm_armhf_pi4": "PASS (all 9 -v banners, --dump-builtins, eui 10/10 incl. native ARMv7 CallBack trampoline fix in be_machine.c, eubind+eub 2/2)"
+  },
+  "arm_hardware_host": {
+    "ssh_alias": "nas",
+    "user": "root",
     "os": "Debian GNU/Linux 13 (trixie)",
-    "kernel": "WSL2 x86_64",
-    "workspace": "/home/doug/threadEU",
-    "git_configured": true,
-    "git_user": "Douglas Pereira <xfox26@gmail.com>",
-    "git_auto_push": true,
-    "bootstrap_euphoria": {
-      "installed": true,
-      "version": "4.1.0-Linux-x64",
-      "path": "/home/doug/.local/opt/euphoria-4.1.0-Linux-x64",
-      "bin_dir": "/home/doug/.local/bin",
-      "verified": true
-    },
-    "toolchains": {
-      "linux_gcc": "14.2.0",
-      "make": "4.4.1",
-      "ccache": "4.11.2",
-      "mingw_w64_x86_64": "14-win32",
-      "mingw_w64_i686": "14-win32",
-      "windres": "2.44",
-      "zip": "installed",
-      "wget": "installed",
-      "tls_and_native_threads_verified": ["linux-x64", "windows-x64", "windows-x86"]
-    }
-  },
-  "baseline_builds": {
-    "linux_x64": {
-      "status": "passed",
-      "artifacts": ["eu.a", "eudbg.a", "euso.a", "eusodbg.a", "eub", "eui", "euc", "eubind", "eucoverage", "eudis", "eudist", "eushroud", "eutest"],
-      "tests": "eutest t_tasks.e t_regex.e (interpreted + translated): 4/4 passed (100%)"
-    },
-    "windows_x64": {
-      "status": "passed",
-      "artifacts": ["eu.a", "eub.exe", "eubw.exe", "eui.exe", "euiw.exe", "euc.exe", "eubind.exe", "eucoverage.exe", "eudis.exe", "eudist.exe", "eushroud.exe", "eutest.exe"],
-      "tests": "WSL2 interop (-batch): t_tasks.e 2/2 passed, t_regex.e 116/116 passed, cross-translated ver_win64.exe executed cleanly (platform=2)"
-    },
-    "windows_x86": {
-      "status": "passed_runtime_lib",
-      "artifacts": ["eu.a"],
-      "tests": "i686-w64-mingw32-gcc 14 compiled eu.a (465KB) cleanly"
-    }
-  },
-  "approved_architecture": {
-    "model": "ADR-004: Hybrid 1:1 OS threads + per-thread isolated heaps/globals (_Thread_local) + parent snapshot clone + Go-style channels (eu_msg_t neutral wire transport) + mutexes + per-thread cooperative task_*",
-    "os_layer": "ADR-005: POSIX pthreads (Linux) + Win32 _beginthreadex/SRWLOCK/CONDITION_VARIABLE (Windows -D_WIN32_WINNT=0x0600 -static)",
-    "mvp_v1_scope": ["thread_* (lifecycle + mailbox)", "shared_* (+ shared_add)", "chan_*", "mutex_*"],
-    "ffi_contract": "ADR-009: lock-free chunked c_routine, stack-local callback args, symtab_index resolution in eui, v1 sync callbacks supported, foreign C thread guard",
-    "spec_paths": ["project_docs/human/SPEC_PHASE2.md", "project_docs/ai/SPEC_PHASE2.json"]
+    "kernel": "6.18.65+rpt-rpi-v8 aarch64",
+    "userspace_arches": ["arm64", "armhf"]
   },
   "active_blockers": [],
   "docs_initialized": true,

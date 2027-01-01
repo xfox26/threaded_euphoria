@@ -1,6 +1,6 @@
-# Threaded Euphoria — Documentação do Projeto
+# Euphoria MT — Documentação do Projeto
 
-Bem-vindo à documentação de engenharia do **Threaded Euphoria**, um fork de [OpenEuphoria/euphoria](https://github.com/OpenEuphoria/euphoria) mantido em [xfox26/threaded_euphoria](https://github.com/xfox26/threaded_euphoria).
+Bem-vindo à documentação de engenharia do **Euphoria MT** (`1.0.0`, anteriormente `threaded_euphoria`), uma evolução independente de [OpenEuphoria/euphoria](https://github.com/OpenEuphoria/euphoria) mantida em [xfox26/EuphoriaMT](https://github.com/xfox26/EuphoriaMT) ([euphoriamt.org](https://euphoriamt.org) | [docs.euphoriamt.org](https://docs.euphoriamt.org) | [archive.euphoriamt.org](https://archive.euphoriamt.org)).
 
 ## Objetivo
 

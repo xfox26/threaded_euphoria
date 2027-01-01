@@ -1,6 +1,37 @@
-# Changelog — Threaded Euphoria
+# Changelog — Euphoria MT
 
 Todas as alterações relevantes do projeto são registradas aqui em ordem cronológica reversa, em sincronia com `project_docs/ai/CHANGELOG.jsonl` e os commits do Git.
+
+---
+
+## 2027-01-01 (Fase 1 — Renomeação para Euphoria MT 1.0.0)
+
+### Release de consolidação e pausa do CI automático
+- Criada e enviada a tag `v4.2.0-threaded.12` no commit `87f67516` consolidando todas as melhorias pré-renomeação.
+- Pausados temporariamente os gatilhos automáticos (`push`/`pull_request`) em `.github/workflows/ci.yml` (`workflow_dispatch`-only) até a conclusão das Fases 1 e 2.
+
+### Identidade **Euphoria MT 1.0.0**, `ifdef EUMT` e segurança de bootstrap
+- **`source/version.h`:** versão alterada para `1.0.0` (`MAJ_VER=1`, `MIN_VER=0`, `PAT_VER=0`).
+- **`source/mkver.c`:** filtro de tag ajustado para `--match 'v<MAJ_VER>.<MIN_VER>.*'`, evitando herdar `v4.2.0-threaded.12` antes da tag `v1.0.0`.
+- **`source/configure`:** removidos os 3 bloqueios legados de `MIN_VER = 0` que impediam `--arch` e `-lib-pic` em `1.0.0`.
+- **`source/parser.e` & `source/platform.e`:** `EU4`/`EU4_2`/`EU4_2_0` substituídos por **`EUMT`**, **`EUMT_1`**, **`EUMT_1_0`**, **`EUMT_1_0_0`**; todos os `ifdef EU4_2` internos em `source/` e `include/` migrados para `EUMT` preservando bootstrap com OpenEuphoria 4.1.0.
+- **Binários, `.rc` e runtime:** atualizados todos os banners `-v`/`--version` (`eui`, `euiw`, `euc`, `eub`, `eubw`, `eubind`, `eushroud`, `eudis`, `eutest`, `eucoverage`, `eudist`), recursos Windows (`version_info.rc`, `*.rc`), prefixos `[Euphoria MT ERROR/WARNING]`, cabeçalho `=== Euphoria MT Dump ===` e campo `"product": "Euphoria MT"` em `--dump-builtins`.
+
+### Documentação (`docs.euphoriamt.org`) — Light (padrão) / Dark alinhado a `euphoriamt.org`
+- Reescritos `docs/style.css`, `docs/offline-template.html` e `tools/build_bundle_docs.py` com Ecosystem Bar, Brand Ribbon cyan→indigo, mascote SVG inline oficial, fontes `Inter` / `JetBrains Mono`, alternância **Light (padrão) / Dark** persistida em `localStorage`, `@media print` em claro e remapeamento escuro para `<font color="...">` do Creole.
+- Corrigida colisão de nome `docs/release/1.0.0.txt` (RDS 1993 restaurado; novas notas em `docs/release/mt_1.0.0.txt`).
+- Adicionados `std/parallel.e`, `std/process.e` e `std/fenv.e` ao `docs/manual.af`; removidos marcadores de conflito git residuais em `docs/refman_2.txt`; modernizados textos, requisitos e links em `docs/`.
+- Workflows (`euphoria.yml`, `refresh-bundle.yml`), `source/build.mak`, `Makefile`, `README.md`, `CHANGELOG.md`, `CONTRIBUTING.md`, `AGENTS.md` e `demo/threads/` atualizados para `Euphoria MT 1.0.0` e pacotes `euphoriamt-*` / `euphoriamt-bundle-*`.
+
+### Correção real em hardware ARM (`armhf`) — Trampoline nativo ARMv7 em `be_machine.c`
+- O teste real no Raspberry Pi 4 (`ssh nas`) revelou falha em `t_thread_ffi.e` e `t_foreign_callback.e` no `linux-arm` (`CallBack routine id patch failed: missing magic (9)` sob GCC 14 `arm-linux-gnueabihf`).
+- Implementado trampoline nativo **ARMv7 AAPCS de 92 bytes** (`#elif defined(EARM)` em `source/be_machine.c:2941-2977`), espelhando o fix `INS-034` do `arm64`.
+
+### Verificação Completa (Fase 1)
+- **`linux-x64`:** 9/9 banners `-v`, `--dump-builtins`, `make test-threads` **13/13**, `eutest` **20/20** (incl. 6 `control.err` atualizados), **TSan 4/4**, **ASan 4/4**, manual HTML + Bundle **224/224 páginas** com `href="ext/index.html"` e `data-theme="light"`.
+- **`windows-x64`:** 5/5 banners `-v`, `eui.exe -batch` **7/7** (incl. `t_cli_tooling.e`).
+- **Raspberry Pi 4 `linux-arm64` (`aarch64`):** 9/9 banners `-v`, `--dump-builtins`, `eui` **10/10**, `euc` **9/9**, `sleep_10x10ms=0.110s` (`binary128` F16B).
+- **Raspberry Pi 4 `linux-arm` (`armhf`):** 9/9 banners `-v`, `--dump-builtins`, `eui` **10/10** (incl. `t_thread_ffi.e` e `t_foreign_callback.e` após trampoline ARMv7), `eubind -out` + `eub` **2/2**.
 
 ---
 

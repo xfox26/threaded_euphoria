@@ -2938,6 +2938,47 @@ object CallBack(object x)
 		memcpy(copy_addr + 80, &gp_val, sizeof(uintptr_t));
 		not_patched = 0;
 	}
+#elif defined(EARM)
+	/* Native ARMv7 (AAPCS/armhf) trampoline (92 bytes): forwards
+	 * (r0..r3, [sp+0..16]) to general_call_back(cb_routine, arg1..arg9)
+	 * with 8-byte stack alignment and 4-byte aligned literals.
+	 * Avoids fragile magic scanning across GCC 14 movw/movt splits. */
+	{
+		static const uint32_t arm32_trampoline[21] = {
+			0xe92d4010u, /*  0: push {r4, lr}          (in_sp = sp + 8) */
+			0xe24dd018u, /*  4: sub  sp, sp, #24       (in_sp = sp + 32, 8B aligned) */
+			0xe58d3000u, /*  8: str  r3, [sp, #0]      (arg4) */
+			0xe59d4020u, /* 12: ldr  r4, [sp, #32]     (arg5) */
+			0xe58d4004u, /* 16: str  r4, [sp, #4] */
+			0xe59d4024u, /* 20: ldr  r4, [sp, #36]     (arg6) */
+			0xe58d4008u, /* 24: str  r4, [sp, #8] */
+			0xe59d4028u, /* 28: ldr  r4, [sp, #40]     (arg7) */
+			0xe58d400cu, /* 32: str  r4, [sp, #12] */
+			0xe59d402cu, /* 36: ldr  r4, [sp, #44]     (arg8) */
+			0xe58d4010u, /* 40: str  r4, [sp, #16] */
+			0xe59d4030u, /* 44: ldr  r4, [sp, #48]     (arg9) */
+			0xe58d4014u, /* 48: str  r4, [sp, #20] */
+			0xe1a03002u, /* 52: mov  r3, r2            (arg3) */
+			0xe1a02001u, /* 56: mov  r2, r1            (arg2) */
+			0xe1a01000u, /* 60: mov  r1, r0            (arg1) */
+			0xe59f000cu, /* 64: ldr  r0, [pc, #12]     -> byte 84 (cb_routine) */
+			0xe59fc00cu, /* 68: ldr  ip, [pc, #12]     -> byte 88 (general_ptr) */
+			0xe12fff3cu, /* 72: blx  ip */
+			0xe28dd018u, /* 76: add  sp, sp, #24 */
+			0xe8bd8010u  /* 80: pop  {r4, pc} */
+		};
+		uintptr_t cb_val;
+		uintptr_t gp_val = (uintptr_t)general_ptr;
+#ifdef ERUNTIME
+		cb_val = (uintptr_t)routine_id;
+#else
+		cb_val = (uintptr_t)(e_routine[routine_id] - fe.st);
+#endif
+		memcpy(copy_addr, arm32_trampoline, sizeof(arm32_trampoline));
+		memcpy(copy_addr + 84, &cb_val, sizeof(uintptr_t));
+		memcpy(copy_addr + 88, &gp_val, sizeof(uintptr_t));
+		not_patched = 0;
+	}
 #else
     res = memcopy(copy_addr, CALLBACK_SIZE, (char *)addr, CALLBACK_SIZE);
 	if (res != 0) {

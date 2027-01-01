@@ -83,7 +83,7 @@ string_numbers( 1 )
 { tokens } = tokenize_string( ".1" )
 test_equal( "don't prepend zero to FP numbers", ".1", tokens[1][TDATA] )
 
--- === Threaded Euphoria & regression tests ===
+-- === Euphoria MT & regression tests ===
 include euphoria/keywords.e
 include std/thread.e
 

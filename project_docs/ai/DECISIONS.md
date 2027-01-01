@@ -89,3 +89,15 @@
 - **Context:** `euc` emitted hundreds/thousands of separate `EU_TLS object` globals (module variables, `_0switches`, literals) and 12 ephemeral `EU_TLS` scratch globals (`peek*_addr`, `poke*_addr`, `temp_d`, `temp_dbl`), causing up to 27,995 `__emutls_get_address` calls on MinGW-w64 `14-win32`, 4.5x slowdowns in global-heavy loops (`ST-03`), 2.6x–4.7x slowdowns in `euc` `double_alloc_free_churn`, and 54 KB stack arrays in `_0tls_cleanup`.
 - **Decision:** Group `_0switches`, all non-switch-cases module globals, switch `_cases` globals, and `literal_init` objects into a single contiguous `struct _0eu_globals` (`_0eu_globals_t`) emitted in `main-.h`/`init-.c`, accessed via `#define _<name> (_0G->f__<name>)`. Back `_0G` by `EU_RT_PUB->f_user_globals` on `_WIN32` (static `_0eu_globals_main` on main thread; CRT `malloc` + `memcpy` from `_0eu_globals_init` on worker/foreign threads via `eu_thread_register_user_globals()`) and by a single `_Thread_local _0eu_globals_t _0eu_globals_tls` on POSIX. Replace `_0tls_pack`/`_0tls_unpack`/`_0tls_cleanup` pointer arrays with contiguous `eu_tls_*_array()` helpers. Convert all 12 scratch globals to C block-local variables in `compile.e`.
 - **Consequences:** **0** `__emutls_get_address` calls remain in `eu.a`, `eui.exe`, `euc.exe`, `eub.exe`, and all translated Windows `.exe` programs (64-bit & 32-bit); `euc` now matches or beats single-threaded `OldBin 4.1.0` on `ST-07`, `ST-02`, and `ST-05` across Windows x64/x86 and Linux x64.
+
+### [ADR-012] Rebrand to Euphoria MT 1.0.0, `EUMT*` Defines & Compatibility Policy
+- **Date:** 2027-01-01
+- **Status:** Accepted (Phase 1 Implemented & Verified)
+- **Context:** Following the launch of `https://euphoriamt.org`, `https://docs.euphoriamt.org`, and `https://archive.euphoriamt.org`, the project established an independent identity from upstream OpenEuphoria 4.2.0.
+- **Decision:**
+  1. Rename the project to **Euphoria MT** with SemVer reset to **`1.0.0`** (target repo `xfox26/EuphoriaMT`, release prefixes `euphoriamt-1.0.0-<platform>` and `euphoriamt-bundle-1.0.0-<platform>`).
+  2. Replace `EU4`/`EU4_2`/`EU4_2_0` defines with **`EUMT`**, **`EUMT_1`**, **`EUMT_1_0`**, and **`EUMT_1_0_0`** (`source/parser.e`), keeping OpenEuphoria 4.1.0 bootstrap working cleanly via `ifdef EUMT` fallbacks.
+  3. Explicitly drop strict guarantees of unmodified legacy code execution (minimal migration friction where practical, prioritizing functionality, performance, security, and usability).
+  4. Align `docs/` and `tools/build_bundle_docs.py` with `euphoriamt.org` branding (Ecosystem Bar, Brand Ribbon, inline SVG mascot, `Inter` / `JetBrains Mono`) using **Light (default) / Dark** theme toggle persisted in `localStorage`.
+- **Consequences:** Clean standalone identity across binaries, `.rc` metadata, JSON tooling (`"product": "Euphoria MT"`), docs portal, and release archives; `source/configure`, `source/mkver.c`, and `source/platform.e` hardened for `1.0.0`.
+

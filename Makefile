@@ -1,4 +1,4 @@
-# Threaded Euphoria — Root Convenience Makefile
+# Euphoria MT — Root Convenience Makefile
 # Wraps source/build.mak with safe sequential top-level targets.
 
 SHELL := /bin/bash
@@ -13,7 +13,7 @@ WIN_TARGETS := library debug-library backend interpreter translator tools
 .PHONY: help linux windows test-threads test-tsan test-asan bench release clean
 
 help:
-	@echo "Threaded Euphoria build targets:"
+	@echo "Euphoria MT build targets:"
 	@echo "  make linux         Build native linux-x64 binaries and runtime libraries"
 	@echo "  make windows       Cross-compile windows-x64 binaries and runtime library"
 	@echo "  make test-threads  Run concurrency & safety test suites (eui + euc)"

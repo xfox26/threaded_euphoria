@@ -1,6 +1,6 @@
-# Threaded Euphoria — Progressive Concurrency Demo Suite
+# Euphoria MT — Progressive Concurrency Demo Suite
 
-This directory contains a progressive, self-contained set of demos designed to teach native OS multithreading in **Threaded Euphoria** (`std/thread.e` and `std/try.e`), from introductory concepts to advanced concurrency patterns, C FFI integration, and stress benchmarking.
+This directory contains a progressive, self-contained set of demos designed to teach native OS multithreading in **Euphoria MT** (`std/thread.e` and `std/try.e`), from introductory concepts to advanced concurrency patterns, C FFI integration, and stress benchmarking.
 
 Every demo works in **both** the interpreter (`eui`) and the C translator (`euc`) on **Linux** and **Windows**.
 

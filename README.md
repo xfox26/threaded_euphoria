@@ -1,31 +1,36 @@
-# Threaded Euphoria
+# Euphoria MT
 
-[![Latest Release](https://img.shields.io/github/v/release/xfox26/threaded_euphoria?include_prereleases&label=release)](https://github.com/xfox26/threaded_euphoria/releases/latest)
-[![CI](https://img.shields.io/github/actions/workflow/status/xfox26/threaded_euphoria/ci.yml?branch=master&label=CI%20%2B%20TSan%2FASan)](https://github.com/xfox26/threaded_euphoria/actions/workflows/ci.yml)
-[![Platforms](https://img.shields.io/badge/platforms-linux%20%28x64%20x86%20arm64%20arm%29%20%7C%20windows%20%28x64%20x86%29-blue)](https://github.com/xfox26/threaded_euphoria/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/xfox26/EuphoriaMT?include_prereleases&label=release)](https://github.com/xfox26/EuphoriaMT/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/xfox26/EuphoriaMT/ci.yml?branch=master&label=CI%20%2B%20TSan%2FASan)](https://github.com/xfox26/EuphoriaMT/actions/workflows/ci.yml)
+[![Platforms](https://img.shields.io/badge/platforms-linux%20%28x64%20x86%20arm64%20arm%29%20%7C%20windows%20%28x64%20x86%29-blue)](https://github.com/xfox26/EuphoriaMT/releases/latest)
 [![License](https://img.shields.io/badge/license-Euphoria%20%28BSD--style%29-green)](./LICENSE)
 
-**Threaded Euphoria** is an independent fork of the [OpenEuphoria](https://github.com/OpenEuphoria/euphoria) programming language (`4.2.0` branch) bringing **true 1:1 OS-level multithreading** (no GIL) across the interpreter (`eui`), the Euphoria-to-C translator (`euc`), the runtime (`eu.a`), and the standard library (`std/thread.e`, `std/try.e`) on **Linux** and **Windows**.
+**Euphoria MT** (**1.0.0**) is an independent, modern, natively multithreaded programming language evolved from [OpenEuphoria](https://github.com/OpenEuphoria/euphoria) bringing **true 1:1 OS-level multithreading** (no GIL) across the interpreter (`eui`), the Euphoria-to-C translator (`euc`), the runtime (`eu.a`), and the standard library (`std/thread.e`, `std/try.e`, `std/parallel.e`, `std/process.e`, `std/syncmap.e`) on **Linux** and **Windows**.
+
+- **Website:** [https://euphoriamt.org](https://euphoriamt.org)
+- **Documentation:** [https://docs.euphoriamt.org](https://docs.euphoriamt.org)
+- **Archive:** [https://archive.euphoriamt.org](https://archive.euphoriamt.org)
+- **Compatibility Policy:** Legacy Euphoria code is **not** guaranteed to run unmodified — Euphoria MT aims for minimal migration friction while prioritizing features, performance, security, and usability. Conditional compilation uses `EUMT`, `EUMT_1`, `EUMT_1_0`, and `EUMT_1_0_0` (replacing `EU4_2`).
 
 ---
 
 ## Download & Zero-Config Installation
 
-Grab the latest prebuilt archive from **[GitHub Releases](https://github.com/xfox26/threaded_euphoria/releases/latest)**:
+Grab the latest prebuilt archive from **[GitHub Releases](https://github.com/xfox26/EuphoriaMT/releases/latest)** (or via [euphoriamt.org](https://euphoriamt.org)):
 
 - **Extract and run — zero configuration required.** Both `eui` and `euc` automatically discover `<eu_root>/include` and `<eu_root>/lib/` relative to the executable path (`/proc/self/exe` on Linux, `GetModuleFileName` on Windows) — no `EUDIR`, no `LD_LIBRARY_PATH`, and no mandatory setup script.
 - *(Optional)* `makecfg.sh` (Linux) and `makecfg.bat` (Windows) are still included if you want to generate an explicit `bin/eu.cfg` for a fixed installation directory or custom cross-compile target.
-- Add `bin/` to your `PATH` and run `eui -v` to confirm (`Threaded Euphoria Interpreter ...`).
+- Add `bin/` to your `PATH` and run `eui -v` to confirm (`Euphoria MT Interpreter v1.0.0 ...`).
 
 ### Installing the C Compiler (Required for `euc`)
 
 The interpreter (`eui`) runs out of the box, while the Euphoria-to-C translator (`euc`) requires a **GCC / MinGW-w64** C compiler on your `PATH`.
 
-> **Default compiler & legacy platforms:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Threaded Euphoria. The default compiler toolchain is **GCC** on Linux and **MinGW-w64 (GCC)** on Windows.
+> **Default compiler & legacy platforms:** **Open Watcom**, **DOS**, and **Windows 95/98/ME** are **no longer supported** in Euphoria MT. The default compiler toolchain is **GCC** on Linux and **MinGW-w64 (GCC)** on Windows.
 
 #### Windows (`windows-x64` / `windows-x86`)
 
-Threaded Euphoria uses native Win32 threads (`_beginthreadex`, `SRWLOCK`, `CONDITION_VARIABLE`), so you do **not** need `winpthreads`, `make`, or MSVC (`cl.exe`).
+Euphoria MT uses native Win32 threads (`_beginthreadex`, `SRWLOCK`, `CONDITION_VARIABLE`), so you do **not** need `winpthreads`, `make`, or MSVC (`cl.exe`).
 
 For full compatibility with the prebuilt `eu.a` runtime library, install **MinGW-w64 GCC 14** targeting **`msvcrt`** (not `ucrt`) with the **`win32`** thread model:
 
@@ -72,8 +77,8 @@ Verify with `gcc --version` and `euc -v`.
 
 | Flavor | Contents | Best For |
 | :--- | :--- | :--- |
-| **Pure** (`threaded-euphoria-<tag>-<platform>`) | Language runtime (`eui`, `euc`, `eub`, `eu.a`, tools), `std/` library, docs, demos | Minimal installs and standalone CLI tools |
-| **Bundle** (`threaded-euphoria-bundle-<tag>-<platform>`) | **Pure** + **9 official ecosystem extensions** pre-installed in `include/ext/` and `lib/` (see table below) | Batteries-included apps (JSON, SQLite, Audio, HTTP/TLS, MQTT, GUI, Web/mDNS, Image, Crypto) |
+| **Pure** (`euphoriamt-<version>-<platform>`) | Language runtime (`eui`, `euc`, `eub`, `eu.a`, tools), `std/` library, docs, demos | Minimal installs and standalone CLI tools |
+| **Bundle** (`euphoriamt-bundle-<version>-<platform>`) | **Pure** + **9 official ecosystem extensions** pre-installed in `include/ext/` and `lib/` (see table below) | Batteries-included apps (JSON, SQLite, Audio, HTTP/TLS, MQTT, GUI, Web/mDNS, Image, Crypto) |
 
 > **Mix & match:** Pure users can install any individual extension later simply by extracting its release archive over the same `<eu_root>/` directory. `open_dll()` automatically resolves libraries inside `<eu_root>/lib/`.
 
@@ -95,9 +100,9 @@ All extensions below are pre-installed in the **Bundle** flavor, compiled for al
 
 ---
 
-## OpenEuphoria 4.2.0 vs. Threaded Euphoria
+## OpenEuphoria 4.2.0 vs. Euphoria MT 1.0.0
 
-| Feature | OpenEuphoria 4.2.0 | Threaded Euphoria |
+| Feature | OpenEuphoria 4.2.0 | Euphoria MT 1.0.0 |
 | :--- | :--- | :--- |
 | Parallelism | Cooperative `task_*` (single core) | **1:1 OS threads** (POSIX `pthreads` / Win32 `_beginthreadex`) + per-thread `task_*` (hybrid M:N) |
 | GIL / Global Lock | Single VM thread | **No GIL** — isolated `_Thread_local` heaps, allocator, and snapshot of globals |
@@ -178,7 +183,7 @@ Benchmarked side-by-side against **OpenEuphoria 4.2.0 (vanilla)** (`0b9e2ea2` �
 | `sieve8k_cow_find` | **4.47x** (219.6 → 49.1 ms) | **4.83x** (247.4 → 51.2 ms) | **6.46x** (267.6 → 41.4 ms) |
 | `find_from_int_scan` | **2.63x** (171.6 → 65.2 ms) | — | **2.52x** (174.4 → 69.3 ms) |
 
-*\*Correctness bonus: upstream `oe4.2.0-vanilla` hung (120s timeout) on `linux-x64 euc` `05_st_cooperative_tasks.ex` (fixed via POSIX `<ucontext.h>` fibers) and produced a wrong checksum on `windows-x86 euc` `int_floor_div_and_bits` (`539049` vs. `47485`, which Threaded Euphoria passes on all 6/6 platform/mode pairs).*
+*\*Correctness bonus: upstream `oe4.2.0-vanilla` hung (120s timeout) on `linux-x64 euc` `05_st_cooperative_tasks.ex` (fixed via POSIX `<ucontext.h>` fibers) and produced a wrong checksum on `windows-x86 euc` `int_floor_div_and_bits` (`539049` vs. `47485`, which Euphoria MT passes on all 6/6 platform/mode pairs).*
 
 ### Multi-Core Scaling (`PAR-01`, 8 threads vs. 1 thread on 4C/8T)
 
@@ -241,21 +246,24 @@ Pass `JOBS=<n>` to adjust parallelism (defaults to `JOBS=2` for low-memory envir
 
 ### Refreshing Bundle Assets Without a Full Release
 
-When an extension in [bundle.json](./bundle.json) publishes a new tag, you do **not** need to cut a full `threaded_euphoria` release or recompile `eui`/`euc`:
+When an extension in [bundle.json](./bundle.json) publishes a new tag, you do **not** need to cut a full `EuphoriaMT` release or recompile `eui`/`euc`:
 
 1. Update the extension's `"tag"` in [bundle.json](./bundle.json) and push to `master`.
 2. Run the manual workflow **Refresh Bundle Assets** ([.github/workflows/refresh-bundle.yml](./.github/workflows/refresh-bundle.yml)):
    ```bash
    gh workflow run refresh-bundle.yml
    # or target a specific release tag:
-   gh workflow run refresh-bundle.yml -f release_tag=v4.2.0-threaded.9
+   gh workflow run refresh-bundle.yml -f release_tag=v1.0.0
    ```
-It reuses the existing pure archives from the release, overlays the enabled packages from `bundle.json`, regenerates unified HTML docs via `tools/build_bundle_docs.py`, recomputes `SHA256SUMS.txt`, and uploads only the refreshed `threaded-euphoria-bundle-*` and `SHA256SUMS.txt` assets (`--clobber`).
+It reuses the existing pure archives from the release, overlays the enabled packages from `bundle.json`, regenerates unified HTML docs via `tools/build_bundle_docs.py`, recomputes `SHA256SUMS.txt`, and uploads only the refreshed `euphoriamt-bundle-*` and `SHA256SUMS.txt` assets (`--clobber`).
 
 ---
 
 ## Documentation & Community
 
+- **Official Website:** [https://euphoriamt.org](https://euphoriamt.org)
+- **Online Manual:** [https://docs.euphoriamt.org](https://docs.euphoriamt.org)
+- **Community Archive:** [https://archive.euphoriamt.org](https://archive.euphoriamt.org)
 - **Threading Guide (English):** [docs/THREADING.md](./docs/THREADING.md)
 - **Offline HTML Manual:** [docs/html/](./docs/html/)
 - **Contributing:** [CONTRIBUTING.md](./CONTRIBUTING.md)

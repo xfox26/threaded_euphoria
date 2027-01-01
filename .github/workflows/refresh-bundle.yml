@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Existing threaded_euphoria release tag to refresh (empty = latest)"
+        description: "Existing EuphoriaMT release tag to refresh (empty = latest)"
         required: false
         type: string
         default: ""
@@ -64,9 +64,9 @@ jobs:
 
           mkdir -p work/pure work/extracted work/ext_dl work/bundle_out
           if [[ "$PLATFORM" == linux-* ]]; then
-            PATTERN="threaded-euphoria-*-${PLATFORM}-*.tar.gz"
+            PATTERN="euphoriamt-*-${PLATFORM}-*.tar.gz"
           else
-            PATTERN="threaded-euphoria-*-${PLATFORM}-*.zip"
+            PATTERN="euphoriamt-*-${PLATFORM}-*.zip"
           fi
           gh release download "$TARGET_TAG" \
             --repo "${{ github.repository }}" \
@@ -74,7 +74,7 @@ jobs:
             --dir work/pure
 
           # Guard against matching any bundle archive
-          PURE_ARCHIVE=$(find work/pure -maxdepth 1 -type f -name "threaded-euphoria-*" ! -name "threaded-euphoria-bundle-*" | head -n 1)
+          PURE_ARCHIVE=$(find work/pure -maxdepth 1 -type f -name "euphoriamt-*" ! -name "euphoriamt-bundle-*" | head -n 1)
           if [ -z "$PURE_ARCHIVE" ]; then
             echo "Pure archive not found for ${PLATFORM} in release ${TARGET_TAG}" >&2
             exit 1
@@ -90,7 +90,7 @@ jobs:
           ROOT_DIR=$(ls -d work/extracted/* | head -n 1)
 
           NOTICES_FILE="$ROOT_DIR/THIRD_PARTY_NOTICES.txt"
-          printf "Threaded Euphoria Bundle — Third-Party Notices\n==============================================\n" > "$NOTICES_FILE"
+          printf "Euphoria MT Bundle — Third-Party Notices\n=========================================\n" > "$NOTICES_FILE"
 
           jq -c '.packages[] | select(.enabled == true)' bundle.json | while read -r pkg; do
             NAME=$(echo "$pkg" | jq -r '.name')
@@ -127,7 +127,7 @@ jobs:
             python3 tools/build_bundle_docs.py --root "$ROOT_DIR"
           fi
 
-          OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+          OUT_FILE="${BASENAME/euphoriamt-/euphoriamt-bundle-}"
           if [[ "$PLATFORM" == linux-* ]]; then
             tar -C work/extracted -czf "work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")"
           else
@@ -164,10 +164,10 @@ jobs:
           mkdir -p dist_all
           gh release download "$TARGET_TAG" \
             --repo "${{ github.repository }}" \
-            --pattern "threaded-euphoria-*" \
+            --pattern "euphoriamt-*" \
             --dir dist_all
           # Replace bundle archives with freshly assembled ones
-          rm -f dist_all/threaded-euphoria-bundle-*
+          rm -f dist_all/euphoriamt-bundle-*
           cp -f dist_bundle/* dist_all/
           (cd dist_all && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 

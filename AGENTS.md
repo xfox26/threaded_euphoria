@@ -1,10 +1,11 @@
-# Threaded Euphoria — Project Global Agent Configuration
+# Euphoria MT — Project Global Agent Configuration
 
-> **Scope:** Permanent project-wide instructions for all AI agents (Antigravity, Gemini CLI, Claude Code, Codex, Cursor, etc.) operating in `threaded_euphoria`.
+> **Scope:** Permanent project-wide instructions for all AI agents (Antigravity, Gemini CLI, Claude Code, Codex, Cursor, etc.) operating in `EuphoriaMT` (formerly `threaded_euphoria`).
 
 ## 1. Project Mission
 
-- **Repository:** `https://github.com/xfox26/threaded_euphoria` (fork of `https://github.com/OpenEuphoria/euphoria`)
+- **Repository:** `https://github.com/xfox26/EuphoriaMT` (evolved from `https://github.com/OpenEuphoria/euphoria`)
+- **Website & Docs:** `https://euphoriamt.org` | `https://docs.euphoriamt.org` | `https://archive.euphoriamt.org`
 - **Primary Objective:** Design and implement **native multithreading** in the Euphoria programming language (interpreter `eui`, translator `euc`, runtime `eu.a`/`be_*.c`, and standard library).
 - **Design Philosophy:**
   - Preserve ergonomic familiarity with Euphoria's existing cooperative `task_*` API wherever possible.

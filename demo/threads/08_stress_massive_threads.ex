@@ -96,7 +96,7 @@ procedure main()
 	integer mixed_count = 16
 
 	printf(1, "=================================================================\n")
-	printf(1, "  Demo 08: Massive Concurrency Stress Test (Threaded Euphoria)\n")
+	printf(1, "  Demo 08: Massive Concurrency Stress Test (Euphoria MT)\n")
 	printf(1, "=================================================================\n")
 	printf(1, "Logical CPUs : %d\n", {thread_cpu_count()})
 	printf(1, "Stage 1 cfg  : %d waves x %d concurrent threads = %d threads\n",

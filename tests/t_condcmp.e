@@ -4,14 +4,13 @@ include std/os.e
 -- The following files all must be
 -- changed when changing the patch version,
 -- minor version or major version:
--- * 1. /source/version_info.rc
--- * 2. /packaging/win32/euphoria.iss
--- * 3. /packaging/win32/euphoria-ow.iss
--- * 4. /tests/t_condcmp.e
--- * 5. /source/version.h
--- * 6. /docs/refman_2.txt (Euphoria Version Definitions)
--- * 7. /docs/release/ (Release notes)
--- * 8. /docs/manual.af (add release notes)
+-- * 1. /source/version.h
+-- * 2. /source/version_info.rc
+-- * 3. /tests/t_condcmp.e
+-- * 4. /tests/t_euphoria_info.e
+-- * 5. /docs/refman_2.txt (Euphoria MT Version Definitions)
+-- * 6. /docs/release/ (Release notes)
+-- * 7. /docs/manual.af (title + release notes)
 
 
 ifdef hello then
@@ -54,22 +53,34 @@ ifdef WINDOWS then
 	test_equal("WINDOWS test", 2, platform())
 end ifdef
 
-ifdef EU4_2_0 then
-    test_pass("EU4_2_0")
+ifdef EUMT_1_0_0 then
+    test_pass("EUMT_1_0_0")
 elsedef
-    test_fail("EU4_2_0")
+    test_fail("EUMT_1_0_0")
+end ifdef
+
+ifdef EUMT_1_0 then
+	test_pass("EUMT_1_0")
+elsedef
+	test_fail("EUMT_1_0")
+end ifdef
+
+ifdef EUMT_1 then
+	test_pass("EUMT_1")
+elsedef
+	test_fail("EUMT_1")
+end ifdef
+
+ifdef EUMT then
+	test_pass("EUMT")
+elsedef
+	test_fail("EUMT")
 end ifdef
 
 ifdef EU4_2 then
-	test_pass("EU4_2")
+	test_fail("EU4_2 should not be defined in Euphoria MT 1.0.0")
 elsedef
-	test_fail("EU4_2")
-end ifdef
-
-ifdef EU4 then
-	test_pass("EU4")
-elsedef
-	test_fail("EU4")
+	test_pass("EU4_2 removed")
 end ifdef
 
 test_report()

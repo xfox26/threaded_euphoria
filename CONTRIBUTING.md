@@ -1,6 +1,6 @@
-# Contributing to Threaded Euphoria
+# Contributing to Euphoria MT
 
-Thank you for helping improve Threaded Euphoria!
+Thank you for helping improve Euphoria MT!
 
 ## Development Setup
 

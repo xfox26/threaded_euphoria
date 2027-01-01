@@ -454,7 +454,7 @@ procedure main()
 	atom hInst = c_func(c_GetModuleHandleA, {0})
 	atom cb_wndproc = call_back(routine_id("wnd_proc"))
 	atom p_cls = allocate_string("ThreadedEuWin32Demo")
-	atom p_title = allocate_string("Threaded Euphoria - Win32 GUI + Background Workers")
+	atom p_title = allocate_string("Euphoria MT - Win32 GUI + Background Workers")
 	atom h_cursor = c_func(c_LoadCursorA, {0, IDC_ARROW})
 
 	atom wc = 0

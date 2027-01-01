@@ -1,4 +1,4 @@
-name: Threaded Euphoria Release
+name: Euphoria MT Release
 
 on:
   push:
@@ -145,7 +145,7 @@ jobs:
           key: ccache-${{ matrix.platform }}-${{ github.sha }}
           restore-keys: ccache-${{ matrix.platform }}-
 
-      - name: Build Threaded Euphoria
+      - name: Build Euphoria MT
         run: |
           make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 eubin
           make -f build.mak PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-${{ matrix.platform }}.gnu
@@ -165,7 +165,7 @@ jobs:
         run: |
           VER_OUT=$(./build-linux-x64/eui -v 2>&1)
           echo "$VER_OUT"
-          echo "$VER_OUT" | grep -q "Threaded Euphoria Interpreter"
+          echo "$VER_OUT" | grep -q "Euphoria MT Interpreter"
           SHORT_SHA=$(git rev-parse --short=7 HEAD)
           echo "$VER_OUT" | grep -q "Id: $SHORT_SHA"
 
@@ -182,7 +182,7 @@ jobs:
           SHORT_SHA=$(git rev-parse --short=7 HEAD)
           gcc -o /tmp/echoversion echoversion.c
           VERSION=$(/tmp/echoversion)
-          PKG_DIR_NAME="threaded-euphoria-${VERSION}-${PLATFORM}"
+          PKG_DIR_NAME="euphoriamt-${VERSION}-${PLATFORM}"
           PKG_NAME="${PKG_DIR_NAME}-${SHORT_SHA}"
           PKG_DIR="/tmp/${PKG_DIR_NAME}"
 
@@ -276,7 +276,7 @@ jobs:
             exit 0
           fi
 
-          PURE_ARCHIVE=$(ls work/pure/threaded-euphoria-* | head -n 1)
+          PURE_ARCHIVE=$(ls work/pure/euphoriamt-* | head -n 1)
           BASENAME=$(basename "$PURE_ARCHIVE")
           mkdir -p work/extracted work/ext_dl
 
@@ -288,7 +288,7 @@ jobs:
           ROOT_DIR=$(ls -d work/extracted/* | head -n 1)
 
           NOTICES_FILE="$ROOT_DIR/THIRD_PARTY_NOTICES.txt"
-          printf "Threaded Euphoria Bundle — Third-Party Notices\n==============================================\n" > "$NOTICES_FILE"
+          printf "Euphoria MT Bundle — Third-Party Notices\n=========================================\n" > "$NOTICES_FILE"
 
           jq -c '.packages[] | select(.enabled == true)' bundle.json | while read -r pkg; do
             NAME=$(echo "$pkg" | jq -r '.name')
@@ -327,10 +327,10 @@ jobs:
 
           mkdir -p work/bundle_out
           if [[ "$PLATFORM" == linux-* ]]; then
-            OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+            OUT_FILE="${BASENAME/euphoriamt-/euphoriamt-bundle-}"
             tar -C work/extracted -czf "work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")"
           else
-            OUT_FILE="${BASENAME/threaded-euphoria-/threaded-euphoria-bundle-}"
+            OUT_FILE="${BASENAME/euphoriamt-/euphoriamt-bundle-}"
             (cd work/extracted && zip -r9 "${OLDPWD}/work/bundle_out/${OUT_FILE}" "$(basename "$ROOT_DIR")")
           fi
           echo "BUNDLE_OUT=work/bundle_out" >> "$GITHUB_ENV"

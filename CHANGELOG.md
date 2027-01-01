@@ -1,7 +1,23 @@
 # Changelog
 
-All notable changes to **Threaded Euphoria** are documented in this file.
+All notable changes to **Euphoria MT** (formerly Threaded Euphoria) are documented in this file.
 For detailed engineering notes in Portuguese, see [project_docs/human/CHANGELOG.md](./project_docs/human/CHANGELOG.md).
+
+## [v1.0.0] - 2027-01-01
+
+### Breaking Changes & Rebranding
+- **Renamed project to Euphoria MT 1.0.0:** repository `xfox26/EuphoriaMT`, official site `https://euphoriamt.org`, documentation `https://docs.euphoriamt.org`, and archive `https://archive.euphoriamt.org`.
+- **Release package naming:** `euphoriamt-1.0.0-<platform>-<sha>.{tar.gz,zip}` (Pure) and `euphoriamt-bundle-1.0.0-<platform>-<sha>.{tar.gz,zip}` (Bundle).
+- **Version numbering reset to SemVer `1.0.0`:** `version.h` (`MAJ_VER=1`, `MIN_VER=0`, `PAT_VER=0`), `source/version_info.rc`, `mkver.c` (`git describe --match 'v<MAJ>.<MIN>.*'`), and `configure` (removed legacy `MIN_VER=0` guards).
+- **Conditional compilation (`ifdef`) migration:** replaced `EU4_2` with `EUMT`, `EUMT_1`, `EUMT_1_0`, and `EUMT_1_0_0` across `source/`, `include/`, and `tests/`. Legacy Euphoria code is not guaranteed to run unmodified.
+- **Binaries & tooling identity:** updated `-v` / `--version` banners across `eui`, `euiw`, `euc`, `eub`, `eubw`, `eubind`, `eushroud`, `eudis`, `eutest`, `eucoverage`, `eudist`, Windows `.rc` resources, runtime error/warning prefixes, `thread_dump()` header, and added `"product": "Euphoria MT"` to `eui --dump-builtins`.
+
+### Documentation
+- **Euphoria MT Docs Theme (`docs/style.css`, `docs/offline-template.html`, `tools/build_bundle_docs.py`):** aligned visual identity with `euphoriamt.org` (Ecosystem Bar, Brand Ribbon, inline SVG mascot, `Inter` / `JetBrains Mono`) with **Light (default)** / **Dark** toggle persisted in `localStorage`, dark-mode Creole syntax highlight remapping, and `Extensions` nav injection across all Bundle HTML pages.
+- **Manual updates:** added `docs/release/1.0.0.txt`, added `std/parallel.e`, `std/process.e`, and `std/fenv.e` to `docs/manual.af`, cleaned residual git conflict markers in `docs/refman_2.txt`, and modernized links/requirements across `docs/`.
+
+### Included Since `v4.2.0-threaded.10`
+- Pre-rebrand consolidation release `v4.2.0-threaded.12`: CLI/JSON diagnostics (`--json`, `--no-exerr`, `--dump-builtins`), relative `eu.cfg` paths, `std/io.e:set_binary_mode()`, Windows `stderr`/UNC fixes, `include/euphoria/*` modernization + `be_debug.c` worker `SIGSEGV` fix, `std/net/*` dual-stack `M_SOCK_GETADDRINFO`, ARM64 `binary128` (`F16B`), `M_PARSE_SCINOT`, `M_FENV`, and `std/syncmap.e`.
 
 ## [v4.2.0-threaded.10] - 2026-12-26
 

@@ -49,6 +49,7 @@ ifdef EUI then
 	sequence res = run_capture(quote(eui_bin) & " -batch --dump-builtins", out_f)
 	test_equal("--dump-builtins exit 0", 0, res[1])
 	test_true("--dump-builtins has schema_version", match("\"schema_version\":1", res[2]) > 0)
+	test_true("--dump-builtins has product Euphoria MT", match("\"product\":\"Euphoria MT\"", res[2]) > 0)
 	test_true("--dump-builtins has contextual_keywords", match("\"contextual_keywords\":[\"as\",\"namespace\"]", res[2]) > 0)
 	test_true("--dump-builtins has find arity/defaults", match("\"name\":\"find\",\"kind\":\"function\",\"arity\":3,\"min_args\":2,\"max_args\":3,\"default_arg_indices\":[3]", res[2]) > 0)
 	test_true("--dump-builtins has stdlib_concurrency", match("\"thread_create\"", res[2]) > 0 and match("\"JOIN_OK\"", res[2]) > 0)
@@ -123,6 +124,9 @@ ifdef EUI then
 		res = run_capture(quote(euc_bin) & " -batch -arch X86_64", out_f)
 		test_equal("euc -arch X86_64 without file not missing-param error", 0, match("requires a parameter", res[2]))
 	end if
+
+	res = run_capture(quote(eui_bin) & " -batch -v", out_f)
+	test_true("eui -v reports Euphoria MT Interpreter", match("Euphoria MT Interpreter", res[2]) > 0)
 
 	remove_directory(work_dir, 1)
 elsedef

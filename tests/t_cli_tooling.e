@@ -62,7 +62,7 @@ ifdef EUI then
 
 	sequence saved_dir = current_dir()
 	sequence rel_eui = eui_bin
-	if not absolute_path(rel_eui) then
+	if not absolute_path(rel_eui) and (find('/', rel_eui) or find('\\', rel_eui)) then
 		rel_eui = ".." & SLASH & ".." & SLASH & rel_eui
 	end if
 	sequence rel_inc = ".." & SLASH & ".." & SLASH & inc_dir

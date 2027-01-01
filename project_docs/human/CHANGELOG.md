@@ -4,6 +4,31 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2027-01-01 (Fase 2 — Repositórios do Ecossistema, Rename `EuphoriaMT` e CI Reativado)
+
+### 9 Extensões Oficiais do Bundle (commits, push e novas tags patch)
+- **`eu-json`:** `v0.1.4 → v0.1.5` (`7250aad`, incl. bump interno `0.1.5` em `CMakeLists.txt`, `eujson.h`, `t_json_core.e`, `t_loader_probe.e` e `ci.yml`).
+- **`eu-sqlite`:** `v0.1.4 → v0.1.5` (`9a0b088`).
+- **`eu-audio`:** `v0.1.2 → v0.1.3`.
+- **`EULibCurl`:** `v0.1.3 → v0.1.4`.
+- **`paho.mqtt.euphoria`:** `v0.1.3 → v0.1.4`.
+- **`eu-lvgl`:** `v0.2.3 → v0.2.4`.
+- **`eu-web`:** `v0.2.2 → v0.2.3` (incl. `tools/web_build.ex`).
+- **`eu-image`:** `v0.1.0 → v0.1.1` (incl. bump interno `0.1.1`).
+- **`eu-crypto`:** `v0.1.0 → v0.1.1` (`03452b9`, incl. bump interno `0.1.1`).
+- Em todos os 9 `ci.yml`, o download do compilador passou a usar lookup dinâmico pela API do GitHub apontando para `xfox26/EuphoriaMT`, `v1.0.0` e `euphoriamt-1.0.0-*` (sem short-SHA fixo).
+
+### Repositórios Satélites Locais
+- **`eu-ecosystem` (`ba94be5`, local):** sincronizado `build_bundle_docs.py` canônico (Light padrão / Dark) e atualizados specs/templates/`ECOSYSTEM_STATE.json`.
+- **`EuArchive` (`a170a5e`, local):** atualizadas referências de marca, URLs e paths de deploy (preservando schema/slug histórico de banco SQLite).
+- **`eumt-lsp` (`969da1d`, enviado):** atualizados `ci.yml`, `release.yml` (`xfox26/EuphoriaMT`, `v1.0.0`, `euphoriamt-bundle-1.0.0-*`), `README.md`, `AGENTS.md`, `editors/vscode/`, `scripts/build-lsp.sh` e `src/main.ex`.
+
+### Repositório Principal & CI
+- Repositório no GitHub renomeado de `xfox26/threaded_euphoria` para **`xfox26/EuphoriaMT`** e remote local atualizado.
+- `bundle.json` e tabela do `README.md` atualizados com as 9 novas tags; gatilhos automáticos (`push`/`pull_request`) reativados em `.github/workflows/ci.yml` (`816b5f27`).
+
+---
+
 ## 2027-01-01 (Fase 1 — Renomeação para Euphoria MT 1.0.0)
 
 ### Release de consolidação e pausa do CI automático

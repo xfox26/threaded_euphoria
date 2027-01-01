@@ -3,36 +3,44 @@
   "project": "Euphoria MT",
   "version": "1.0.0",
   "former_name": "threaded_euphoria",
-  "repository_target": "https://github.com/xfox26/EuphoriaMT",
-  "repository_current": "https://github.com/xfox26/threaded_euphoria",
+  "repository": "https://github.com/xfox26/EuphoriaMT",
   "website": "https://euphoriamt.org",
   "docs_url": "https://docs.euphoriamt.org",
   "archive_url": "https://archive.euphoriamt.org",
   "upstream": "https://github.com/OpenEuphoria/euphoria",
   "pre_rebrand_tag": "v4.2.0-threaded.12",
   "release_tag_target": "v1.0.0",
-  "ci_paused": true,
+  "ci_paused": false,
   "ifdef_version_defines": ["EUMT", "EUMT_1", "EUMT_1_0", "EUMT_1_0_0"],
   "package_prefixes": {
     "pure": "euphoriamt-1.0.0-<platform>",
     "bundle": "euphoriamt-bundle-1.0.0-<platform>"
   },
   "docs_theme": "Light (default) / Dark toggle aligned with euphoriamt.org",
-  "last_updated": "2027-01-01T20:32:00-03:00",
-  "current_phase": "euphoria_mt_1_0_0_phase_1_complete",
-  "next_phase": "phase_2_bundle_and_satellite_repos",
+  "last_updated": "2027-01-01T21:00:00-03:00",
+  "current_phase": "euphoria_mt_1_0_0_phase_2_awaiting_ext_releases_then_v1_0_0_tag",
+  "next_phase": "publish_v1_0_0_release_and_verify_eumt_lsp_ci",
+  "bundle_extensions_updated": {
+    "eu-json": "v0.1.5",
+    "eu-sqlite": "v0.1.5",
+    "eu-audio": "v0.1.3",
+    "EULibCurl": "v0.1.4",
+    "paho.mqtt.euphoria": "v0.1.4",
+    "eu-lvgl": "v0.2.4",
+    "eu-web": "v0.2.3",
+    "eu-image": "v0.1.1",
+    "eu-crypto": "v0.1.1"
+  },
+  "satellites_updated": {
+    "eu-ecosystem": "ba94be5 (local)",
+    "EuArchive": "a170a5e (local)",
+    "eumt-lsp": "969da1d (pushed; CI/release workflows updated to EuphoriaMT v1.0.0)"
+  },
   "verified_platforms_phase_1": {
     "linux_x64": "PASS (all 9 -v banners, --dump-builtins, make test-threads 13/13, eutest 20/20, TSan 4/4, ASan 4/4, htmldoc 224/224)",
     "windows_x64": "PASS (all 5 -v banners, eui.exe -batch 7/7 incl. t_cli_tooling.e)",
     "linux_arm64_pi4": "PASS (all 9 -v banners, --dump-builtins, eui 10/10, euc 9/9, binary128 sleep_10x10ms=0.110s)",
     "linux_arm_armhf_pi4": "PASS (all 9 -v banners, --dump-builtins, eui 10/10 incl. native ARMv7 CallBack trampoline fix in be_machine.c, eubind+eub 2/2)"
-  },
-  "arm_hardware_host": {
-    "ssh_alias": "nas",
-    "user": "root",
-    "os": "Debian GNU/Linux 13 (trixie)",
-    "kernel": "6.18.65+rpt-rpi-v8 aarch64",
-    "userspace_arches": ["arm64", "armhf"]
   },
   "active_blockers": [],
   "docs_initialized": true,

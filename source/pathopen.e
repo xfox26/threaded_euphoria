@@ -216,6 +216,8 @@ export procedure add_include_directory( sequence path )
 	end if
 end procedure
 
+-- Resolve a relative path read from an eu.cfg file against the directory
+-- containing that eu.cfg file (leaving absolute paths and UNIX '~' untouched).
 function resolve_cfg_path( sequence parm, sequence conf_dir, integer is_dir )
 	if length(parm) = 0 or length(conf_dir) = 0 then
 		return parm

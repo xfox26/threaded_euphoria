@@ -698,11 +698,11 @@ end function
 --   An **integer**, ##1## on success or ##0## on failure.
 --
 -- Comments:
--- On //Windows//, standard streams (`STDIN`, `STDOUT`, `STDERR`) open in text mode
--- by default, translating `\n` to `\r\n` and treating `0x1A` (Ctrl-Z) as EOF.
--- Calling `set_binary_mode(STDIN)` and `set_binary_mode(STDOUT)` ensures binary-safe
+-- On //Windows//, standard streams (##STDIN##, ##STDOUT##, ##STDERR##) open in text mode
+-- by default, translating ##\n## to ##\r\n## and treating ##0x1A## (Ctrl-Z) as EOF.
+-- Calling ##set_binary_mode(STDIN)## and ##set_binary_mode(STDOUT)## ensures binary-safe
 -- framing for protocols such as LSP, DAP, MCP, and binary CLI pipes without needing
--- platform-specific `msvcrt.dll` FFI calls.
+-- platform-specific ##msvcrt.dll## FFI calls.
 --
 -- On POSIX platforms (Linux, macOS, BSD), streams do not perform newline translation,
 -- so this routine flushes the stream and returns ##1##.

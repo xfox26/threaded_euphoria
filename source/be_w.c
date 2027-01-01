@@ -284,7 +284,7 @@ int VK_to_EuKBCode[256] = {
 /* Local variables */
 /*******************/
 static int out_to_screen;  /* stdout is going to screen */
-static int err_to_screen;  /* stderr is going to screen (always TRUE) */
+static int err_to_screen;  /* stderr is going to console/tty (not redirected) */
 #ifdef _WIN32
 static CHAR_INFO* line_buffer = 0;
 static int line_buffer_size = 0;

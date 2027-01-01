@@ -80,11 +80,12 @@ using either the ##-keep## or ##-makefile## options.
 The translator generally produces cross platform code.  However, the euphoria
 source code may have different code for different architectures.  The default
 is to use the architecture of the translator binary that is being used.  To
-target a different architecture, you can use one of three supported architectures:
+target a different architecture, you can use one of four supported architectures:
 
 * X86
 * X86_64
 * ARM
+* ARM64
 
 ==== -build-dir dir
 
@@ -133,6 +134,9 @@ euc -con myprog.exw
 When creating a Windows GUI program, if the ##-con## option is used, when running
 your Windows program, you will have a blank console window appear and remain the duration
 of your application. By default, a GUI program is assumed.
+
+Passing ##-con##, ##-arch##, or ##-gcc## on the command line overrides or deduplicates
+matching defaults from ##eu.cfg## (last occurrence wins).
 
 ==== -debug - Debug mode
 

@@ -355,6 +355,9 @@ function option_matches_arg(sequence opt_def, sequence arg)
 	return equal(text:lower(opt_def[name_type]), text:lower(cand))
 end function
 
+-- Deduplicate scalar (non-MULTIPLE) options in a CLI argument slice using
+-- last-occurrence-wins semantics so repeated flags (e.g. -con, -arch, -gcc)
+-- override earlier values instead of triggering duplicate-option errors.
 function dedupe_last_wins(sequence args, sequence opts)
 	sequence out = {}
 	integer i = 1

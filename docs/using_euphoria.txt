@@ -514,6 +514,13 @@ indicates that the referenced switch applies only to that execution mode.
 : Compiles and links the translated euphoria code into a DLL, SO or DYLIB 
 (depending on the platform).
 
+; ##-DUMP-BUILTINS, --DUMP-BUILTINS## (all)
+: Prints a deterministic JSON manifest to ##STDOUT## containing the runtime's
+  ##keywords##, ##contextual_keywords## (##as##, ##namespace##), ##types##,
+  ##builtins## (with ##kind##, ##arity##, ##min_args##, ##max_args##, and
+  ##default_arg_indices##), and ##stdlib_concurrency## symbols, then exits with
+  status 0. Intended for IDEs, LSP servers, and syntax highlighters.
+
 ; ##-EUDIR dir## (all)
 : This overrides the environment variable EUDIR.
 
@@ -523,6 +530,14 @@ indicates that the referenced switch applies only to that execution mode.
 ; ##-I include_path## (all)
 : Specifies an extra include path.
 
+; ##-JSON, --JSON## (all)
+: Outputs compile-time errors, warnings, and interpreted runtime errors as
+  UTF-8 JSON Lines (one object per line with ##severity##, ##kind##, ##code##,
+  ##file##, ##line##, ##column##, ##message##, and ##stack##) on ##STDERR##.
+  Human-readable ##ex.err## output is preserved unless suppressed with ##-TEST##
+  or ##-NO-EXERR##. Can also be enabled via the ##EX_ERR_JSON=1## environment
+  variable (including for translated ##euc## executables).
+
 ; ##-LIB file## (translator)
 : Specifies the run-time library to use when translating euphoria programs.
 
@@ -531,6 +546,11 @@ indicates that the referenced switch applies only to that execution mode.
   shared objects.  The library should be built using the -fPIC (position independent
   code) flag.  This is meant to be used in a eu.cfg file to be able to specify both
   a non-PIC (using the -lib option) and a PIC option in the same eu.cfg file.
+
+; ##-NO-EXERR, --NO-EXERR## (all)
+: Suppresses creation of the ##ex.err## diagnostics file on both compile-time
+  and run-time errors. Can also be enabled via the ##EX_NO_EXERR=1##
+  environment variable (including for translated ##euc## executables).
 
 ; ##-PLAT word## (translator)
 : Specify the target platform for translation.  This allows euphoria code to
@@ -543,11 +563,11 @@ indicates that the referenced switch applies only to that execution mode.
   [[:with/without warning]] directive.
 
 ; ##-TEST## (all)
-: Parses the code only and issues any warnings or errors to ##STDOUT##. On
-  error the exit code will be 1, otherwise 0. If an error was found, the
-  normal "Press Enter" prompt will not be presented when using the ##-TEST##
-  parameter which enables many editor/IDE programs to test the syntax of your
-  Euphoria source in real time.
+: Parses the code only and issues any warnings or errors to ##STDERR## (without
+  creating an ##ex.err## file in the current directory). On error the exit code
+  will be 1, otherwise 0. The normal "Press Enter" prompt is suppressed, and
+  combining ##-TEST## with ##--JSON## provides machine-readable diagnostics for
+  editors, IDEs, and LSP servers.
 
 ; ##-TRACE-LINES n## (all)
 : Changes the number of lines that will be used in ctrace.out for lines traced
@@ -578,6 +598,9 @@ in the source. If there are no warnings, the ##-wf## file is not created. If the
 opposite of the ##-W## switch.
 
 The case of the switches is ignored, so ##-I## and ##-i## are equivalent.
+Scalar (non-repeatable) switches such as ##-con##, ##-arch##, and ##-gcc## follow
+last-occurrence-wins semantics: command-line flags cleanly override defaults from
+##eu.cfg##, and repeating the same scalar flag on the command line uses the last value.
 
 === Further Notes
 

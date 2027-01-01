@@ -419,6 +419,11 @@ in the current directory will override the same settings in a configuration file
 in the executable's directory.
 * If a configuration file contains a ##-C## switch, the new configuration file
 specified on that switch is processed before subsequent lines in the old file.
+* Relative paths used with ##-i##, ##-c##, ##-eudir##, ##-lib##, and ##-lib-pic##
+inside an ##eu.cfg## file are resolved relative to the directory containing
+that ##eu.cfg## file rather than the caller's current working directory.
+* Scalar command-line switches (such as ##-con##, ##-arch##, ##-gcc##) override
+matching defaults from ##eu.cfg## using last-occurrence-wins semantics.
 * A configuration file is only ever processed once. Additional references to the
 same file are ignored.
 

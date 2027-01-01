@@ -27,6 +27,7 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
   - **`source/be_w.c`:** `show_console()` forçava `err_to_screen = TRUE` sem `EUCONS` e redirecionava `stderr` para `CONOUT$` mesmo em pipe, engolindo `puts(2, ...)` e erros de compilação no Windows — corrigido para detectar `GetConsoleScreenBufferInfo(STD_ERROR_HANDLE, ...)` e dar flush em `stderr`.
   - **`include/std/filesys.e`:** `canonical_path()` prefixava `:` em caminhos UNC do Windows (`\\wsl.localhost\...` → `:\\wsl.localhost\...`) quando `driveid(current_dir())` era vazio — corrigido para manter `lDrive = ""`.
 - **Testes e validação:** criadas as suítes `tests/t_io_binary_mode.e` e `tests/t_cli_tooling.e`; validadas **100%** junto às regressões (`t_tokenize.e`, `t_syncolor.e`, `t_threads.e`) em **`linux-x64`** e **`windows-x64`**.
+- **Documentação oficial (`docs/`) e comentários sincronizados:** atualizados `docs/using_euphoria.txt` (`--dump-builtins`, `--json`, `-no-exerr`, `EX_ERR_JSON`/`EX_NO_EXERR`, `-test` sem `ex.err`, flags escalares *last-wins*), `docs/e2c.txt` (`ARM64` em `-arch` e override sobre `eu.cfg`), `docs/installing.txt` (caminhos relativos em `eu.cfg`), docstring Creole de `std/io.e:set_binary_mode()` e comentários em `be_w.c`, `pathopen.e` e `cominit.e`.
 
 ---
 

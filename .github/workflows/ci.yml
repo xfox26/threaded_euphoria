@@ -2,11 +2,10 @@ name: Euphoria MT CI
 
 on:
   workflow_dispatch:
-  # Temporarily paused during Euphoria MT 1.0.0 rebrand & migration.
-  # push:
-  #   branches: [master, main]
-  # pull_request:
-  #   branches: [master, main]
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
 
 permissions:
   contents: read

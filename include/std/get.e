@@ -9,7 +9,7 @@ namespace stdget
 
 include std/error.e
 include std/io.e
-ifdef not EU4_2 then
+ifdef not EUMT then
 include std/scinot.e
 end ifdef
 
@@ -285,7 +285,7 @@ function get_number()
 			return {GET_FAIL, 0} -- no exponent
 		end if
 		
-		ifdef EU4_2 then
+		ifdef EUMT then
 			mantissa = machine_func(356, {number_string, 0})
 		elsedef
 			mantissa = scientific_to_atom( number_string )

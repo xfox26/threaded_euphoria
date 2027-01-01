@@ -1314,7 +1314,7 @@ procedure Write_def_file(integer def_file)
 end procedure
 
 export procedure version()
-	c_puts("// Euphoria To C version " & version_string() & "\n")
+	c_puts("// Euphoria MT to C version " & version_string() & "\n")
 end procedure
 
 --**

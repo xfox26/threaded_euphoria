@@ -56,8 +56,6 @@ if [ -z "SOURCEDIR" ] ; then
 fi
 TRUNKDIR="`(cd \"$SOURCEDIR\" && cd .. && pwd $PWDARG)`"
 
-MIN_VER=`egrep "define +MIN_VER" version.h | awk ' { print $3; }'`
-
 
 # gcc doesn't seem to like -m32 on 32-bit machines when there are 
 # no 64-bit machines 
@@ -341,10 +339,6 @@ while [ "$1" != "" ]; do
 		if [ "$VAL" = "$1" ]; then
 			shift ; VAL=$1
 		fi
-		if [ $MIN_VER = 0 ]; then
-			echo "Option --arch not available for 4.0 installs."
-			exit
-		fi
 		ARCH=$VAL
 		case $ARCH in
 			x86[_\-\.]64)
@@ -451,9 +445,7 @@ while [ "$1" != "" ]; do
 		echo "   --scp-client value  SCP program to use for scp uploads (default scp -C)."
 		echo "   --ssh-client value  SSH program to use for ssh commands (default ssh -C)."
 		echo "   --hg value          Git binary command (default 'which git')."
-		if [ $MIN_VER -gt 0 ]; then
-			echo "   --arch value        Set architecture to ARM, ARM64, x86, or x86-64."
-		fi
+		echo "   --arch value        Set architecture to ARM, ARM64, x86, or x86-64."
 		# Is --wine still needed?
 		echo "   --wine value        Path to wine (useful for cross compilation to windows)."
 		echo "   --no-cygwin         Use the -mno-cygwin flag with MinGW."
@@ -627,9 +619,7 @@ fi
 echo "-$XLTTARGETCC " >> $BUILDDIR/eu.cfg
 echo "-con " >> $BUILDDIR/eu.cfg
 echo "-com" $CYPTRUNKDIR >> $BUILDDIR/eu.cfg
-if [ $MIN_VER -gt 0 ]; then
-	echo "-lib-pic" $CYPBUILDDIR/euso.a >> $BUILDDIR/eu.cfg
-fi
+echo "-lib-pic" $CYPBUILDDIR/euso.a >> $BUILDDIR/eu.cfg
 if [ "x$CC_PREFIX" != "x" ]; then
 	echo "-cc-prefix" $CC_PREFIX  >> $BUILDDIR/eu.cfg
 fi

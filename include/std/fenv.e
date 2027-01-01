@@ -1,7 +1,7 @@
 include std/dll.e
 include std/utils.e
 
-ifdef EU4_2 then
+ifdef EUMT then
 	constant EU_M_FENV = 357
 	constant libm = 0
 	constant feclearexcept = -1
@@ -36,7 +36,7 @@ public constant FE_INEXACT = 'e',
 	 FE_INVALID   = 'i',
 	 FE_ALL_EXCEPT = "eiouz"
 
-ifdef EU4_2 then
+ifdef EUMT then
         -- Normalized platform-independent bitmask matching M_FENV (357)
         type enum c_fe by *2
                 C_FE_INVALID = 1,
@@ -111,7 +111,7 @@ public function clear(object e_p)
 	else
 		ee = e_p
 	end if
-	ifdef EU4_2 then
+	ifdef EUMT then
 		return machine_func(EU_M_FENV, {0, e_to_c(ee)})
 	elsedef
 		if feclearexcept != -1 then
@@ -129,7 +129,7 @@ public function raise(object e_p)
 	else
 		ee = e_p
 	end if
-	ifdef EU4_2 then
+	ifdef EUMT then
 		return machine_func(EU_M_FENV, {1, e_to_c(ee)})
 	elsedef
 		if feraiseexcept = -1 then
@@ -148,7 +148,7 @@ public function test(object e_p)
 		ee = e_p
 	end if
 	integer ce
-	ifdef EU4_2 then
+	ifdef EUMT then
 		ce = machine_func(EU_M_FENV, {2, e_to_c(ee)})
 	elsedef
 		if fetestexcept = -1 then

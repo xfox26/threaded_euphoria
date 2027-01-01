@@ -153,7 +153,7 @@ public procedure keep_newlines(integer val = 1, atom state = g_state)
 end procedure
 
 --**
--- Enable or disable highlighting of Threaded Euphoria stdlib concurrency
+-- Enable or disable highlighting of Euphoria MT stdlib concurrency
 -- routines and constants (using ##THREAD_COLOR##, which tracks ##BUILTIN_COLOR##
 -- unless explicitly overridden via [[:set_colors]]).
 --
@@ -191,7 +191,7 @@ end procedure
 -- In order to properly color multiline syntax (strings and comments), you should pass
 -- a value for ##multi##. This value can be attained by calling ##[[:last_multiline_token]]##
 -- after coloring the previous line.
--- Threaded Euphoria concurrency routines and constants are highlighted with ##THREAD_COLOR##
+-- Euphoria MT concurrency routines and constants are highlighted with ##THREAD_COLOR##
 -- (tracking ##BUILTIN_COLOR## by default) unless disabled via [[:keep_thread_symbols]].
 
 public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0)

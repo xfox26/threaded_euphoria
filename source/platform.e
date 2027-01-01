@@ -88,8 +88,21 @@ elsedef
 	public sequence HOSTNL = "\r\n" -- may change if cross-translating
 end ifdef
 constant M_MACHINE_INFO = 106
-if compare({version_major(), version_minor(), version_patch()}, {4,2,0}) < 0 then
-
+ifdef EUMT then
+	sequence machine_param = machine_func(M_MACHINE_INFO, {})
+	switch machine_param[1] do
+	    case "X86" then
+	        IX86 = 1
+	    case "X86_64" then
+	        IX86_64 = 1
+	    case "ARM" then
+	        IARM = 1
+	    case "ARM64" then
+	        IARM64 = 1
+	end switch
+	set_target_arch(machine_param[1])
+elsedef
+  -- Bootstrap fallback (OpenEuphoria 4.1.0)
   ifdef ARM then
       IARM = 1
   elsifdef ARM64 then
@@ -107,20 +120,7 @@ if compare({version_major(), version_minor(), version_patch()}, {4,2,0}) < 0 the
           IX86_64 = 1
       end if
   end ifdef
-else    
-	sequence machine_param = machine_func(M_MACHINE_INFO, {})
-	switch machine_param[1] do
-	    case "X86" then
-	        IX86 = 1
-	    case "X86_64" then
-	        IX86_64 = 1
-	    case "ARM" then
-	        IARM = 1
-	    case "ARM64" then
-	        IARM64 = 1
-	end switch
-	set_target_arch(machine_param[1])	
-end if	
+end ifdef	
 
 TX86    = IX86
 TX86_64 = IX86_64

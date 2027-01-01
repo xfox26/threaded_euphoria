@@ -5,7 +5,7 @@
 --
 -- === General Notes
 --
--- Native OS multithreading for Threaded Euphoria (Linux POSIX ##pthreads## and
+-- Native OS multithreading for Euphoria MT (Linux POSIX ##pthreads## and
 -- Windows Win32 native threads, ##SRWLOCK##, and ##CONDITION_VARIABLE##).
 --
 -- Every worker thread runs on a real 1:1 OS thread with an isolated heap and
@@ -1345,7 +1345,7 @@ end function
 public function thread_dump()
 	sequence tids = thread_list()
 	atom self_id = thread_self()
-	sequence report = sprintf("=== Threaded Euphoria Dump (self=%d, total=%d) ===\n",
+	sequence report = sprintf("=== Euphoria MT Dump (self=%d, total=%d) ===\n",
 		{self_id, length(tids)})
 	for i = 1 to length(tids) do
 		atom tid = tids[i]

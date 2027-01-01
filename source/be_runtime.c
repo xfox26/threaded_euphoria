@@ -5640,7 +5640,7 @@ static EU_NOINLINE_COLD uintptr_t general_call_back_foreign(
 
 	if (!eu_thread_is_attached()) {
 		if (!eu_thread_attach_foreign()) {
-			fprintf(stderr, "\n[threaded_euphoria ERROR] Failed to auto-attach foreign OS thread for C callback\n");
+			fprintf(stderr, "\n[Euphoria MT ERROR] Failed to auto-attach foreign OS thread for C callback\n");
 			fflush(stderr);
 			return (uintptr_t)0;
 		}
@@ -5650,7 +5650,7 @@ static EU_NOINLINE_COLD uintptr_t general_call_back_foreign(
 	if (tls->f_thread_flags & EU_TF_FOREIGN) {
 		prev_foreign_jb = eu_thread_enter_foreign_cb(&foreign_jb);
 		if (setjmp(foreign_jb) != 0) {
-			fprintf(stderr, "\n[threaded_euphoria ERROR] Isolated error in foreign C-thread callback: %s\n",
+			fprintf(stderr, "\n[Euphoria MT ERROR] Isolated error in foreign C-thread callback: %s\n",
 			        eu_thread_last_err_buf());
 			fflush(stderr);
 			eu_thread_leave_foreign_cb(prev_foreign_jb);

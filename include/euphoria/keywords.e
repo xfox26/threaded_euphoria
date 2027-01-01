@@ -2,7 +2,7 @@
 -- == Keyword Data
 --
 -- Keywords and routines built in to Euphoria, plus separate lists of
--- Threaded Euphoria standard library concurrency routines and constants.
+-- Euphoria MT standard library concurrency routines and constants.
 --
 -- <<LEVELTOC level=2 depth=4>>
 --
@@ -173,7 +173,7 @@ public constant builtins = {
 }
 
 --**
--- Sequence of Threaded Euphoria standard library concurrency routines
+-- Sequence of Euphoria MT standard library concurrency routines
 -- (from std/thread.e, std/try.e, std/parallel.e, and std/process.e)
 
 public constant thread_routines = {
@@ -252,7 +252,7 @@ public constant thread_routines = {
 }
 
 --**
--- Sequence of Threaded Euphoria standard library concurrency constants
+-- Sequence of Euphoria MT standard library concurrency constants
 -- (from std/thread.e, std/try.e, and std/process.e)
 
 public constant thread_constants = {

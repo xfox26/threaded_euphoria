@@ -2544,7 +2544,7 @@ void eu_thread_check_pending_on_exit(int status)
 			FILE *fp;
 
 			fprintf(stderr,
-				"\n[threaded_euphoria WARNING] Main thread exited while %d worker thread(s) were still RUNNING!\n",
+				"\n[Euphoria MT WARNING] Main thread exited while %d worker thread(s) were still RUNNING!\n",
 				pending);
 			for (cur = eu_thread_list; cur != NULL; cur = cur->next) {
 				if (atomic_load(&cur->status) == EU_THREAD_RUNNING) {

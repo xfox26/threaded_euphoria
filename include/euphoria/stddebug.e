@@ -1,6 +1,6 @@
 --
 -- Injected by source/scanner.e when STDDEBUG is enabled to preload standard
--- library modules (including Threaded Euphoria's parallel, process, syncmap,
+-- library modules (including Euphoria MT's parallel, process, syncmap,
 -- thread, and try modules).
 --
 

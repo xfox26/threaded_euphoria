@@ -116,11 +116,11 @@ export procedure show_banner()
 	sequence prod_name, memory_type
 
 	ifdef EUDIS then
-		prod_name = "Threaded Euphoria Disassembler"
+		prod_name = "Euphoria MT Disassembler"
 	elsifdef SHROUDER then
-		prod_name = "Threaded Euphoria Shrouder"
+		prod_name = "Euphoria MT Shrouder"
 	elsifdef BACKEND then
-		prod_name = "Threaded Euphoria Backend"
+		prod_name = "Euphoria MT Backend"
 	elsedef
 		if INTERPRET and not BIND then
 			prod_name = GetMsgText(EUPHORIA_INTERPRETER,0)

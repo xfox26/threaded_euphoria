@@ -465,7 +465,7 @@ public function serialize(object x)
 			if x = convert:float64_to_atom( x4 ) then
 				return F8B & convert:atom_to_float64(x)
 			else
-				ifdef ARM64 and EU4_2 then
+				ifdef ARM64 and EUMT then
 					return S4B & F16B & repeat( 0, 3 ) & machine_func(M_A_TO_F128, x)
 				elsedef
 					return S4B & F10B & repeat( 0, 3 ) & convert:atom_to_float80( x )

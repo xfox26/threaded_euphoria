@@ -68,13 +68,13 @@ end type
 
 --**
 -- Description:
--- Returns the calling thread's native Threaded Euphoria ID.
+-- Returns the calling thread's native Euphoria MT ID.
 -- On older Euphoria runtimes without native threads, returns 0.
 --
 -- Returns:
 -- An **atom** identifying the current thread.
 public function thread_id()
-	ifdef EU4_2 then
+	ifdef EUMT then
 		return machine_func( M_THREAD_SELF, {} )
 	elsedef
 		return 0
@@ -84,7 +84,7 @@ end function
 --**
 -- Description:
 -- Returns information about the call stack of the code currently running.
--- Note that under Threaded Euphoria, each OS thread maintains its own isolated
+-- Note that under Euphoria MT, each OS thread maintains its own isolated
 -- call stack; use [[:thread_id]] to identify which thread produced the stack.
 --
 -- Returns:
@@ -214,7 +214,7 @@ end type
 -- Initializes an external debugger.  It can also be called
 -- from a debugger compiled into a DLL / SO.
 --
--- Under Threaded Euphoria, the returned symbol table and line table belong
+-- Under Euphoria MT, the returned symbol table and line table belong
 -- to the thread that calls this routine (typically the main thread).
 --
 -- Parameters:

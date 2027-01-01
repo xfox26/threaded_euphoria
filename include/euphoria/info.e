@@ -266,7 +266,7 @@ end function
 -- Get the release tag string of the hosting Threaded Euphoria build.
 --
 -- Returns:
---   A **sequence**, containing the git tag (e.g. "v4.2.0-threaded.7"),
+--   A **sequence**, containing the git tag (e.g. "v1.0.0"),
 --   falling back to "v" & version_string_short() when no tag metadata is present.
 --
 
@@ -327,10 +327,11 @@ end function
 
 public function euphoria_copyright()
 	return {
-		"Threaded Euphoria " & version_tag() & " (" & version_string_long() & ")",
+		"Euphoria MT " & version_tag() & " (" & version_string_long() & ")",
 		`
 ________
-		Copyright (c) 2007-2011 by OpenEuphoria Group.
+		Copyright (c) 2026-2027 by Euphoria MT.
+		Copyright (c) 2007-2024 by OpenEuphoria Group.
 		Copyright (c) 1993-2006 by Rapid Deployment Software.
 		All Rights Reserved.
 		`

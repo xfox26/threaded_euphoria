@@ -239,7 +239,7 @@ ID_THREAD_CONSTANTS,
 LAST_MULTI
 
 --**
--- Specify whether to identify Threaded Euphoria stdlib routines specially or not
+-- Specify whether to identify Euphoria MT stdlib routines specially or not
 --
 -- default is FALSE
 
@@ -248,7 +248,7 @@ public procedure keep_thread_routines(integer val = 1, atom state = g_state)
 end procedure
 
 --**
--- Specify whether to identify Threaded Euphoria stdlib constants specially or not
+-- Specify whether to identify Euphoria MT stdlib constants specially or not
 --
 -- default is FALSE
 

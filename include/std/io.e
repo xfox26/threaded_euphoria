@@ -718,7 +718,7 @@ end function
 --   [[:open]], [[:flush]], [[:STDIN]], [[:STDOUT]]
 
 public function set_binary_mode(integer fn, integer binary = 1)
-	ifdef EU4_2 then
+	ifdef EUMT then
 		return machine_func(M_SET_BINARY_MODE, {fn, binary != 0})
 	elsedef
 		return 1

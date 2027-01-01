@@ -12,7 +12,7 @@ include std/filesys.e
 include std/get.e
 include std/hash.e
 include std/machine.e
-ifdef EU4_2 then
+ifdef EUMT then
 	include std/fenv.e as fenv
 elsifdef EU_4_0 then
 	include fenv.e as fenv
@@ -1215,7 +1215,7 @@ function my_sscanf(sequence yytext)
 	fenv:clear(FE_ALL_EXCEPT)
 	atom e_location = find( 'e', lower(yytext) )
 	if e_location then
-		ifdef EU4_2 then
+		ifdef EUMT then
 			ifdef BITS32 then
 				mantissa = machine_func(356, {yytext, 1})
 			elsifdef BITS64 then

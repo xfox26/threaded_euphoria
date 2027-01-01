@@ -97,7 +97,7 @@ constant opts = {
 	{"o", 0, "output directory", { NO_CASE, HAS_PARAMETER, "dir" } },
 	{"s", 0, "stylesheet", { NO_CASE, HAS_PARAMETER, "css-file" } },
 	{"v", 0, "verbose output", { NO_CASE } },
-	{0, "version", "Display the version number", { VERSIONING, "Threaded Euphoria Coverage Analyzer " & info:version_tag() } },
+	{0, "version", "Display the version number", { VERSIONING, "Euphoria MT Coverage Analyzer " & info:version_tag() } },
 	$
 }
 

@@ -82,7 +82,7 @@ constant cmdopts = {
 	{ HEADER,                "Miscellaneous" },
 	{ "verbose",          0, "Verbose output", { } },
 	{ "n",        "nocheck", "Don't check the supplied interpreter, translator, binder", {} },
-	{ "v",        "version", "Display the version number", { VERSIONING, "Threaded Euphoria Test Runner " & info:version_tag() & " (eutest v" & APP_VERSION & ")" } },
+	{ "v",        "version", "Display the version number", { VERSIONING, "Euphoria MT Test Runner " & info:version_tag() & " (eutest v" & APP_VERSION & ")" } },
 	$
 }
 

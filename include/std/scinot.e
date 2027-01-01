@@ -319,7 +319,7 @@ constant
 -- Does not check if the string exceeds IEEE 754 double precision limits.
 --
 public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
-	ifdef EU4_2 then
+	ifdef EUMT then
 		if fp = NATIVE then
 			fp = NATIVE_FORMAT
 		end if
@@ -602,7 +602,7 @@ end function
 -- Euphoria atom floating point number.
 
 public  function scientific_to_atom( sequence s, floating_point fp = NATIVE )
-	ifdef EU4_2 then
+	ifdef EUMT then
 		integer mode = 0
 		if fp = DOUBLE then
 			mode = 1

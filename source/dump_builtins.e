@@ -119,7 +119,7 @@ procedure dump_builtins_json()
 	sequence contextual = {"as", "namespace"}
 
 	sequence json = sprintf(
-		"{\"schema_version\":1,\"version\":\"%s\",\"tag\":\"%s\",\"keywords\":%s,\"contextual_keywords\":%s,\"types\":%s,\"builtins\":%s,\"stdlib_concurrency\":{\"routines\":%s,\"constants\":%s}}\n",
+		"{\"schema_version\":1,\"product\":\"Euphoria MT\",\"version\":\"%s\",\"tag\":\"%s\",\"keywords\":%s,\"contextual_keywords\":%s,\"types\":%s,\"builtins\":%s,\"stdlib_concurrency\":{\"routines\":%s,\"constants\":%s}}\n",
 		{
 			json_escape(info:version_string_short()),
 			json_escape(info:version_tag()),

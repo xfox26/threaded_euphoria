@@ -9,7 +9,7 @@
 --
 -- For production code and real-world HTTP/HTTPS/HTTP2 workloads, **use
 -- `EULibCurl`** (`include ext/eulibcurl/...`, pre-installed in the official
--- Threaded Euphoria **Bundle** flavor):
+-- Euphoria MT **Bundle** flavor):
 -- https://github.com/xfox26/EULibCurl
 --
 -- <<LEVELTOC level=2 depth=4>>

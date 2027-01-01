@@ -286,7 +286,7 @@ constant cmd_params = {
 	{ "edr", "exclude-directory-recursively", "Exclude directory recursively", { NO_CASE, HAS_PARAMETER, OPTIONAL, MULTIPLE, "dir" } },
 	{ "i", "include", "include dir", { NO_CASE, HAS_PARAMETER, MULTIPLE, "dir" } },
 	{ "v", "verbose", "verbose output", { NO_CASE } },
-	{ 0, "version", "Display the version number", { VERSIONING, "Threaded Euphoria Distribution Helper " & info:version_tag() & " (eudist v1.0)" } },
+	{ 0, "version", "Display the version number", { VERSIONING, "Euphoria MT Distribution Helper " & info:version_tag() & " (eudist v1.0)" } },
 	$
 }
 
@@ -313,7 +313,7 @@ procedure run()
 	
     -- read the command line
     map:map params = cmd_parse(cmd_params)
-    puts(1, "Threaded Euphoria Distribution Helper " & info:version_tag() & " (eudist v1.0)\n")
+    puts(1, "Euphoria MT Distribution Helper " & info:version_tag() & " (eudist v1.0)\n")
     object 
 		inFileName    = map:get( params, cmdline:EXTRAS, {} ),
 		configFiles   = map:get( params, "c", {} ),

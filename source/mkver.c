@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include "version.h"
 
 #ifndef MAX_PATH
 #define MAX_PATH 1024
@@ -182,8 +183,8 @@ int main(int argc, char **argv)
     else
     {
         snprintf(tmp, MAX_PATH,
-                 "\"%s\" describe --tags --abbrev=0 --match %sv*%s >> %s 2>%s",
-                 hg_executable, clq, clq, cache_filename, dev_null);
+                 "\"%s\" describe --tags --abbrev=0 --match %sv%d.%d.*%s >> %s 2>%s",
+                 hg_executable, clq, MAJ_VER, MIN_VER, clq, cache_filename, dev_null);
         (void)system(tmp);
     }
 

@@ -1,14 +1,28 @@
+--****
+-- # Locale Name Conversion
+--
+-- Pure lookup tables and translation helpers mapping between Windows locale
+-- identifiers and canonical POSIX locale strings (`xx_YY`).
+--
+-- - **Namespace:** `localconv` *(note spelling in code)*
+-- - **Include:** `include std/localeconv.e`
+-- - **Thread-Safety:** Isolated per thread (pure read-only tables and stateless helpers)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!WARNING]
+-- > While the tables and conversion routines in `std/localeconv.e` are pure and
+-- > safe to call from any thread, **passing their results to `locale:set()`**
+-- > invokes C `setlocale()`, which mutates **process-global** locale state across
+-- > all OS threads simultaneously.
+
 namespace localconv
 
 --****
--- ## Locale Names
---
+-- ## Constants
 
-
-
---****
--- ### Constants
--- *Windows* locale names:
+--**
+-- Windows BCP-47 / RFC-4646 locale names (e.g., `"en-US"`, `"pt-BR"`),
+-- index-aligned with `w32_name_canonical` and `posix_names`.
 --
 -- | af-ZA|  sq-AL|  gsw-FR|  am-ET|  ar-DZ|  ar-BH|  ar-EG|  ar-IQ|
 -- | ar-JO|  ar-KW|  ar-LB|  ar-LY|  ar-MA|  ar-OM|  ar-QA|  ar-SA|
@@ -36,7 +50,6 @@ namespace localconv
 -- | tmz-Latn-DZ| ta-IN| tt-RU|  te-IN|  th-TH|  bo-BT|  bo-CN|  tr-TR|
 -- | tk-TM|  ug-CN|  uk-UA|  wen-DE|  tr-IN|  ur-PK|  uz-Cyrl-UZ|  uz-Latn-UZ|
 -- | vi-VN|  cy-GB|  wo-SN|  xh-ZA|  sah-RU|  ii-CN|  yo-NG|  zu-ZA|
-
 public constant w32_names = {
 	"af-ZA",
 	"sq-AL",
@@ -320,8 +333,11 @@ public constant w32_names = {
 -- | Ukrainian_Ukraine|  Ukrainian_Ukraine|  Ukrainian_Ukraine|
 -- | Ukrainian_Ukraine|  Ukrainian_Ukraine|  Ukrainian_Ukraine|
 -- | Ukrainian_Ukraine|  Ukrainian_Ukraine|  Ukrainian_Ukraine|
+--**
+-- Legacy Windows language/country locale names (e.g., `"English_United States"`),
+-- index-aligned with `w32_names` and `posix_names`.
+--
 -- | Ukrainian_Ukraine|                            |                     |
-
 public constant w32_name_canonical = {
 	"Afrikaans_South Africa",
 	"Afrikaans_South Africa",
@@ -561,8 +577,11 @@ public constant w32_name_canonical = {
 -- | es_US|  es_UY|  es_VE|  sw_KE|  sv_FI|  sv_SE|  syr_SY|  tg_Cyrl_TJ|
 -- | tmz_Latn_DZ| ta_IN| tt_RU|  te_IN|  th_TH|  bo_BT|  bo_CN|  tr_TR|
 -- | tk_TM|  ug_CN|  uk_UA|  wen_DE|  tr_IN|  ur_PK|  uz_Cyrl_UZ|  uz_Latn_UZ|
+--**
+-- Canonical POSIX locale names (e.g., `"en_US"`, `"pt_BR"`), index-aligned
+-- with `w32_names` and `w32_name_canonical`.
+--
 -- | vi_VN|  cy_GB|  wo_SN|  xh_ZA|  sah_RU|  ii_CN|  yo_NG      | zu_ZA|
-
 public constant posix_names = {
 	"af_ZA",
 	"sq_AL",
@@ -774,6 +793,12 @@ public constant posix_names = {
 	"zu_ZA"
 }
 
+--**
+-- Alias for `posix_names`, the canonical locale name table used across
+-- Euphoria.
+--
+-- **See Also:**
+-- `posix_names`, `w32_names`, `canonical()`, `decanonical()`
 public constant locale_canonical = posix_names
 
 ifdef UNIX then
@@ -783,19 +808,23 @@ elsedef
 end ifdef
 
 --****
--- ### Locale Name Translation
---
+-- ## Locale Name Translation
 
 --**
--- Get canonical name for a locale.
+-- Convert a locale identifier (POSIX or Windows form) to its canonical POSIX
+-- name (`xx_YY`).
+--
+-- On Windows, any `.encoding` suffix is stripped before and after lookup.
+-- Unknown locale names are returned unchanged.
 --
 -- **Parameters:**
--- - `new_locale`: a sequence, the string for the locale.
+-- - `new_locale` (`sequence`): Locale string to canonicalize.
+--
 -- **Returns:**
--- 		A **sequence**, either the translated locale on success or `new_locale` on failure.
+-- `sequence` — Canonical POSIX locale string, or `new_locale` if unrecognized.
 --
 -- **See Also:**
--- 		`get`, `set`, `decanonical`
+-- `decanonical()`, `canon2win()`, `locale:get()`, `locale:set()`, `std/locale.e`
 public function canonical(sequence new_locale)
 	integer w, ws, p, n
 	ifdef WINDOWS then
@@ -828,16 +857,20 @@ public function canonical(sequence new_locale)
 end function
 
 --**
--- gets the translation of a locale string for current platform.
+-- Convert a locale identifier to the native format expected by the current
+-- platform (`posix_names` on Unix, `w32_name_canonical` on Windows).
+--
+-- On Windows, any `.encoding` suffix is stripped before and after lookup.
+-- Unknown locale names are returned unchanged.
 --
 -- **Parameters:**
--- - `new_locale`: a sequence, the string for the locale.
+-- - `new_locale` (`sequence`): Locale string to convert.
 --
 -- **Returns:**
--- 		A **sequence**, either the translated locale on success or `new_locale` on failure.
+-- `sequence` — Platform-specific locale string, or `new_locale` if unrecognized.
 --
 -- **See Also:**
--- 		`get`, `set`, `canonical`
+-- `canonical()`, `canon2win()`, `locale:get()`, `locale:set()`, `std/locale.e`
 public function decanonical(sequence new_locale)
 	integer w, ws, p, n
 	ifdef WINDOWS then
@@ -870,16 +903,19 @@ public function decanonical(sequence new_locale)
 end function
 
 --**
--- gets the translation of a canoncial locale string for the *Windows* platform.
+-- Convert a canonical POSIX locale string to its Windows BCP-47 locale name.
+--
+-- On Windows, any `.encoding` suffix is stripped before and after lookup.
 --
 -- **Parameters:**
--- - `new_locale`: a sequence, the string for the locale.
+-- - `new_locale` (`sequence`): Canonical POSIX locale string (e.g., `"en_US"`).
 --
 -- **Returns:**
--- 		A **sequence**, either the Windows native locale name on success or "C" on failure.
+-- `sequence` — Windows native locale name (e.g., `"en-US"`), or `"C"` if
+-- unrecognized.
 --
 -- **See Also:**
--- 		`get`, `set`, `canonical`, `decanonical`
+-- `canonical()`, `decanonical()`, `locale:get()`, `locale:set()`, `std/lcid.e`
 public function canon2win(sequence new_locale)
 	integer w, n
 

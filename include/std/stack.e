@@ -1,6 +1,18 @@
 --****
--- ## Stack
+-- # Stack (FILO / FIFO)
 --
+-- General-purpose stack (`FILO`) and queue (`FIFO`) containers backed by `std/eumem.e`.
+--
+-- - **Namespace:** `stack`
+-- - **Include:** `include std/stack.e`
+-- - **Thread-Safety:** Isolated per thread (`eumem`-backed handle)
+--
+-- > [!WARNING]
+-- > `stack` handles are indices into the calling thread's private `eumem:ram_space`
+-- > heap. **Never** pass or return a `std/stack.e` handle across OS threads
+-- > (`thread_create()`, `chan_send()`, `try_call()`). To share a queue or stack
+-- > between OS threads, use channels (`chan_create()`, `chan_send()`, `chan_recv()`)
+-- > from `std/thread.e`, or pass plain Euphoria sequences.
 
 -- (c) Copyright - See License.txt
 
@@ -10,11 +22,7 @@ include std/error.e
 include std/eumem.e
 
 --****
--- ### Constants
---
-
---****
--- ### Stack types
+-- ## Stack Type Constants
 
 
 public constant
@@ -24,14 +32,18 @@ public constant
 	FILO = 2
 
 --****
--- ### Types
---
+-- ## Types
 
 enum type_tag, stack_type, data
 constant type_is_stack = "Eu:StdStack"
 
 --**
--- A stack is a sequence of objects with some internal data.
+-- Type validating a `stack` handle created by `new()`.
+--
+-- > [!IMPORTANT]
+-- > Because `new()` attaches an automatic `delete_routine` via `eumem:malloc()`,
+-- > variables storing a `stack` must be declared as `stack`, `atom`, or `object` —
+-- > **not** `integer`.
 public type stack(object obj_p)
 	if not eumem:valid(obj_p, "") then return 0 end if
 
@@ -46,31 +58,24 @@ public type stack(object obj_p)
 end type
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- creates a new stack.
+-- Create a new empty stack (`FILO`) or queue (`FIFO`).
 --
 -- **Parameters:**
--- - `stack_type`: an integer, defining the semantics of the stack. The
---                        default is `FILO`.
+-- - `typ` (`integer`, default `FILO`): Stack ordering semantics (`FILO` or `FIFO`).
 --
 -- **Returns:**
--- 		An empty **stack**, note that the variable storing the stack must
---      not be an integer.  The resources allocated for the stack will
---      be automatically cleaned up if the reference count of the returned value drops
---      to zero, or if passed in a call to `delete`.
+-- `stack` — Handle to the newly allocated stack. Automatically freed when its
+-- reference count drops to zero or when passed to built-in `delete()`.
 --
--- **Comments:**
--- There are two sorts of stacks, designated by the types `FIFO` and `FILO`:
--- - A `FIFO` stack is one where the first item to be pushed is popped first.
---   People standing in queue form a `FIFO` stack.
--- - A `FILO` stack is one where the item pushed last is popped first.
---   A column of coins is of the `FILO` kind.
+-- > [!WARNING]
+-- > Do **not** declare the variable holding the return value as `integer`, and do
+-- > **not** pass the handle across OS threads.
 --
 -- **See Also:**
--- `is_empty`
+-- `FIFO`, `FILO`, `push()`, `pop()`, `is_empty()`, `std/eumem.e`, `std/thread.e`
 public function new(integer typ = FILO)
 	atom new_stack = eumem:malloc()
 
@@ -96,13 +101,16 @@ public function is_empty(stack sk)
 end function
 
 --**
--- returns how many elements a stack has.
+-- Return the number of elements in stack `sk`.
 --
 -- **Parameters:**
--- - `sk`: the stack being queried.
+-- - `sk` (`stack`): Stack being queried.
 --
 -- **Returns:**
--- 		An **integer**, the number of elements in `sk`.
+-- `integer` — Number of elements currently in `sk`.
+--
+-- **See Also:**
+-- `is_empty()`, `clear()`, `at()`
 public function size(stack sk)
 	return length(eumem:ram_space[sk][data])
 end function
@@ -561,57 +569,49 @@ public function peek_end(stack sk, integer idx = 1)
 end function
 
 --**
--- swaps the top two elements of a stack.
+-- Swap the top two elements of stack `sk` **in place**.
 --
 -- **Parameters:**
--- - `sk`: the stack to swap.
---
--- **Returns:**
--- A **copy**, of the original **stack**, with the top two elements swapped.
---
--- **Comments:**
--- - For `FIFO` stacks (queues), the top item is the oldest item in the stack.
--- - For `FILO` stacks, the top item is the newest item in the stack.
+-- - `sk` (`stack`): Stack to modify.
 --
 -- **Errors:**
--- If the stack has less than two elements, an error occurs.
+-- Crashes if `sk` contains fewer than 2 elements.
+--
+-- **Comments:**
+-- - For `FIFO` stacks, the top two items are the two oldest items.
+-- - For `FILO` stacks, the top two items are the two newest items.
 --
 -- **Example 1:**
 -- ```euphoria
--- stack sk = new(FILO)
+-- include std/stack.e
 --
+-- stack sk = new(FILO)
 -- push(sk, 5)
 -- push(sk, "abc")
 -- push(sk, 2.3)
 -- push(sk, "")
 --
--- ? peek_top(sk, 1) --> ""
--- ? peek_top(sk, 2) --> 2.3
---
 -- swap(sk)
---
--- ? peek_top(sk, 1) --> 2.3
--- ? peek_top(sk, 2) --> ""
+-- ? peek_top(sk, 1) -- 2.3
+-- ? peek_top(sk, 2) -- ""
 -- ```
 --
 -- **Example 2:**
 -- ```euphoria
--- stack sk = new(FIFO)
+-- include std/stack.e
 --
+-- stack sk = new(FIFO)
 -- push(sk, 5)
 -- push(sk, "abc")
 -- push(sk, 2.3)
--- push(sk, "")
---
--- peek_top(sk, 1) --> 5
--- peek_top(sk, 2) --> "abc"
 --
 -- swap(sk)
---
--- peek_top(sk, 1) --> "abc"
--- peek_top(sk, 2) --> 5
+-- ? peek_top(sk, 1) -- "abc"
+-- ? peek_top(sk, 2) -- 5
 -- ```
 --
+-- **See Also:**
+-- `dup()`, `pop()`, `push()`, `peek_top()`
 public procedure swap(stack sk)
 	sequence t
 	
@@ -666,7 +666,7 @@ end procedure
 -- size(sk)       --> 4
 -- ```
 --
--- **Example 1:**
+-- **Example 2:**
 -- ```euphoria
 -- stack sk = new(FIFO)
 --
@@ -739,17 +739,13 @@ public procedure set(stack sk, object val, integer idx = 1)
 end procedure
 
 --**
--- wipes out a stack.
+-- Remove all elements from stack `sk`.
 --
 -- **Parameters:**
--- - `sk`: the stack to clear.
---
--- Side Effect:
---   The stack contents is emptied.
+-- - `sk` (`stack`): Stack to clear.
 --
 -- **See Also:**
---   `new`, `is_empty`
---
+-- `new()`, `is_empty()`, `size()`, `pop()`
 public procedure clear(stack sk)
 	eumem:ram_space[sk][data] = {}
 end procedure

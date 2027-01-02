@@ -1,14 +1,22 @@
 --****
--- ## Pipe Input and Output
+-- # Pipe Input and Output
 --
+-- Low-level OS pipe creation, process spawning, and synchronous pipe I/O helpers.
 --
--- ### Notes
--- Due to a bug, Euphoria does not handle `STDERR` properly.
--- `STDERR` cannot captured for Euphoria programs (other programs will work fully)
--- The IO functions currently work with file handles, a future version might wrap them in streams
--- so that they can be used directly alongside other file/socket/other-streams with a
--- `stream_select` function.
+-- - **Namespace:** `pipeio`
+-- - **Include:** `include std/pipeio.e`
+-- - **Thread-Safety:** Isolated per thread (uses module-global `os_errno`; each OS thread maintains its own copy, and handles are raw OS descriptors/handles)
+-- - **Platforms:** Linux (POSIX `pipe`/`fork`/`execv`), Windows (Win32 `CreatePipe`/`CreateProcessA`)
 --
+-- > [!WARNING]
+-- > **Deadlock risk & `STDERR` caveat:**
+-- > - Reading `STDOUT` and `STDERR` synchronously on a single thread can **deadlock**
+-- >   if the child fills the OS pipe buffer on the stream you are not currently reading.
+-- > - Due to an upstream limitation, `STDERR` cannot be captured properly from
+-- >   child **Euphoria** programs (other programs work fully).
+-- >
+-- > For deadlock-free concurrent `stdout`/`stderr` draining, timeouts, and real-time
+-- > streaming without temporary files, **use `process_run()` from `std/process.e` instead.**
 
 namespace pipeio
 
@@ -78,23 +86,24 @@ elsedef
 end ifdef
 
 --****
--- ### Accessor Constants
+-- ## Accessor Constants
 
 public enum
-	--** Child processes standard input
+	--** Index of the child process's standard input pipe handle.
 	STDIN,
-	--** Child processes standard output
+	--** Index of the child process's standard output pipe handle.
 	STDOUT,
-	--** Child processes standard error
+	--** Index of the child process's standard error pipe handle.
 	STDERR,
-	--** Process ID
+	--** Index of the child process ID (POSIX PID or Windows process `HANDLE`).
 	PID
 
---
+--**
+-- Pipe-end selectors for the nested sequence returned by `create()`.
 public enum
-	--** Set of pipes that are for the use of the parent
+	--** Set of pipe handles intended for use by the parent process.
 	PARENT,
-	--** Set of pipes that are given to the child — should not be used by the parent
+	--** Set of pipe handles passed to the child process (closed by `exec()` in the parent).
 	CHILD
 
 --
@@ -110,10 +119,15 @@ function get_errno()
 end function
 
 --****
--- ### Opening and Closing
+-- ## Opening and Closing
 
 --**
--- Process Type
+-- Type validating a `process` descriptor sequence returned by `exec()`.
+--
+-- A valid `process` value is a 4-element sequence `{STDIN, STDOUT, STDERR, PID}`.
+--
+-- **See Also:**
+-- `exec()`, `STDIN`, `STDOUT`, `STDERR`, `PID`
 public type process(object o)
 	if atom(o) then
 		return 0
@@ -127,16 +141,23 @@ public type process(object o)
 end type
 
 --**
--- closes handle `fd`.
+-- Close OS pipe handle or file descriptor `fd`.
+--
+-- **Parameters:**
+-- - `fd` (`atom`): Pipe handle (Windows) or file descriptor (POSIX).
 --
 -- **Returns:**
---   An **integer**, 0 on success, -1 on failure
+-- `integer` — `0` on success, or `-1` on failure (sets `error_no()`).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/pipeio.e
+--
 -- integer status = pipeio:close(p[STDIN])
 -- ```
 --
+-- **See Also:**
+-- `create()`, `kill()`, `error_no()`
 public function close(atom fd)
 	atom ret
 
@@ -155,16 +176,28 @@ public function close(atom fd)
 end function
 
 --**
--- closes pipes and kills process `p` with signal signal (default 15).
+-- Close the parent-side pipes of process `p` and terminate the child process
+-- using `signal` (default `15`, `SIGTERM`).
 --
--- **Comments:**
---   Signal is ignored on *Windows*.
+-- **Parameters:**
+-- - `p` (`process`): Process descriptor returned by `exec()`.
+-- - `signal` (`atom`, default `15`): POSIX signal number sent via `kill()`.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > On Windows, `signal` is ignored and `TerminateProcess()` is called with exit
+-- > code `0`. On POSIX, `kill()` does **not** call `waitpid()`, so callers managing
+-- > child lifetimes directly should reap the PID to avoid zombie processes (or use
+-- > `process_run()` from `std/process.e`).
+--
+-- **Example:**
 -- ```euphoria
--- kill(p)
+-- include std/pipeio.e
+--
+-- pipeio:kill(p)
 -- ```
 --
+-- **See Also:**
+-- `close()`, `exec()`, `process_run()`, `std/process.e`
 public procedure kill(process p, atom signal=15)
 
 	close(p[STDIN])
@@ -212,20 +245,34 @@ function os_pipe()
 end function
 
 --****
--- ### Read and Write Process
+-- ## Read and Write Process
 
 --**
--- reads `bytes` bytes from handle `fd`.
+-- Synchronously read up to `bytes` bytes from pipe handle `fd`.
+--
+-- **Parameters:**
+-- - `fd` (`atom`): Readable pipe handle (`p[STDOUT]` or `p[STDERR]`).
+-- - `bytes` (`integer`): Maximum number of bytes to read (`0` returns `""` immediately).
 --
 -- **Returns:**
---   A **sequence**, containing data, an empty sequence on EOF or an error code.
---   Similar to `get_bytes`.
+-- `sequence` — Bytes read from the pipe, or `""` (empty sequence) on EOF,
+-- when `bytes = 0`, or on error (inspect `error_no()` to distinguish errors from EOF).
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > `read()` blocks until data arrives, EOF is reached, or an error occurs.
+-- > Reading `STDOUT` to completion while ignoring `STDERR` (or vice versa) on a
+-- > single thread can deadlock if the child fills the other pipe's OS buffer.
+-- > Prefer `process_run()` from `std/process.e` to drain both streams concurrently.
+--
+-- **Example:**
 -- ```euphoria
--- sequence data=read(p[STDOUT],256)
+-- include std/pipeio.e
+--
+-- sequence data = pipeio:read(p[STDOUT], 4096)
 -- ```
 --
+-- **See Also:**
+-- `write()`, `error_no()`, `process_run()`, `std/process.e`
 public function read(atom fd, integer bytes)
 	if bytes=0 then return "" end if
 
@@ -257,16 +304,28 @@ public function read(atom fd, integer bytes)
 end function
 
 --**
--- writes `bytes` to handle `fd`.
+-- Synchronously write `str` to pipe handle `fd`.
+--
+-- **Parameters:**
+-- - `fd` (`atom`): Writable pipe handle (`p[STDIN]`).
+-- - `str` (`sequence`): Bytes/characters to write.
 --
 -- **Returns:**
---   An **integer**, number of bytes written, or -1 on error
+-- `integer` — Number of bytes written, or `-1` on error (sets `error_no()`).
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > Partial writes are possible on full OS pipe buffers; compare the returned
+-- > count against `length(str)` when writing large payloads.
+--
+-- **Example:**
 -- ```euphoria
--- integer bytes_written = write(p[STDIN],"Hello World!")
+-- include std/pipeio.e
+--
+-- integer written = pipeio:write(p[STDIN], "Hello World!\n")
 -- ```
 --
+-- **See Also:**
+-- `read()`, `close()`, `error_no()`
 public function write(atom fd, sequence str)
 	atom
 		buf = allocate_string(str),
@@ -297,16 +356,24 @@ procedure error()
 end procedure
 
 --**
--- gets error no from last call to a pipe function.
+-- Return the last OS error code recorded by a `std/pipeio.e` call on this thread.
 --
--- **Comments:**
---   Value returned will be OS-specific, and is not always set on *Windows* at least
+-- **Returns:**
+-- `atom` — OS-specific error code (`errno` on POSIX, `GetLastError()` on Windows).
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > The returned value is OS-specific and is not always updated by every Windows
+-- > failure path.
+--
+-- **Example:**
 -- ```euphoria
--- integer error = error_no()
+-- include std/pipeio.e
+--
+-- atom err = pipeio:error_no()
 -- ```
 --
+-- **See Also:**
+-- `read()`, `write()`, `close()`, `create()`
 public function error_no()
 	return os_errno
 end function
@@ -358,16 +425,25 @@ ifdef WINDOWS then
 	end function
 
 --**
--- creates pipes for inter-process communication.
+-- Create three anonymous OS pipes (`STDIN`, `STDOUT`, `STDERR`) for inter-process
+-- communication.
 --
 -- **Returns:**
---   A **handle**, process handles { {parent side pipes},{child side pipes} }
+-- `object` — On success, a 2-element sequence `{{parent_in, parent_out, parent_err}, {child_in, child_out, child_err}}`
+-- indexable with `PARENT`, `CHILD`, `STDIN`, `STDOUT`, and `STDERR`; or `-1` on failure.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- object p = exec("dir", create())
+-- include std/pipeio.e
+--
+-- object pipes = pipeio:create()
+-- if sequence(pipes) then
+--     object p = pipeio:exec("echo hi", pipes)
+-- end if
 -- ```
 --
+-- **See Also:**
+-- `exec()`, `PARENT`, `CHILD`, `process_run()`, `std/process.e`
 	public function create()
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,
 	     hChildStdInWr, hChildStdOutRd,hChildStdErrRd
@@ -410,16 +486,42 @@ ifdef WINDOWS then
 	--WIN32 version of exec()
 
 --**
--- opens process with command line cmd.
+-- Spawn a child process executing command line `cmd` wired to the pipes from `create()`.
+--
+-- Closes the child-side pipe handles in the parent automatically before returning.
+--
+-- **Parameters:**
+-- - `cmd` (`sequence`): Command string to execute (`/bin/sh -c cmd` on POSIX;
+--   passed directly to `CreateProcessA` on Windows).
+-- - `pipe` (`sequence`): Pipe pair returned by `create()`.
 --
 -- **Returns:**
---   A **handle**, process handles { `PID`, `STDIN`, `STDOUT`, `STDERR` }
+-- `object` — A `process` sequence `{STDIN, STDOUT, STDERR, PID}` on success,
+-- or `-1` on failure.
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > On Windows, `CreateProcessA` does not invoke `cmd.exe`, so shell built-ins
+-- > such as `dir` require `cmd /c dir`. For automatic concurrent draining and
+-- > timeouts without deadlocks, use `process_run()` from `std/process.e`.
+--
+-- **Example:**
 -- ```euphoria
--- object p = exec("dir", create())
+-- include std/pipeio.e
+--
+-- object pipes = pipeio:create()
+-- if sequence(pipes) then
+--     object p = pipeio:exec("echo hello", pipes)
+--     if sequence(p) then
+--         pipeio:close(p[STDIN])
+--         sequence out = pipeio:read(p[STDOUT], 1024)
+--         pipeio:close(p[STDOUT])
+--         pipeio:close(p[STDERR])
+--     end if
+-- end if
 -- ```
 --
+-- **See Also:**
+-- `create()`, `read()`, `write()`, `kill()`, `STDIN`, `STDOUT`, `STDERR`, `PID`, `process_run()`, `std/process.e`
 	public function exec(sequence cmd, sequence pipe)
 	object fnVal
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,

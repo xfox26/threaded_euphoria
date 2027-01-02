@@ -1,15 +1,27 @@
 --****
--- ## Declarative Data Parallelism
+-- # Declarative Data Parallelism
 --
---
--- ### General Notes
---
--- High-level data-parallel helpers built on top of `pool_create`,
--- `pool_map`, and `pool_shutdown` from `std/thread.e`.
+-- High-level data-parallel helpers built on top of `pool_create()`,
+-- `pool_map()`, and `pool_shutdown()` from `std/thread.e`.
 --
 -- Every function handles small or empty inputs cleanly, creates and shuts down
 -- its worker pool automatically, and preserves deterministic result order.
 --
+-- - **Namespace:** `parallel`
+-- - **Include:** `include std/parallel.e`
+-- - **Thread-Safety:** Thread-safe (spawns and joins isolated OS worker pools internally)
+-- - **Platforms:** Linux, Windows
+--
+-- > [!TIP]
+-- > Each call creates and destroys a fresh worker pool. For small inputs (for example,
+-- > fewer than 64 items in `par_sort()`) or when running many consecutive batches in a
+-- > hot loop, prefer sequential helpers or a reusable pool via `pool_create()`,
+-- > `pool_map()`, and `pool_shutdown()` from `std/thread.e`.
+--
+-- > [!WARNING]
+-- > Callbacks (`rid`, `pred_rid`, `map_rid`, `match_rid`) execute inside isolated worker
+-- > threads. Never pass or return thread-local handles from `std/map.e`, `std/stack.e`,
+-- > or `std/eumem.e`. Use pure Euphoria sequences, channels, or `std/syncmap.e` instead.
 
 namespace parallel
 
@@ -146,12 +158,42 @@ function walk_subtree_worker(sequence args)
 end function
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
 -- Apply `rid(item)` to every element of `items` in parallel and return results
 -- in the original order.
+--
+-- **Parameters:**
+-- - `items` (`sequence`): Input elements to transform.
+-- - `rid` (`integer`): `routine_id` of a 1-argument Euphoria function.
+-- - `workers` (`integer`, default `0`): Maximum worker threads (`0` uses
+--   `thread_cpu_count()`, clamped to `[1, length(items)]`).
+--
+-- **Returns:**
+-- `sequence` — Transformed results matching the exact order of `items` (`{}` if empty).
+--
+-- > [!NOTE]
+-- > When `length(items) <= 1` or resolved `workers <= 1`, `par_map()` executes
+-- > inline on the calling thread without spawning a worker pool.
+--
+-- > [!WARNING]
+-- > Do not pass or return `std/map.e`, `std/stack.e`, or `std/eumem.e` handles
+-- > inside `rid`. Workers run on isolated heaps with a snapshot of module globals.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/parallel.e
+--
+-- function square(atom x)
+--     return x * x
+-- end function
+--
+-- sequence out = par_map({1, 2, 3, 4}, routine_id("square")) -- {1, 4, 9, 16}
+-- ```
+--
+-- **See Also:**
+-- `par_filter()`, `par_reduce()`, `pool_map()`, `pool_create()`, `std/thread.e`
 public function par_map(sequence items, integer rid, integer workers = 0)
 	integer n = length(items)
 	if n = 0 then
@@ -183,6 +225,38 @@ end function
 --**
 -- Keep only elements of `items` where `pred_rid(item)` returns non-zero,
 -- executing predicates in parallel and preserving original order.
+--
+-- **Parameters:**
+-- - `items` (`sequence`): Input elements to filter.
+-- - `pred_rid` (`integer`): `routine_id` of a 1-argument predicate function
+--   returning non-zero to keep an item or `0` to drop it.
+-- - `workers` (`integer`, default `0`): Maximum worker threads (`0` uses
+--   `thread_cpu_count()`, clamped to `[1, length(items)]`).
+--
+-- **Returns:**
+-- `sequence` — Retained elements in their original relative order (`{}` if empty).
+--
+-- > [!NOTE]
+-- > When `length(items) <= 1` or resolved `workers <= 1`, filtering runs inline
+-- > on the calling thread without creating a worker pool.
+--
+-- > [!WARNING]
+-- > Keep `pred_rid` free of thread-local handles from `std/map.e`, `std/stack.e`,
+-- > or `std/eumem.e`; pass pure data or `std/syncmap.e` handles instead.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/parallel.e
+--
+-- function is_even(integer x)
+--     return remainder(x, 2) = 0
+-- end function
+--
+-- sequence evens = par_filter({1, 2, 3, 4, 5, 6}, routine_id("is_even")) -- {2, 4, 6}
+-- ```
+--
+-- **See Also:**
+-- `par_map()`, `par_reduce()`, `std/thread.e`
 public function par_filter(sequence items, integer pred_rid, integer workers = 0)
 	integer n = length(items)
 	if n = 0 then
@@ -210,6 +284,41 @@ end function
 --**
 -- Map `items` in parallel using `map_rid(item)` and fold all mapped values
 -- left-to-right starting from `init_val` using `combine_rid(acc, val)`.
+--
+-- **Parameters:**
+-- - `items` (`sequence`): Input elements to map and reduce.
+-- - `map_rid` (`integer`): `routine_id` of a 1-argument mapping function run in parallel.
+-- - `combine_rid` (`integer`): `routine_id` of a 2-argument folding function
+--   `combine(acc, val)` executed sequentially on the calling thread.
+-- - `init_val` (`object`, default `0`): Initial accumulator value.
+-- - `workers` (`integer`, default `0`): Maximum worker threads for the map phase
+--   (`0` uses `thread_cpu_count()`).
+--
+-- **Returns:**
+-- `object` — Final accumulated value (`init_val` if `items` is empty).
+--
+-- > [!NOTE]
+-- > Because the reduction fold runs deterministically left-to-right on the calling
+-- > thread after `par_map()` completes, `combine_rid` does not need to be commutative
+-- > or associative.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/parallel.e
+--
+-- function square(atom x)
+--     return x * x
+-- end function
+--
+-- function add_acc(atom acc, atom val)
+--     return acc + val
+-- end function
+--
+-- atom total = par_reduce({1, 2, 3, 4}, routine_id("square"), routine_id("add_acc"), 0) -- 30
+-- ```
+--
+-- **See Also:**
+-- `par_map()`, `par_filter()`, `par_sort()`, `std/thread.e`
 public function par_reduce(sequence items, integer map_rid, integer combine_rid, object init_val = 0, integer workers = 0)
 	sequence mapped = par_map(items, map_rid, workers)
 	object acc = init_val
@@ -222,6 +331,29 @@ end function
 --**
 -- Sort `items` in ascending order using parallel chunk sorting followed by
 -- deterministic k-way merge.
+--
+-- **Parameters:**
+-- - `items` (`sequence`): Sequence of comparable Euphoria objects to sort.
+-- - `workers` (`integer`, default `0`): Maximum worker threads (`0` uses
+--   `thread_cpu_count()`, clamped to `[1, length(items)]`).
+--
+-- **Returns:**
+-- `sequence` — Sorted copy of `items` in ascending `compare()` order.
+--
+-- > [!TIP]
+-- > For fewer than `64` items (or when resolved `workers <= 1`), `par_sort()`
+-- > automatically falls back to sequential `std/sort.e`'s `sort()` to avoid
+-- > thread-pool startup overhead.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/parallel.e
+--
+-- sequence sorted = par_sort({5, 1, 4, 2, 3}) -- {1, 2, 3, 4, 5}
+-- ```
+--
+-- **See Also:**
+-- `sort()`, `par_map()`, `std/sort.e`, `std/thread.e`
 public function par_sort(sequence items, integer workers = 0)
 	integer n = length(items)
 	if n <= 1 then
@@ -255,6 +387,42 @@ end function
 --**
 -- Recursively walk `root_dir`, traversing top-level subdirectories in parallel.
 -- Optional `match_rid(full_path)` filters which file paths are returned.
+--
+-- **Parameters:**
+-- - `root_dir` (`sequence`): Root directory path to traverse.
+-- - `match_rid` (`integer`, default `-1`): Optional `routine_id` of a 1-argument
+--   filter function receiving `full_path` and returning non-zero to include the file
+--   (`-1` includes all files).
+-- - `workers` (`integer`, default `0`): Maximum worker threads (`0` uses
+--   `thread_cpu_count()`, clamped to `[1, length(top_level_subdirs)]`).
+--
+-- **Returns:**
+-- `sequence` — Deterministically sorted list of matching file paths (`{}` if
+-- `root_dir` does not exist or cannot be read).
+--
+-- > [!NOTE]
+-- > Parallelism is partitioned across the immediate subdirectories of `root_dir`;
+-- > `.` and `..` entries are skipped. If `root_dir` has zero or one subdirectory,
+-- > traversal runs on the calling thread.
+--
+-- > [!WARNING]
+-- > If you supply `match_rid`, ensure it does not rely on thread-local handles from
+-- > `std/map.e`, `std/stack.e`, or `std/eumem.e`.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/parallel.e
+-- include std/filesys.e
+--
+-- function is_eu(sequence path)
+--     return equal(fileext(path), "e")
+-- end function
+--
+-- sequence files = par_walk_dir("include/std", routine_id("is_eu"))
+-- ```
+--
+-- **See Also:**
+-- `walk_dir()`, `par_map()`, `par_filter()`, `std/filesys.e`, `std/thread.e`
 public function par_walk_dir(sequence root_dir, integer match_rid = -1, integer workers = 0)
 	object entries = dir(root_dir)
 	if atom(entries) then

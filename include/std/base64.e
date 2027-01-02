@@ -1,11 +1,12 @@
 --****
--- ## Base 64 Encoding and Decoding
+-- # Base64 Encoding and Decoding
 --
+-- Standard RFC 2045 Base64 encoding and decoding for converting binary byte
+-- sequences into ASCII text and back.
 --
--- Base64 is used to encode binary data into an ASCII string; this allows
--- binary data to be transmitted using media designed to transmit text data only.
--- See `en.wikipedia.org/wiki/Base64` and the RFC 2045 standard for more
--- information.
+-- - **Namespace:** `base64`
+-- - **Include:** `include std/base64.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless encoding/decoding using immutable tables)
 
 namespace base64
 
@@ -90,26 +91,41 @@ constant nc3   = { 3, 1, 2 }    --# 321321321321...
 constant ldrop = { 2, 1, 1 }    --# to drop len by 4 every 3 output
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- encodes to base64.
+-- Encode a sequence of bytes to standard RFC 2045 Base64 text.
+--
+-- Uses the standard Base64 alphabet (`A`-`Z`, `a`-`z`, `0`-`9`, `+`, `/`) with
+-- `=` padding characters when the input length is not a multiple of 3.
 --
 -- **Parameters:**
--- - `in` — must be a simple sequence
--- - `wrap_column` — column to wrap the base64 encoded message to;
---     defaults to `0` which is do not wrap
+-- - `in` (`sequence`): Flat sequence of byte values (`0..255`) to encode.
+-- - `wrap_column` (`integer`, default `0`): Maximum line length before inserting
+--   `\r\n` line breaks. `0` disables line wrapping (single-line output).
 --
 -- **Returns:**
--- A **sequence**, a base64 encoded sequence representing `in`.
+-- `sequence` — ASCII Base64-encoded string representing `in`.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > This module implements **standard** Base64 (`+`, `/`, `=` padding), not
+-- > URL-safe Base64url (`-`, `_`, unpadded). For URLs or filenames, replace `+`
+-- > with `-`, `/` with `_`, and optionally strip trailing `=` characters.
+--
+-- > [!TIP]
+-- > For MIME/email payloads (RFC 2045), pass `wrap_column = 76` to wrap lines
+-- > with `\r\n` automatically.
+--
+-- **Example:**
 -- ```euphoria
--- puts(1, encode( "Hello Euphoria!") )
--- --> SGVsbG8gRXVwaG9yaWEh
+-- include std/base64.e
+--
+-- sequence enc = base64:encode("Hello Euphoria!")
+-- -- enc is "SGVsbG8gRXVwaG9yaWEh"
 -- ```
 --
+-- **See Also:**
+-- `decode()`, `std/convert.e`, `std/sequence.e`
 public function encode(sequence in, integer wrap_column = 0) 
 	integer len, oidx, prev, case4, tmp, inch
 	sequence result
@@ -164,19 +180,37 @@ public function encode(sequence in, integer wrap_column = 0)
 end function
 
 --**
--- decodes from base64.
+-- Decode a standard RFC 2045 Base64-encoded string back into raw bytes.
+--
+-- Strips `\r\n` sequences before decoding, then validates that the remaining
+-- length is a multiple of 4, contains at most two trailing `=` pad characters,
+-- and uses only valid standard Base64 characters.
 --
 -- **Parameters:**
--- - `in` — must be a simple sequence of length `4` to `76` .
+-- - `in` (`sequence`): Flat sequence of ASCII Base64 characters (length multiple of 4
+--   after stripping `\r\n`).
 --
 -- **Returns:**
--- A **sequence**, base256 decode of passed sequence if the length of
--- the data to decode is a multiple of `4` and a valid Base64 code.
--- Otherwise, -1 is returned.
+-- `object` — Decoded byte `sequence` on success, or `-1` if `in` has an invalid
+-- length, excessive `=` padding, or invalid Base64 characters.
 --
--- **Comments:**
--- The calling program is expected to strip newlines and so on before calling.
+-- > [!WARNING]
+-- > `decode()` only strips `\r\n` (CRLF) line breaks automatically — standalone
+-- > `\n` (LF) characters cause decoding to fail and return `-1`. Strip whitespace
+-- > or convert URL-safe `-`/`_` characters and restore missing `=` padding before
+-- > calling `decode()`. All elements of `in` must be bytes in `0..255` to avoid a
+-- > subscript bounds error on the lookup table.
 --
+-- **Example:**
+-- ```euphoria
+-- include std/base64.e
+--
+-- object raw = base64:decode("SGVsbG8gRXVwaG9yaWEh")
+-- -- raw is "Hello Euphoria!"
+-- ```
+--
+-- **See Also:**
+-- `encode()`, `match_replace()`, `std/convert.e`
 public function decode(sequence in) 
 	integer len, oidx, case3, tmp, index
 	sequence result

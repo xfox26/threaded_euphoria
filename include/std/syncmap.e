@@ -1,12 +1,13 @@
 --****
--- ## Thread-Safe Concurrent Map
---
---
--- ### General Notes
+-- # Thread-Safe Concurrent Map
 --
 -- A sharded, thread-safe key-value map built on top of `mutex_*` and
 -- `shared_*` from `std/thread.e`. Safe to share across any number of OS
 -- threads without manual locking.
+--
+-- - **Namespace:** `syncmap`
+-- - **Include:** `include std/syncmap.e`
+-- - **Thread-Safety:** Thread-safe (sharded per-bucket OS mutexes + shared storage)
 --
 -- Keys and values can be any Euphoria object (strings, numbers, nested sequences).
 --
@@ -17,20 +18,26 @@
 -- to multi-threaded code with minimal changes (for example, changing
 -- `include std/map.e` to `include std/syncmap.e as map`).
 --
--- Key structural differences to keep in mind:
--- - The handle returned by `new` is a **sequence** of `{mutex, shared_var}`
---   shards (not an `eumem` atom), so variables declared as `map` must be
---   declared as `sequence` (or `object`).
--- - The optional argument to `new` is `num_shards` (lock shards, default
---   `16`), not an initial element capacity hint.
--- - Call `delete` (i.e. `syncmap:delete(m)`) explicitly when all threads
---   are done using the map to release OS mutexes and shared buckets.
--- - Because each shard uses `shared_get`/`shared_set` with linear lookup,
---   performance is O(n / num_shards) rather than O(1). For large single-threaded
---   or thread-local maps, prefer `std/map.e` (`namespace map`).
--- - `size`, `keys`, `values`, and `pairs` lock one shard at a time
---   and therefore return an eventual snapshot under concurrent writes.
+-- > [!IMPORTANT]
+-- > The handle returned by `syncmap:new()` is a **`sequence`** of `{mutex, shared_var}`
+-- > shards — **not** an `eumem` `map` atom. Declare variables holding a concurrent
+-- > map as `sequence` (or `object`), not `map`. Also note the optional argument to
+-- > `new()` is `num_shards` (lock shards, default `16`), not an element capacity hint.
 --
+-- > [!WARNING]
+-- > Call `syncmap:delete(m)` explicitly once all threads have finished using `m`
+-- > to release OS mutexes and shared buckets. Unlike `std/map.e`, concurrent maps
+-- > are **not** automatically reclaimed by reference counting.
+--
+-- > [!NOTE]
+-- > Each shard stores entries via `shared_get()`/`shared_set()` with linear lookup,
+-- > so single-key operations are **O(n / `num_shards`)** rather than O(1).
+-- > Aggregate readers (`size()`, `keys()`, `values()`, `pairs()`) lock one shard
+-- > at a time and therefore return an **eventual snapshot** under concurrent writes.
+--
+-- > [!TIP]
+-- > For single-threaded or strictly thread-local maps needing O(1) lookup and
+-- > automatic cleanup, use `std/map.e` (`namespace map`).
 
 namespace syncmap
 
@@ -42,16 +49,24 @@ include std/sort.e as stdsort
 constant DEFAULT_SHARDS = 16
 
 --****
--- ### Operation Codes for Put
+-- ## Operation Codes for `put()`
 
 public enum
+	--** Replace any existing value at `key`, or insert a new entry.
 	PUT,
+	--** Add `val` to the existing value (or insert `val` if absent).
 	ADD,
+	--** Subtract `val` from the existing value (or insert `val` if absent).
 	SUBTRACT,
+	--** Multiply the existing value by `val` (crashes if `key` is absent).
 	MULTIPLY,
+	--** Divide the existing value by `val` (crashes if `key` is absent).
 	DIVIDE,
+	--** Append `val` as a single element to the existing sequence (or insert `{val}` if absent).
 	APPEND,
+	--** Concatenate `val` onto the existing value using `&` (or insert `val` if absent).
 	CONCAT,
+	--** Insert `val` only if `key` is absent; leave existing value unchanged.
 	LEAVE
 
 function key_shard(object key, integer num_shards)
@@ -72,19 +87,35 @@ function find_key_index(sequence entries, object key)
 end function
 
 --****
--- ### Routines
+-- ## Routines
 
 --**
--- Create a new thread-safe concurrent map.
+-- Create a new sharded, thread-safe concurrent map.
 --
 -- **Parameters:**
--- - `num_shards`: number of lock shards (default `16`).
+-- - `num_shards` (`integer`, default `16`): Number of independent lock shards.
+--   Values `< 1` are clamped to `1`.
 --
 -- **Returns:**
--- A **sequence** handle representing the concurrent map.
+-- `sequence` — Handle of `{mutex, shared_var}` shard pairs safe to pass to
+-- worker threads via `thread_create()`, `chan_send()`, or `pool_submit()`.
+--
+-- > [!WARNING]
+-- > Remember to call `syncmap:delete(m)` once all threads have stopped using `m`
+-- > to destroy the underlying OS mutexes and shared buckets.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/syncmap.e
+--
+-- sequence counts = syncmap:new(32)
+-- syncmap:put(counts, "hits", 1, syncmap:ADD)
+-- ? syncmap:get(counts, "hits", 0) -- 1
+-- syncmap:delete(counts)
+-- ```
 --
 -- **See Also:**
---   `delete`, `std/map.e`
+-- `delete()`, `put()`, `get()`, `std/map.e`, `std/thread.e`
 public function new(integer num_shards = DEFAULT_SHARDS)
 	if num_shards < 1 then
 		num_shards = 1
@@ -310,14 +341,19 @@ public procedure clear(sequence m)
 end procedure
 
 --**
--- Return the total number of entries across all shards (eventual snapshot
--- under concurrent modifications).
+-- Return the total number of entries across all shards.
+--
+-- Locks one shard at a time, so under concurrent writes the returned count is
+-- an **eventual snapshot** rather than a globally atomic count.
 --
 -- **Parameters:**
--- - `m`: the concurrent map handle
+-- - `m` (`sequence`): Concurrent map handle.
 --
 -- **Returns:**
---   An **integer**, the number of entries counted across shards.
+-- `integer` — Total number of entries counted across shards.
+--
+-- **See Also:**
+-- `keys()`, `values()`, `pairs()`, `clear()`
 public function size(sequence m)
 	integer total = 0
 	for i = 1 to length(m) do
@@ -423,15 +459,18 @@ public function pairs(sequence m, integer sorted_result = 0)
 end function
 
 --**
--- Destroy all internal locks and shared buckets owned by `m`.
+-- Destroy all internal OS mutexes and shared buckets owned by `m`.
 --
 -- **Parameters:**
--- - `m`: the concurrent map handle
+-- - `m` (`sequence`): Concurrent map handle.
 --
--- **Comments:**
---   Must be called explicitly once all threads have finished using `m`.
---   Unlike `std/map.e`, concurrent maps are not garbage-collected by
---   reference counting.
+-- > [!WARNING]
+-- > Must be called explicitly **exactly once** after all worker threads have
+-- > finished accessing `m`. Unlike `std/map.e`, concurrent maps are not
+-- > automatically freed by reference counting.
+--
+-- **See Also:**
+-- `new()`, `clear()`, `shared_destroy()`, `mutex_destroy()`
 public procedure delete(sequence m)
 	for i = 1 to length(m) do
 		shared_destroy(m[i][2])

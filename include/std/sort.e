@@ -1,13 +1,17 @@
 --****
--- ## Sorting
+-- # Sorting
 --
+-- Sequence sorting and merging routines supporting standard ordering, custom
+-- comparator functions, and multi-column record sorting.
 --
+-- - **Namespace:** `stdsort`
+-- - **Include:** `include std/sort.e`
+-- - **Thread-Safety:** Thread-safe (pure value-semantics sorting)
 
 namespace stdsort
 
 --****
--- ### Constants
---
+-- ## Constants
 
 public constant
 --**
@@ -30,39 +34,40 @@ public constant
 
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- sorts the elements of a sequence into ascending order.
+-- Sort the elements of a sequence in ascending or descending order.
+--
+-- Elements may be any mix of atoms and sequences; ordering follows the built-in
+-- `compare()` function.
 --
 -- **Parameters:**
--- - `x`: The sequence to be sorted.
--- - `order`: the sort order. Default is `ASCENDING`.
+-- - `x` (`sequence`): Sequence to sort.
+-- - `order` (`integer`, default `ASCENDING`): Sort direction (`ASCENDING` or `DESCENDING`).
 --
 -- **Returns:**
--- 	 A **sequence**, a copy of the original sequence in ascending order
+-- `sequence` — A sorted copy of `x` (the caller's original sequence is unchanged).
 --
--- **Comments:**
+-- > [!NOTE]
+-- > `sort()` uses the Shell sort algorithm, which is **not stable**: elements that
+-- > compare equal may change order relative to each other.
 --
--- The elements can be atoms or sequences.
+-- > [!TIP]
+-- > For very large sequences on multi-core machines, consider `parallel_sort()` in
+-- > `std/parallel.e` to sort chunks concurrently across OS threads.
 --
--- 	 The standard `compare`
--- routine is used to compare elements. This means that "`y` is greater than `x`" is defined by `compare(y, x)=1`.
---
--- This function uses the "Shell" sort algorithm. This sort is not "stable" which means elements that are considered equal might
--- change position relative to each other.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---   constant student_ages = {18,21,16,23,17,16,20,20,19}
---   sequence sorted_ages
---   sorted_ages = sort( student_ages )
---   -- result is {16,16,17,18,19,20,20,21,23}
+-- include std/sort.e
+--
+-- constant student_ages = {18, 21, 16, 23, 17, 16, 20, 20, 19}
+-- sequence sorted_ages = sort(student_ages)
+-- -- {16, 16, 17, 18, 19, 20, 20, 21, 23}
 -- ```
 --
 -- **See Also:**
---     `compare`, `custom_sort`
+-- `custom_sort()`, `sort_columns()`, `insertion_sort()`, `merge()`, `compare()`, `std/parallel.e`
 public function sort(sequence x, integer order = ASCENDING)
 	integer gap, j, first, last
 	object tempi, tempj
@@ -104,146 +109,53 @@ public function sort(sequence x, integer order = ASCENDING)
 end function
 
 --**
--- sorts the elements of a sequence according to a user-defined order.
+-- Sort the elements of a sequence according to a user-defined comparison routine.
 --
 -- **Parameters:**
--- - `custom_compare`: an integer, the routine-id of the user defined routine that compares two items which appear in the sequence to sort.
--- - `x`: the sequence of items to be sorted.
--- - `data`: an object, either `{}` (no custom data, the default), an atom or a non-empty sequence.
--- - `order`: an integer, either `NORMAL_ORDER` (the default) or `REVERSE_ORDER`.
+-- - `custom_compare` (`integer`): `routine_id` of the comparator function.
+-- - `x` (`sequence`): Sequence of items to sort.
+-- - `data` (`object`, default `{}`): Optional user data. Pass `{}` for no user data,
+--   an atom, or a non-empty sequence (only `data[1]` is passed to the comparator).
+-- - `order` (`integer`, default `NORMAL_ORDER`): `NORMAL_ORDER` or `REVERSE_ORDER`.
 --
 -- **Returns:**
---     A **sequence**, a copy of the original sequence in sorted order
+-- `sequence` — A sorted copy of `x`.
 --
--- **Errors:**
--- If the user defined routine does not return according to the specifications in the
--- *Comments* section below, an error will occur.
+-- > [!IMPORTANT]
+-- > **Comparator contract:**
+-- > - Return a **negative** integer (`-1`) if `a` must appear before `b`.
+-- > - Return `0` if `a` and `b` are equivalent (relative order does not matter).
+-- > - Return a **positive** integer (`1`) if `a` must appear after `b`.
+-- > - When `data` is omitted or `{}`, signature is `function cmp(object a, object b)`.
+-- > - When `data` is an atom or non-empty sequence, signature is
+-- >   `function cmp(object a, object b, object user_data)` — it may return either an
+-- >   integer result or `{integer_result, updated_user_data}`.
+-- > - The comparison must define a strict weak ordering (transitive and consistent).
 --
--- **Comments:**
--- - If some user data is being provided, that data must be either an atom or
--- a sequence with at least one element. **NOTE** only the first element is passed
--- to the user defined comparison routine, any other elements are just ignored.
--- The user data is not used or inspected it in any way other than passing it
--- to the user defined routine.
+-- > [!NOTE]
+-- > `order = REVERSE_ORDER` reverses the sense of the comparator's return value.
+-- > `custom_sort()` uses Shell sort and is **not stable**.
 --
--- - The user defined routine must return an integer *comparison result*
---   - a **negative** value if object A must appear before object B
---   - a **positive** value if object B must appear before object A
---   - 0 if the order does not matter
--- >
--- **NOTE:** The meaning of the value returned by the user-defined routine is reversed
--- when `order = REVERSE_ORDER`.
--- The default is `order = NORMAL_ORDER`, which sorts in order returned by the
--- custom comparison routine.
--- <
---
--- - When no user data is provided, the user defined routine must accept two
---  objects (A, B) and return just the *comparison result*.
---
--- - When some user data is provided, the user defined routine must take three
--- objects (A, B , data). It must return either...
---   - an integer, which is a *comparison result*
---   - a two-element sequence, in which the first element is a *comparison result*
--- and the second element is the updated user data that is to be used for the next call
--- to the user defined routine.
---
--- - The elements of `x` can be atoms or sequences. Each time that the
--- sort needs to compare two items in the sequence, it calls
--- the user-defined function to determine the order.
---
--- - This function uses the "Shell" sort algorithm. This sort is not "stable"
---  which means the elements that are considered equal might change position relative to
---  each other.
---
--- **Example 1:**
+-- **Examples:**
 -- ```euphoria
--- constant students = {{"Anne",18},   {"Bob",21},
---                      {"Chris",16},  {"Diane",23},
---                      {"Eddy",17},   {"Freya",16},
---                      {"George",20}, {"Heidi",20},
---                      {"Ian",19}}
--- sequence sorted_byage
+-- include std/sort.e
+-- include std/text.e
+--
+-- constant students = {{"Anne", 18}, {"Bob", 21}, {"Chris", 16}, {"Diane", 23}}
+--
 -- function byage(object a, object b)
---  ----- If the ages are the same, compare the names otherwise just compare ages.
 --     if equal(a[2], b[2]) then
 --         return compare(upper(a[1]), upper(b[1]))
 --     end if
 --     return compare(a[2], b[2])
 -- end function
 --
--- sorted_byage = custom_sort( routine_id("byage"), students )
--- -- result is {{"Chris",16}, {"Freya",16},
--- --            {"Eddy",17},  {"Anne",18},
--- --            {"Ian",19},   {"George",20},
--- --            {"Heidi",20}, {"Bob",21},
--- --            {"Diane",23}}
---
--- sorted_byage = custom_sort( routine_id("byage"), students,, REVERSE_ORDER )
--- -- result is {{"Diane",23}, {"Bob",21},
--- --            {"Heidi",20}, {"George",20},
--- --            {"Ian",19},   {"Anne",18},
--- --            {"Eddy",17},  {"Freya",16},
--- --            {"Chris",16}}
--- --
+-- sequence asc  = custom_sort(routine_id("byage"), students)
+-- sequence desc = custom_sort(routine_id("byage"), students, , REVERSE_ORDER)
 -- ```
 --
--- **Example 2:**
--- ```euphoria
--- constant students = {{"Anne","Baxter",18}, {"Bob","Palmer",21},
---                      {"Chris","du Pont",16},{"Diane","Fry",23},
---                      {"Eddy","Ammon",17},{"Freya","Brash",16},
---                      {"George","Gungle",20},{"Heidi","Smith",20},
---                      {"Ian","Sidebottom",19}}
--- sequence sorted
--- function colsort(object a, object b, sequence cols)
---     integer sign
---     for i = 1 to length(cols) do
---         if cols[i] < 0 then
---             sign = -1
---             cols[i] = -cols[i]
---         else
---             sign = 1
---         end if
---         if not equal(a[cols[i]], b[cols[i]]) then
---             return sign * compare(upper(a[cols[i]]), upper(b[cols[i]]))
---         end if
---     end for
---
---     return 0
--- end function
---
--- -- Order is age:descending, Surname, Given Name
--- sequence column_order = {-3,2,1}
--- sorted = custom_sort( routine_id("colsort"), students, {column_order} )
--- -- result is
--- {
---     {"Diane","Fry",23},
---     {"Bob","Palmer",21},
---     {"George","Gungle",20},
---     {"Heidi","Smith",20},
---     {"Ian","Sidebottom",19},
---     {"Anne", "Baxter", 18 },
---     {"Eddy","Ammon",17},
---     {"Freya","Brash",16},
---     {"Chris","du Pont",16}
--- }
---
--- sorted = custom_sort( routine_id("colsort"), students, {column_order}, REVERSE_ORDER )
--- -- result is
--- {
---     {"Chris","du Pont",16},
---     {"Freya","Brash",16},
---     {"Eddy","Ammon",17},
---     {"Anne", "Baxter", 18 },
---     {"Ian","Sidebottom",19},
---     {"Heidi","Smith",20},
---     {"George","Gungle",20},
---     {"Bob","Palmer",21},
---     {"Diane","Fry",23}
--- }
--- ```
 -- **See Also:**
---   `compare`, `sort`
+-- `sort()`, `sort_columns()`, `merge()`, `insertion_sort()`, `compare()`, `NORMAL_ORDER`, `REVERSE_ORDER`
 public function custom_sort(integer custom_compare, sequence x, object data = {}, integer order = NORMAL_ORDER)
 	integer gap, j, first, last
 	object tempi, tempj, result
@@ -331,79 +243,71 @@ function column_compare(object a, object b, object cols)
 end function
 
 --**
--- sorts the rows in a sequence according to a user-defined
--- column order.
+-- Sort a sequence of records (sub-sequences) by one or more column indices.
+--
+-- Positive column indices sort ascending; negative indices sort descending.
+-- Records shorter than a requested column index sort before records that have
+-- that column.
 --
 -- **Parameters:**
--- - `x`: a sequence, holding the sequences to be sorted.
--- - `column_list`: a list of columns indexes `x` is to be sorted by.
+-- - `x` (`sequence`): Sequence of sub-sequences (rows/records) to sort.
+-- - `column_list` (`sequence`): Ordered list of 1-based column indices (negate for descending).
 --
 -- **Returns:**
--- 	 A **sequence**, a copy of the original sequence in sorted order.
+-- `sequence` — A sorted copy of `x`.
 --
--- **Comments:**
+-- > [!NOTE]
+-- > Uses `custom_sort()` (Shell sort), which is **not stable**.
 --
--- `x` must be a sequence of sequences.
---
--- A non-existent column is treated as coming before an existing column. This
--- allows sorting of records that are shorter than the columns in the
--- column list.
---
--- By default
--- columns are sorted in ascending order. To sort in descending
--- order make the column number negative.
---
--- 	This function uses the "Shell" sort algorithm.
--- This sort is not "stable" which means elements that are considered equal might
--- change position relative to each other.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---   sequence dirlist
---   dirlist = dir("c:\\temp")
---   sequence sorted
---   -- Order is Size:descending, Name
---   sorted = sort_columns( dirlist, {-D_SIZE, D_NAME} )
+-- include std/sort.e
+-- include std/filesys.e
+--
+-- sequence dirlist = dir(".")
+-- -- Sort by Size descending, then Name ascending
+-- sequence sorted = sort_columns(dirlist, {-D_SIZE, D_NAME})
 -- ```
 --
 -- **See Also:**
--- 	 `compare`, `sort`
+-- `sort()`, `custom_sort()`, `compare()`
 public function sort_columns(sequence x, sequence column_list)
 	return custom_sort(routine_id("column_compare"), x, {column_list})
 end function
 
 
 --**
--- merges two pre-sorted sequences into a single sequence.
+-- Merge two pre-sorted sequences into a single sorted sequence.
+--
+-- This operation is stable: when elements from `a` and `b` compare equal,
+-- elements from `a` are emitted before elements from `b`.
 --
 -- **Parameters:**
--- - `a`: a sequence, holding pre-sorted data.
--- - `b`: a sequence, holding pre-sorted data.
--- - `compfunc`: an integer, either -1 or the routine id of a user-defined
---                  comparision function.
+-- - `a` (`sequence`): First pre-sorted sequence.
+-- - `b` (`sequence`): Second pre-sorted sequence (need not match length of `a`).
+-- - `compfunc` (`integer`, default `-1`): `-1` to use built-in `compare()`, or
+--   the `routine_id` of a 3-argument comparator `cmp(object x, object y, object userdata)`.
+-- - `userdata` (`object`, default `""`): Extra argument always passed as the third
+--   parameter to `compfunc`.
 --
 -- **Returns:**
--- 	 A **sequence**, consisting of `a` and `b` merged together.
+-- `sequence` — Merged sequence containing all elements of `a` and `b`.
 --
--- **Comments:**
--- - If `a` or `b` is not already sorted, the resulting sequence might not
---  be sorted either.
--- - The input sequences do not have to be the same size.
--- - The user-defined comparision function must accept two objects and return an
---   integer. It returns -1 if the first object must appear before the second one,
---   and 1 if the first object must after before the second one, and 0 if the order
---   doesn't matter.
+-- > [!IMPORTANT]
+-- > Unlike `custom_sort()`, `merge()` **always** invokes `compfunc` with three
+-- > arguments `{a[i], b[j], userdata}` — even when `userdata` is omitted.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---   sequence X,Y
---   X = sort( {5,3,7,1,9,0} ) --> {0,1,3,5,7,9}
---   Y = sort( {6,8,10,2} ) --> {2,6,8,10}
---   ? merge(X,Y) --> {0,1,2,3,5,6,7,8,9,10}
+-- include std/sort.e
+--
+-- sequence x = sort({5, 3, 7, 1, 9, 0}) -- {0, 1, 3, 5, 7, 9}
+-- sequence y = sort({6, 8, 10, 2})      -- {2, 6, 8, 10}
+-- sequence m = merge(x, y)              -- {0, 1, 2, 3, 5, 6, 7, 8, 9, 10}
 -- ```
 --
 -- **See Also:**
--- 	 `compare`, `sort`
+-- `sort()`, `insertion_sort()`, `custom_sort()`, `compare()`
 public function merge(sequence a, sequence b, integer compfunc = -1, object userdata = "")
 	integer al,bl,n,r
 	sequence s
@@ -449,44 +353,41 @@ public function merge(sequence a, sequence b, integer compfunc = -1, object user
 end function
 
 --**
--- sorts a sequence and optionally another object together.
+-- Sort a sequence (and optionally insert an element or merge another sequence)
+-- using stable insertion sort.
+--
+-- Usually much faster than `sort()` when `s` is already mostly sorted, making it
+-- ideal for maintaining a sorted sequence incrementally.
 --
 -- **Parameters:**
--- - `s`: a sequence, holding data to be sorted.
--- - `e`: an object. If this is an atom, it is sorted in with `s`. If this
--- is a non-empty sequence then `s` and `e` are both sorted independantly using
--- this `insertion_sort` function and then the results are merged and returned.
--- - `compfunc`: an integer, either -1 or the routine id of a user-defined
---                  comparision function.
+-- - `s` (`sequence`): Sequence to sort.
+-- - `e` (`object`, default `""`): Optional atom to insert into `s`, or a sequence
+--   with more than one element to sort independently and `merge()` with `s`.
+-- - `compfunc` (`integer`, default `-1`): `-1` to use built-in `compare()`, or
+--   the `routine_id` of a 3-argument comparator `cmp(object x, object y, object userdata)`.
+-- - `userdata` (`object`, default `""`): Extra argument always passed as the third
+--   parameter to `compfunc`.
 --
 -- **Returns:**
--- 	 A **sequence**, consisting of `s` and `e` sorted together.
+-- `sequence` — Sorted sequence containing `s` (and `e` when provided).
 --
--- **Comments:**
--- - This routine is usually a lot faster than the standard sort when `s` and `e`
---   are (mostly) sorted before calling the function. For example, you can use
---   this routine to quickly add to a sorted list.
--- - The input sequences do not have to be the same size.
--- - The user-defined comparision function must accept two objects and return an
---   integer. It returns -1 if the first object must appear before the second one,
---   and 1 if the first object must after before the second one, and 0 if the order
---   does not matter.
+-- > [!NOTE]
+-- > Insertion sort is **stable** (equal elements preserve their relative order),
+-- > unlike `sort()` and `custom_sort()`. Note that when `e` is a 1-element sequence,
+-- > it is not merged in; pass an atom or a sequence of length >= 2.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---   sequence X = {}
---   while true do
---      newdata = get_data()
---      if compare(-1, newdata) then
---         exit
---      end if
---      X = insertion_sort(X, newdata)
---      process(new_data)
---   end while
+-- include std/sort.e
+--
+-- sequence sorted = {}
+-- sorted = insertion_sort(sorted, 42)
+-- sorted = insertion_sort(sorted, 10)
+-- -- sorted is {10, 42}
 -- ```
 --
 -- **See Also:**
--- 	 `compare`, `sort`, `merge`
+-- `sort()`, `merge()`, `custom_sort()`, `compare()`
 public function insertion_sort(sequence s, object e = "",  integer compfunc = -1, object userdata = "")
 	object key
 	integer a

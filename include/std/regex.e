@@ -1,25 +1,39 @@
 --****
--- ## Regular Expressions
+-- # Regular Expressions
 --
+-- Perl-compatible regular expression (PCRE) compilation, matching, splitting,
+-- and replacement routines.
 --
--- ### Introduction
+-- - **Namespace:** `regex` (commonly aliased `as re`)
+-- - **Include:** `include std/regex.e as re`
+-- - **Thread-Safety:** Isolated per thread (do **not** pass compiled `regex` handles across OS threads)
+--
+-- > [!WARNING]
+-- > **Multithreading:** Compiled `regex` values returned by `new()` wrap native
+-- > PCRE pointers allocated on the creating thread's runtime state. Never pass a
+-- > compiled `regex` handle into another thread via `thread_create()` args,
+-- > channels, or return values — instead, store the pattern string and compile it
+-- > inside each worker thread with `re:new()`.
+--
+-- > [!NOTE]
+-- > Compiled `regex` objects are freed automatically when their reference count
+-- > drops to zero (via Euphoria's internal `delete_routine`); there is no manual
+-- > `free()` routine in `std/regex.e`.
+--
+-- ## Introduction
 --
 -- Regular expressions in Euphoria are based on the PCRE (Perl Compatible Regular Expressions)
 -- library created by Philip Hazel.
 --
--- This document will detail the Euphoria interface to Regular Expressions, not really
--- regular expression syntax. It is a very complex subject that many books have been
--- written on. Here are a few good resources online that can help while learning
--- regular expressions.
+-- This document details the Euphoria interface to Regular Expressions. Useful
+-- external references for PCRE pattern syntax include:
 --
--- - `EUForum Article -> http://openeuphoria.org/wiki/euwiki.cgi?EuGuide%20Regular%20Expressions`
--- - `Perl Regular Expressions Man Page -> http://perldoc.perl.org/perlre.html`
--- - `Regular Expression Library -> http://regexlib.com/` (user supplied regular
---   expressions for just about any task).
--- - `WikiPedia Regular Expression Article -> http://en.wikipedia.org/wiki/Regular_expression`
--- - `Man page of PCRE in HTML -> http://www.slabihoud.de/software/archives/pcrecompat.html`
+-- - [Perl Regular Expressions Man Page](http://perldoc.perl.org/perlre.html)
+-- - [Regular Expression Library](http://regexlib.com/)
+-- - [Wikipedia: Regular expression](http://en.wikipedia.org/wiki/Regular_expression)
+-- - [PCRE Compatibility Man Page](http://www.slabihoud.de/software/archives/pcrecompat.html)
 --
--- ### General Use
+-- ## General Use
 --
 -- Many functions take an optional `options` argument. This argument can be either
 -- a single option constant (see `Option Constants`), multiple option constants or'ed
@@ -49,7 +63,7 @@ enum
 	$
 
 --****
--- ### Option Constants
+-- ## Option Constants
 --
 -- #### Compile Time and Match Time
 --
@@ -101,9 +115,9 @@ enum
 -- This is passed to `new`.
 
 --****
--- <eucode
+-- ```euphoria
 -- public constant BSR_ANYCRLF
--- </eucode>
+-- ```
 --
 -- With this option only ASCII new line sequences are recognized as newlines.  Other UNICODE
 -- newline sequences (encoded as UTF8) are not recognized as an end of line marker.
@@ -427,7 +441,7 @@ constant option_names = {
 }
 
 --****
--- ### Error Constants
+-- ## Error Constants
 --
 -- Error constants differ from their C equivalents as they do not have `PCRE_` prepended to each name.
 --
@@ -562,7 +576,7 @@ constant all_options = math:or_all({
 })
 
 --****
--- ### Create and Destroy
+-- ## Create and Destroy
 
 --**
 -- Regular expression type
@@ -662,20 +676,25 @@ end function
 --   end while
 -- ```
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Do **not** share compiled `regex` handles across OS threads (they wrap
+-- > native PCRE pointers). Store the pattern string and call `re:new()` inside
+-- > each worker thread. Compiled handles are automatically released via
+-- > `delete_routine` when no longer referenced (no manual `free()` is required).
+--
+-- > [!TIP]
+-- > For simple literal searches or basic `*`/`?` globs, `match()` or
+-- > `wildcard:is_match()` is simpler and often faster than compiling a regex.
+--
+-- **Example:**
 -- ```euphoria
---   include std/regex.e as re
---   re:regex number = re:new("[0-9]+")
+-- include std/regex.e as re
+--
+-- re:regex number = re:new("[0-9]+")
 -- ```
 --
--- **Note:**
---   For simple matches, the built-in Euphoria
---   routine `eu:match` and the library routine `wildcard:is_match`
---   are often times easier to use and
---   a little faster. Regular expressions are faster for complex searching/matching.
---
 -- **See Also:**
---   `error_message`, `find`, `find_all`
+-- `error_message()`, `error_to_string()`, `find()`, `find_all()`, `match()`, `std/wildcard.e`
 public function new(string pattern, option_spec options=DEFAULT)
 	if sequence(options) then 
 		options = math:or_all(options) 
@@ -714,7 +733,7 @@ public function error_message(object re)
 end function
 
 --****
--- ### Utility Routines
+-- ## Utility Routines
 --
 
 --**
@@ -728,10 +747,10 @@ end function
 --   An escaped `sequence` representing `s`.
 --
 -- **Note:**
---   Special regex characters are:
---       {{{
---   . \ + * ? [ ^ ] $ ( ) { } = ! < > | : -
---       }}}
+-- Special regex characters escaped are:
+-- ```text
+-- . \ + * ? [ ^ ] $ ( ) { } = ! < > | : -
+-- ```
 --
 -- **Example 1:**
 -- ```euphoria
@@ -764,7 +783,7 @@ public function get_ovector_size(regex ex, integer maxsize=0)
 end function
 
 --****
--- ### Match
+-- ## Match
 
 --**
 -- returns the first match of `re` in `haystack`. You can optionally start at the position
@@ -1110,7 +1129,7 @@ public function all_matches(regex re, string haystack, integer from=1, option_sp
 end function
 
 --****
--- ### Splitting
+-- ## Splitting
 
 --**
 -- splits a string based on a regex as a delimiter.
@@ -1146,6 +1165,28 @@ public function split(regex re, string text, integer from=1, option_spec options
 	return split_limit(re, text, 0, from, options)
 end function
 
+--**
+-- Split a string on regex delimiter matches, performing at most `limit` splits.
+--
+-- **Parameters:**
+-- - `re` (`regex`): Compiled regex matching delimiters.
+-- - `text` (`string`): Input string to split.
+-- - `limit` (`integer`, default `0`): Maximum number of delimiter splits to perform.
+--   `0` means no limit (split on all matches).
+-- - `from` (`integer`, default `1`): 1-based starting index in `text`.
+-- - `options` (`option_spec`, default `DEFAULT`): Match-time option flags.
+--
+-- **Returns:**
+-- `sequence` — Sequence of substrings split around delimiter matches.
+--
+-- > [!NOTE]
+-- > `limit` counts delimiter matches consumed, so `limit = 1` splits into up to
+-- > `2` pieces. Also note that the trailing slice is appended only when
+-- > `last < length(text)` (a single trailing character after the last match may
+-- > be omitted).
+--
+-- **See Also:**
+-- `split()`, `find_all()`, `std/sequence.e`
 public function split_limit(regex re, string text, integer limit=0, integer from=1, option_spec options=DEFAULT)
 	if sequence(options) then 
 		options = math:or_all(options) 
@@ -1178,7 +1219,7 @@ public function split_limit(regex re, string text, integer limit=0, integer from
 end function
 
 --****
--- ### Replacement
+-- ## Replacement
 --
 
 --**
@@ -1202,16 +1243,16 @@ end function
 -- Special replacement operators:
 --
 -- - **`\`**  — Causes the next character to lose its special meaning.
--- - **`\n`** ~ -- Inserts a `0x0A` (LF) character.
+-- - **`\n`** — Inserts a `0x0A` (LF) character.
 -- - **`\r`** — Inserts a `0x0D` (CR) character.
 -- - **`\t`** — Inserts a `0x09` (TAB) character.
--- - **`\1`** to **`\9`** — Recalls stored substrings from registers (\1, \2, \3, to \9).
+-- - **`\1`** to **`\9`** — Recalls stored substrings from registers (`\1` through `\9`).
 -- - **`\0`** — Recalls entire matched pattern.
--- - **`\u`** — Convert next character to uppercase
--- - **`\l`** — Convert next character to lowercase
--- - **`\U`** — Convert to uppercase till `\E` or `\e`
--- - **`\L`** — Convert to lowercase till `\E` or `\e`
--- - **`\E`** or **`\e`** — Terminate a `{{{\\}}}U` or `\L` conversion
+-- - **`\u`** — Convert next character to uppercase.
+-- - **`\l`** — Convert next character to lowercase.
+-- - **`\U`** — Convert to uppercase till `\E` or `\e`.
+-- - **`\L`** — Convert to lowercase till `\E` or `\e`.
+-- - **`\E`** or **`\e`** — Terminate a `\U` or `\L` conversion.
 --
 -- **Example 1:**
 -- ```euphoria

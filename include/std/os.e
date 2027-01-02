@@ -1,7 +1,13 @@
 --****
--- ## Operating System Helpers
+-- # Operating System Helpers
 --
+-- Platform identification, process metadata, environment variables, shell
+-- execution, and thread sleep utilities.
 --
+-- - **Namespace:** `os`
+-- - **Include:** `include std/os.e`
+-- - **Thread-Safety:** Thread-safe for read/query helpers; `setenv()` and `unsetenv()` mutate process-wide environment state and require external synchronization if used concurrently
+-- - **Platforms:** Linux, Windows
 
 namespace os
 
@@ -11,12 +17,17 @@ end ifdef
 
 include std/machine.e
 
+--****
+-- ## Operating System Constants
+
 ifdef UNIX then
 
+	--** Valid command-line switch prefix characters (`"-"` on POSIX, `"-/"` on Windows).
 	public constant CMD_SWITCHES = "-"
 
 elsifdef WINDOWS then
 
+	--** Valid command-line switch prefix characters (`"-"` on POSIX, `"-/"` on Windows).
 	public constant CMD_SWITCHES = "-/"
 
 end ifdef
@@ -26,10 +37,23 @@ constant
 	M_SET_ENV   = 73,
 	M_UNSET_ENV = 74
 
---****
--- ### Operating System Constants
+--**
+-- Platform constants returned by the built-in `platform()` function.
 --
-
+-- - `WIN32` / `WINDOWS` (`2`) — Host operating system is Windows.
+-- - `LINUX` (`3`) — Host operating system is Linux.
+-- - `OSX` (`4`) — Host operating system is macOS / OS X.
+-- - `OPENBSD` (`6`) — Host operating system is OpenBSD.
+-- - `NETBSD` (`7`) — Host operating system is NetBSD.
+-- - `FREEBSD` (`8`) — Host operating system is FreeBSD.
+--
+-- > [!TIP]
+-- > In most situations, prefer compile-time `ifdef` checks (`ifdef LINUX`,
+-- > `ifdef WINDOWS`) over runtime `platform()` calls — they have zero runtime
+-- > overhead and eliminate dead-branch compilation issues.
+--
+-- **See Also:**
+-- `platform()`, `uname()`
 public enum
 	WIN32 = 2,
 	WINDOWS = WIN32,
@@ -40,31 +64,18 @@ public enum
 	FREEBSD
 
 --****
--- These constants are returned by the `platform` function.
---
--- - `WIN32`   — Host operating system is Windows
--- - `LINUX`   — Host operating system is Linux
--- - `FREEBSD` — Host operating system is FreeBSD
--- - `OSX`     — Host operating system is Mac OS X
--- - `OPENBSD` — Host operating system is OpenBSD
--- - `NETBSD`  — Host operating system is NetBSD
---
--- **Note:**
---   In most situations you are better off to test the host platform by using
---   the `ifdef statement`. It is faster.
---
-
---****
--- ### Environment
+-- ## Environment
 
 constant M_INSTANCE = 55
 
 --**
--- returns `hInstance` on *Windows* and Process ID (pid) on *Unix*.
+-- Return the application `hInstance` on Windows or the Process ID (`pid`) on Unix.
 --
--- **Comments:**
--- On *Windows* the `hInstance` can be passed around to various
--- *Windows* routines.
+-- **Returns:**
+-- `atom` — `hInstance` handle on Windows, or PID on Unix/Linux.
+--
+-- **See Also:**
+-- `get_pid()`
 public function instance()
 	return machine_func(M_INSTANCE, 0)
 end function
@@ -74,15 +85,20 @@ ifdef WINDOWS then
 end ifdef
 
 --**
--- returns the ID of the current Process (pid).
+-- Return the OS Process ID (PID) of the current process.
 --
 -- **Returns:**
--- An atom: The current id for a process.
+-- `atom` — Current process identifier.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- mypid = get_pid()
+-- include std/os.e
+--
+-- atom mypid = get_pid()
 -- ```
+--
+-- **See Also:**
+-- `instance()`, `thread_self()`
 public function get_pid()
 	ifdef UNIX then
 		return machine_func(M_INSTANCE, 0)
@@ -105,41 +121,34 @@ elsifdef UNIX then
 end ifdef
 
 --**
--- retrieves the name of the host OS.
+-- Retrieve operating system identification details for the host platform.
 --
 -- **Returns:**
---    A **sequence**, starting with the OS name. If identification fails, returns
---    an OS name of `UNKNOWN`. Extra information depends on the OS.
+-- `sequence` — OS metadata starting with the OS name, `{"UNKNOWN"}` on
+-- unsupported platforms, or `{}` if an internal error occurred.
 --
---    On *Unix* returns the same information as the `uname` syscall in the same
---    order as the struct `utsname`. This information is:
--- {{{
---        OS Name/Kernel Name
---        Local Hostname
---        Kernel Version/Kernel Release
---        Kernel Specific Version information (This is usually the date that the
---        kernel was compiled on and the name of the host that performed the compiling.)
---        Architecture Name (Usually a string of i386 vs x86_64 vs ARM vs etc)
--- }}}
+-- On **Unix/Linux**, returns the 5 fields of POSIX `struct utsname`:
+-- 1. OS / kernel name (`sysname`)
+-- 2. Local hostname (`nodename`)
+-- 3. Kernel release (`release`)
+-- 4. Kernel build version (`version`)
+-- 5. Hardware architecture (`machine`, e.g., `x86_64`, `aarch64`)
 --
---    On *Windows* returns the following in order:
--- {{{
---        Windows Platform (out of WinCE, Win9x, WinNT, Win32s, or Unknown Windows)
---        Name of Windows OS (Windows 3.1, Win95, WinXP, etc)
---        Platform Number
---        Build Number
---        Minor OS version number
---        Major OS version number
--- }}}
+-- On **Windows**, returns 7 elements from `GetVersionExA`:
+-- 1. Windows platform (`"WinNT"`, `"Win9x"`, `"Win32s"`, `"WinCE"`, or `"Unknown Windows"`)
+-- 2. OS name string (e.g., `"WinXP"`, `"Vista"`, `"Windows7"`, `"Windows8"`, or `"Windows M.m"`)
+-- 3. Service pack / CSD version string (`szCSDVersion`, often `""`)
+-- 4. Platform number (`dwPlatformId`)
+-- 5. Build number (`dwBuildNumber`)
+-- 6. Minor OS version (`dwMinorVersion`)
+-- 7. Major OS version (`dwMajorVersion`)
 --
---    On `UNKNOWN` returns an OS name of `"UNKNOWN"`. No other information is returned.
+-- > [!NOTE]
+-- > On Windows 8.1, 10, and 11, `GetVersionExA` reports version `6.2` (`"Windows8"`)
+-- > unless the executable embeds a Windows compatibility manifest.
 --
---    Returns an empty string of "" if an internal error has occured.
---
--- **Comments:**
--- On *Unix*  `M_UNAME` is defined as a `machine_func` and this is passed to the C
--- backend. If the `M_UNAME` call fails, the raw `machine_func` returns -1.
--- On non-*Unix* platforms, calling the `machine_func` directly returns 0.
+-- **See Also:**
+-- `platform()`, `is_win_nt()`
 public function uname()
 	ifdef WINDOWS then
 		atom buf
@@ -228,10 +237,16 @@ public function uname()
 end function
 
 --**
--- reports whether the host system is a newer Windows version (NT/2K/XP/Vista).
+-- Report whether the host OS belongs to the Windows NT family.
 --
 -- **Returns:**
--- An **integer**, 1 if host system is a newer Windows (NT/2K/XP/Vista), else 0.
+-- `integer`:
+-- - `1` on Windows NT-based systems (`WinNT`, 2000, XP, Vista, 7, 8, 10, 11)
+-- - `0` on older non-NT Windows (`Win9x`, `Win32s`, `WinCE`)
+-- - `-1` on non-Windows platforms
+--
+-- **See Also:**
+-- `uname()`, `platform()`
 public function is_win_nt()
 	ifdef WINDOWS then
 		sequence s
@@ -242,245 +257,202 @@ public function is_win_nt()
 	end ifdef
 end function
 
---****
--- <built-in> function getenv(sequence var_name)
---
--- returns the value of an environment variable.
+--**
+-- Return the value of environment variable `var_name`.
 --
 -- **Parameters:**
--- - `var_name`: a string, the name of the variable being queried.
+-- - `var_name` (`sequence`): Name of the environment variable to query.
 --
 -- **Returns:**
--- 		An **object**, -1 if the variable does not exist, else a sequence holding its value.
+-- `object` — Variable value as a string sequence, or `-1` if not defined.
 --
--- **Comments:**
+-- > [!NOTE]
+-- > Case sensitivity of `var_name` depends on the host OS (case-sensitive on
+-- > Linux/POSIX, case-insensitive on Windows).
 --
--- Both the argument and the return value, may, or may not be, case sensitive. You might need to test this on your own system.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  e = getenv("EUDIR")
--- -- e will be "C:\EUPHORIA" -- or perhaps D:, E: etc.
+-- object path = getenv("PATH")
+-- if sequence(path) then
+--     puts(1, path & "\n")
+-- end if
 -- ```
 --
 -- **See Also:**
--- `setenv`, `command_line`
+-- `setenv()`, `unsetenv()`, `command_line()`
+-- <built-in> function getenv(sequence var_name)
 
 --**
--- sets an environment variable.
+-- Set or overwrite environment variable `name` to `val`.
 --
 -- **Parameters:**
+-- - `name` (`sequence`): Environment variable name.
+-- - `val` (`sequence`): Value string to assign.
+-- - `overwrite` (`integer`, default `1`): Non-zero to overwrite an existing value,
+--   or `0` to preserve it.
 --
--- - `name`: a string, the environment variable name
--- - `val`: a string, the value to set to
--- - `overwrite`: an integer, nonzero to overwrite an existing variable, 0 to disallow this.
+-- **Returns:**
+-- `integer` — Status code from the OS runtime (`0` indicates success on POSIX).
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Environment variables are **process-wide** (not per-thread). Synchronize calls
+-- > to `setenv()` / `unsetenv()` with a mutex from `std/thread.e` if worker threads
+-- > concurrently call `getenv()` or spawn subprocesses.
+--
+-- **Example:**
 -- ```euphoria
--- ? setenv("NAME", "John Doe")
--- ? setenv("NAME", "Jane Doe")
--- ? setenv("NAME", "Jim Doe", 0)
+-- include std/os.e
+--
+-- integer rc = setenv("MY_APP_MODE", "dev")
 -- ```
 --
 -- **See Also:**
---   `getenv`, `unsetenv`
+-- `getenv()`, `unsetenv()`, `mutex_lock()`
 public function setenv(sequence name, sequence val, integer overwrite=1)
 	return machine_func(M_SET_ENV, {name, val, overwrite})
 end function
 
 --**
--- unsets an environment variable.
+-- Remove environment variable `env` from the process environment.
 --
 -- **Parameters:**
--- - `name`: name of environment variable to unset
+-- - `env` (`sequence`): Name of the environment variable to unset.
 --
--- **Example 1:**
+-- **Returns:**
+-- `integer` — Status code from the OS runtime (`0` indicates success on POSIX).
+--
+-- > [!WARNING]
+-- > Environment variables are **process-wide**. Avoid calling `unsetenv()`
+-- > concurrently with `getenv()` or subprocess creation without external locking.
+--
+-- **Example:**
 -- ```euphoria
--- ? unsetenv("NAME")
+-- include std/os.e
+--
+-- integer rc = unsetenv("MY_APP_MODE")
 -- ```
 --
 -- **See Also:**
---   `setenv`, `getenv`
+-- `setenv()`, `getenv()`
 public function unsetenv(sequence env)
 	return machine_func(M_UNSET_ENV, {env})
 end function
 
---****
--- <built-in> function platform()
---
--- indicates the platform that the program is being executed on.
+--**
+-- Return the integer identifier of the host platform.
 --
 -- **Returns:**
--- An **integer**,
+-- `integer` — One of `WIN32` (`WINDOWS`), `LINUX`, `OSX`, `OPENBSD`, `NETBSD`,
+-- or `FREEBSD`.
+--
+-- > [!TIP]
+-- > Prefer compile-time `ifdef` blocks (`ifdef WINDOWS`, `ifdef LINUX`) over
+-- > runtime `platform()` checks whenever possible.
+--
+-- **Example:**
 -- ```euphoria
--- public constant
---     WIN32 = WINDOWS,
---     LINUX,
---     FREEBSD,
---     OSX,
--- 	   OPENBSD,
---     NETBSD,
---     FREEBSD
--- ```
---
--- **Comments:**
--- The `ifdef statement` is much more versatile and in most cases supersedes `platform`.
---
--- `platform` used to be the way to execute different code depending on which platform the program
--- is running on. Additional platforms will be added as Euphoria is ported to new machines and
--- operating environments.
---
--- **Example 1:**
--- ```euphoria
---  ifdef WINDOWS then
---     -- call system Beep routine
---     err = c_func(Beep, {0,0})
+-- ifdef WINDOWS then
+--     puts(1, "Running on Windows\n")
 -- elsedef
---     -- do nothing (Linux/FreeBSD)
--- end if
+--     puts(1, "Running on POSIX\n")
+-- end ifdef
 -- ```
 --
 -- **See Also:**
--- `Platform-Specific Issues`, `ifdef statement`
-
-
---****
--- ### Interacting with the OS
---
+-- `uname()`, `is_win_nt()`
+-- <built-in> function platform()
 
 --****
--- <built-in> procedure system(sequence command, integer mode=0)
---
--- passes a command string to the operating system command interpreter.
---
--- **Parameters:**
--- - `command`: a string to be passed to the shell
--- - `mode`: an integer, indicating the manner in which to return from the call.
---
--- **Errors:**
--- `command` should not exceed 1_024 characters.
---
--- **Comments:**
--- Allowable values for `mode` are:
--- - 0: the previous graphics mode is restored and the screen is cleared.
--- - 1: a beep sound will be made and the program will wait for the user to press a key before the previous graphics mode is restored.
--- - 2: the graphics mode is not restored and the screen is not cleared.
---
--- `mode` = 2 should only be used when it is known that the command executed by `system` will not change the graphics mode.
---
--- You can use Euphoria as a sophisticated "batch" (.bat) language by making calls to `system` and `system_exec`.
---
--- `system` will start a new command shell.
---
--- `system` allows you to use command-line redirection of standard input and output in
--- `command`.
---
--- **Example 1:**
--- ```euphoria
---  system("copy temp.txt a:\\temp.bak", 2)
--- -- note use of double backslash in literal string to get
--- -- single backslash
--- ```
---
--- **Example 2:**
--- ```euphoria
---  system("eui \\test\\myprog.ex < indata > outdata", 2)
--- -- executes myprog by redirecting standard input and
--- -- standard output
--- ```
---
--- **See Also:**
--- `system_exec`, `command_line`, `current_dir`, `getenv`
---
-
---****
--- <built-in> function system_exec(sequence command, integer mode=0)
---
--- tries to run the a shell executable command.
---
--- **Parameters:**
--- - `command`: a string to be passed to the shell, representing an executable command
--- - `mode`: an integer, indicating the manner in which to return from the call.
---
--- **Returns:**
--- An **integer**, basically the exit or return code from the called process.
---
--- **Errors:**
--- `command` should not exceed 1_024 characters.
---
--- **Comments:**
---
--- Allowable values for `mode` are:
--- - 0 — the previous graphics mode is restored and the screen is cleared.
--- - 1 — a beep sound will be made and the program will wait for the user to press a key before the previous graphics mode is restored.
--- - 2 — the graphics mode is not restored and the screen is not cleared.
---
--- If it is not possible to run the program, `system_exec` will return -1.
---
--- On *Windows* `system_exec` will only run `.exe` and `.com` programs.
--- To run `.bat` files, or built-in shell commands, you need `system`. Some commands,
--- such as `DEL`, are not programs, they are actually built-in to the command interpreter.
---
--- On *Windows* `system_exec` does not allow the use of command-line redirection in `command`.
--- Nor does it allow you to quote strings that contain blanks, such as file names.
---
--- exit codes from *Windows* programs are normally in the range 0 to 255, with 0 indicating "success".
---
--- You can run a Euphoria program using `system_exec`. A Euphoria program can return an exit code using `abort`.
---
--- `system_exec` does not start a new command shell.
---
--- **Example 1:**
--- ```euphoria
---  integer exit_code
--- exit_code = system_exec("xcopy temp1.dat temp2.dat", 2)
---
--- if exit_code = -1 then
---     puts(2, "\n couldn't run xcopy.exe\n")
--- elsif exit_code = 0 then
---     puts(2, "\n xcopy succeeded\n")
--- else
---     printf(2, "\n xcopy failed with code %d\n", exit_code)
--- end if
--- ```
---
--- **Example 2:**
--- ```euphoria
---  -- executes myprog with two file names as arguments
--- if system_exec("eui \\test\\myprog.ex indata outdata", 2) then
---     puts(2, "failure!\n")
--- end if
--- ```
---
--- **See Also:**
--- `system`, `abort`
---
-
---****
--- ### Miscellaneous
+-- ## Interacting with the OS
 
 --**
--- suspend thread execution for `t` seconds.
+-- Pass command string `command` to the operating system command interpreter.
 --
 -- **Parameters:**
--- - `t`: an atom, the number of seconds for which to sleep.
+-- - `command` (`sequence`): Command string executed by the OS shell.
+-- - `mode` (`integer`, default `0`): Graphics-mode restore behavior:
+--   - `0` — restore previous graphics mode and clear screen.
+--   - `1` — beep and wait for a keypress before restoring graphics mode.
+--   - `2` — do not restore graphics mode or clear screen (standard for CLI tools).
 --
--- **Comments:**
--- The operating system will suspend your process and schedule other processes.
+-- > [!TIP]
+-- > `system()` starts a command shell and supports I/O redirection, but cannot
+-- > return captured output directly. For capturing `stdout`/`stderr` with timeouts
+-- > and no temporary files, use `process_run()` from `std/process.e`.
 --
--- With multiple tasks, the whole program sleeps, not just the current task. To make
--- just the current task sleep, you can call `[[:task_schedule]]([[:task_self]](), {i, i})`
--- and then execute `task_yield`. Another option is to call `task_delay`.
+-- > [!NOTE]
+-- > Keep `command` under `1_024` characters for portability across legacy runtimes.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- puts(1, "Waiting 15 seconds and a quarter...\n")
--- sleep(15.25)
+-- system("eui myprog.ex < indata.txt > outdata.txt", 2)
+-- ```
+--
+-- **See Also:**
+-- `system_exec()`, `process_run()`, `std/process.e`, `command_line()`, `getenv()`
+-- <built-in> procedure system(sequence command, integer mode=0)
+
+--**
+-- Execute an executable command directly without invoking a shell and return its exit code.
+--
+-- **Parameters:**
+-- - `command` (`sequence`): Executable path and arguments.
+-- - `mode` (`integer`, default `0`): Screen/graphics-mode handling (`0`, `1`, or `2`;
+--   see `system()`).
+--
+-- **Returns:**
+-- `integer` — Child exit code (typically `0` for success, `1..255` for failure),
+-- or `-1` if the program could not be executed.
+--
+-- > [!NOTE]
+-- > On Windows, `system_exec()` runs only `.exe`/`.com` executables directly (not
+-- > `.bat` scripts or shell built-ins like `DIR`) and does not support shell
+-- > redirection. Use `system()` or `process_run()` from `std/process.e` when you
+-- > need shell features or captured output.
+--
+-- **Example:**
+-- ```euphoria
+-- integer exit_code = system_exec("eui myprog.ex indata.txt outdata.txt", 2)
+-- if exit_code != 0 then
+--     printf(2, "Process failed with code %d\n", {exit_code})
+-- end if
+-- ```
+--
+-- **See Also:**
+-- `system()`, `process_run()`, `std/process.e`, `abort()`
+-- <built-in> function system_exec(sequence command, integer mode=0)
+
+--****
+-- ## Miscellaneous
+
+--**
+-- Suspend the calling OS thread for `t` seconds.
+--
+-- **Parameters:**
+-- - `t` (`atom`): Number of seconds to sleep (negative values return immediately;
+--   fractional seconds are supported).
+--
+-- > [!NOTE]
+-- > **`sleep()` vs `thread_sleep()` vs `task_delay()`:**
+-- > - `sleep()` and `thread_sleep()` (`std/thread.e`) suspend only the **calling
+-- >   OS thread** — other native OS threads created with `thread_create()` continue
+-- >   running uninterrupted.
+-- > - However, if you use cooperative multitasking (`std/task.e`), `sleep()` blocks
+-- >   **all cooperative tasks** on the calling OS thread. To pause only the current
+-- >   cooperative task, call `task_delay()` or `task_schedule(task_self(), {i, i})`
+-- >   followed by `task_yield()`.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/os.e
+--
+-- puts(1, "Waiting 1.5 seconds...\n")
+-- sleep(1.5)
 -- puts(1, "Done.\n")
 -- ```
 --
 -- **See Also:**
---     `task_schedule`, `task_yield`, `task_delay`
+-- `thread_sleep()`, `task_delay()`, `task_schedule()`, `task_yield()`, `std/thread.e`, `std/task.e`
 public procedure sleep(atom t)
 -- go to sleep for t seconds
 -- allowing other processes to run

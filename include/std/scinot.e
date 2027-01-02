@@ -10,63 +10,52 @@ include std/dll.e
 include std/fenv.e as fenv
 include std/mathcons.e
 --****
--- ## Scientific Notation Parsing
+-- # Scientific Notation Parsing
 --
--- Under Euphoria 4.2+, `scientific_to_atom()` and `scientific_to_float()`
--- delegate directly to the built-in C parser (`M_PARSE_SCINOT`, using native
--- `strtold`/`strtod` with full platform precision including IEEE 754 `binary128`
--- on `linux-arm64`), while keeping the pure-Euphoria implementation as fallback
--- for Euphoria 4.1 bootstrap builds.
+-- Convert scientific-notation decimal strings (e.g. `"3.1415e-2"`, `"-9.0E+3"`)
+-- into Euphoria atoms or raw IEEE-754 floating-point byte sequences.
 --
+-- - **Namespace:** `scinot` (default file namespace)
+-- - **Include:** `include std/scinot.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless parsing; `fenv` flags are per-thread)
 --
--- ### Parsing routines
--- The parsing functions require a sequence containing a correctly formed scientific notation
--- representation of a number.  The general pattern is an optional negative sign (-), a number,
--- usually with a decimal point, followed by an upper case or lower case 'e', then optionally
--- a plus (+) or a minus (-) sign, and an integer.  There should be no spaces or other characters.
--- The following are valid numbers:
--- {{{
+-- Under Euphoria MT, `scientific_to_atom()` and `scientific_to_float()` delegate
+-- directly to the built-in C parser (`M_PARSE_SCINOT = 356`, using native
+-- `strtold`/`strtod` with full platform precision including IEEE-754 `binary128`
+-- on `linux-arm64`), while keeping the pure-Euphoria fallback for older bootstrap builds.
+--
+-- > [!NOTE]
+-- > Scientific-notation parsing converts decimal strings to **fixed-precision binary
+-- > floating-point** atoms — **not** arbitrary-precision decimals. Precision depends
+-- > on the target format and architecture:
+-- > - `DOUBLE` (64-bit IEEE-754, native on 32-bit builds): ~15–17 decimal digits
+-- >   (magnitude ~`4.94e-324` to `1.80e+308`).
+-- > - `EXTENDED` (native on 64-bit builds): 80-bit x87 `long double` (~19–21 decimal
+-- >   digits) on x86-64, or `binary128` on `linux-arm64`.
+-- >
+-- > For exact arbitrary-precision decimal arithmetic (e.g. financial calculations),
+-- > keep values as scaled integers or use a dedicated decimal/bignum representation.
+--
+-- ### Valid Input Format
+--
+-- Optional sign (`+`/`-`), digits (with optional decimal point), `'e'` or `'E'`,
+-- optional exponent sign (`+`/`-`), and integer exponent, with no whitespace:
+--
+-- ```text
 -- 1e0
 -- 3.1415e-2
 -- -9.0E+3
--- }}}
--- This library evaluates scientific notation to the highest level of precision possible using
--- Euphoria atoms.  An atom in 32-bit euphoria can have up to 16 digits of precision
--- (19 in 64-bit euphoria).  A number represented by scientific notation could contain up to 17
--- (or 20) digits.  The 17th (or 20th) supplied digit may have an effect upon the value of the
--- atom due to rounding errors in the calculations.
---
--- This does not mean that if the 17th (or 20th) digit is 5 or higher, you should include it.  The
--- calculations are much more complicated, because a decimal fraction has to be converted to a
--- binary fraction, and there is not really a one-to-one correspondence between the decimal
--- digits and the bits in the resulting atom.  The 18th or higher digit, however, will never
--- have an effect on the resulting atom.
---
--- The biggest and smallest (magnitude) atoms possible are:
--- {{{
--- 32-bit:
---    1.7976931348623157e+308
---    4.9406564584124654e-324
--- }}}
-
+-- ```
 
 --****
--- ### Floating Point Types
+-- ## Floating Point Types
 
 public enum type floating_point
---**
--- NATIVE
--- Use whatever is the appropriate format based upon the version of
--- euphoria being used (DOUBLE for 32-bit, EXTENDED for 64-bit)
+	--** Use the platform's native atom format (`DOUBLE` on 32-bit, `EXTENDED` on 64-bit).
 	NATIVE,
---**
--- DOUBLE:
--- Description
--- IEEE 754 double (64-bit) floating point format.
--- The native 32-bit euphoria floating point representation.
+	--** IEEE-754 64-bit `double` floating-point format.
 	DOUBLE,
---** EXTENDED: 80-bit floating point format.
--- The native 64-bit euphoria floating point reprepresentation.
+	--** Extended floating-point format (80-bit x87 on x86-64, `binary128` on `linux-arm64`).
 	EXTENDED
 end type
 
@@ -145,14 +134,20 @@ function borrow( sequence a, integer radix )
 	return a
 end function
 
+--****
+-- ## Routines
+
 --**
--- Takes a sequence of bits (all elements either 0 or 1) and converts it
--- into a sequence of bytes.
+-- Convert a sequence of bits (each element `0` or `1`) into a sequence of bytes.
 --
 -- **Parameters:**
--- - `bits`: sequence of ones and zeroes
+-- - `bits` (`sequence`): Bit sequence (padded with trailing zeroes to a multiple of 8).
 --
--- Returns a sequence of 8-bit integers
+-- **Returns:**
+-- `sequence` — Sequence of 8-bit integer byte values (`0..255`).
+--
+-- **See Also:**
+-- `bytes_to_bits()`, `convert:bits_to_int()`
 public function bits_to_bytes( sequence bits )
 	sequence bytes
 	integer r
@@ -169,14 +164,16 @@ public function bits_to_bytes( sequence bits )
 end function
 
 --**
--- Converts a sequence of bytes (all elements integers between 0 and 255) and
--- converts it into a sequence of bits.
+-- Convert a sequence of bytes (`0..255`) into a sequence of bits (`0` or `1`).
 --
 -- **Parameters:**
--- - `bytes`: sequence of values from 0-255
+-- - `bytes` (`sequence`): Byte values in the range `0..255`.
 --
 -- **Returns:**
--- 	Sequence of bits (ones and zeroes)
+-- `sequence` — Expanded bit sequence (`8 * length(bytes)` elements).
+--
+-- **See Also:**
+-- `bits_to_bytes()`, `convert:int_to_bits()`
 public  function bytes_to_bits( sequence bytes )
 	sequence bits
 	bits = {}
@@ -295,24 +292,24 @@ constant
 
 
 --**
--- Takes a string reprepresentation of a number in scientific notation and
--- the requested precision (DOUBLE or EXTENDED) and returns a sequence of
--- bytes in the raw format of an IEEE 754 double or extended
--- precision floating point number.  This value can be passed to the euphoria
--- library function, `float64_to_atom` or `float80_to_atom`, respectively.
+-- Parse a scientific-notation string into raw IEEE-754 floating-point bytes.
 --
 -- **Parameters:**
--- - `s`: string representation of a number, e.g., "1.23E4"
--- - `fp`: the required precision for the ultimate representation
--- 	` `DOUBLE## Use IEEE 754, the euphoria representation used in 32-bit euphoria
--- 	` `EXTENDED## Use Extended Floating Point, the euphoria representation in 64-bit euphoria
+-- - `s` (`sequence`): Scientific-notation string (e.g. `"1.23E4"`).
+-- - `fp` (`floating_point`, default `NATIVE`): Target binary format:
+--   - `NATIVE`: Platform native (`DOUBLE` on 32-bit, `EXTENDED` on 64-bit).
+--   - `DOUBLE`: 64-bit IEEE-754 `double` (8 bytes).
+--   - `EXTENDED`: 80-bit x87 extended float (10 bytes; platform `long double`).
 --
 -- **Returns:**
--- Sequence of bytes that represents the physical form of the converted floating point number.
+-- `sequence` — Raw byte sequence suitable for `float64_to_atom()` or `float80_to_atom()`.
 --
 -- **Note:**
--- Does not check if the string exceeds IEEE 754 double precision limits.
+-- Under Euphoria MT, overflow/underflow handling follows the C runtime `strtod`/`strtold`
+-- and sets per-thread floating-point exception flags visible via `std/fenv.e`.
 --
+-- **See Also:**
+-- `scientific_to_atom()`, `convert:float64_to_atom()`, `convert:float80_to_atom()`, `std/fenv.e`
 public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 	ifdef EUMT then
 		if fp = NATIVE then
@@ -510,7 +507,7 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 			end if
 			
 			if exp then
-				-- Truncate it based on the exponent.\
+				-- Truncate it based on the exponent.
 				frac_bits = remove( frac_bits, length(frac_bits) + exp + 2, length( frac_bits ) )
 			end if
 			
@@ -566,7 +563,7 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 		fenv:raise(fenv:FE_OVERFLOW)
 	end if
 
-	-- Add the IEEE 784 specified exponent bias and turn it into bits
+	-- Add the IEEE 754 specified exponent bias and turn it into bits
 	ebits = int_to_bits( exp + exp_bias, exponent )
 	
 	if almost_nothing and not find(1, mbits & ebits) then
@@ -583,17 +580,27 @@ public  function scientific_to_float( sequence s, floating_point fp = NATIVE )
 end function
 
 --**
--- Takes a string reprepresentation of a number in scientific notation and returns
--- an atom.
+-- Parse a scientific-notation string and return it as a Euphoria `atom`.
 --
 -- **Parameters:**
--- - `s`: string representation of a number (such as "1.23E4" ).
--- - `fp`: the required precision for the ultimate representation.
--- 	` `DOUBLE## Use IEEE 754, the euphoria representation used in 32-bit Euphoria.
--- 	` `EXTENDED## Use Extended Floating Point, the euphoria representation in 64-bit Euphoria.
+-- - `s` (`sequence`): Scientific-notation string (e.g. `"1.23E4"`).
+-- - `fp` (`floating_point`, default `NATIVE`): Requested parsing precision:
+--   - `NATIVE`: Platform native format.
+--   - `DOUBLE`: 64-bit IEEE-754 `double`.
+--   - `EXTENDED`: Extended floating point (80-bit x87 on x86-64, `binary128` on `linux-arm64`).
 --
 -- **Returns:**
--- Euphoria atom floating point number.
+-- `atom` — Parsed floating-point value rounded to the requested binary precision.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/scinot.e
+--
+-- atom a = scientific_to_atom("3.1415e-2") -- 0.031415
+-- ```
+--
+-- **See Also:**
+-- `scientific_to_float()`, `convert:to_number()`, `std/fenv.e`, `std/mathcons.e`
 public  function scientific_to_atom( sequence s, floating_point fp = NATIVE )
 	ifdef EUMT then
 		integer mode = 0

@@ -1,6 +1,21 @@
 --****
--- ## Sequence Manipulation
+-- # Sequence Manipulation
 --
+-- Core routines for inspecting, building, slicing, mutating (by value),
+-- splitting, joining, filtering, and reshaping Euphoria sequences.
+--
+-- - **Namespace:** `stdseq`
+-- - **Include:** `include std/sequence.e`
+-- - **Thread-Safety:** Thread-safe (pure value-semantics sequence operations)
+--
+-- > [!IMPORTANT]
+-- > **Core Euphoria sequence semantics:**
+-- > - **1-based indexing:** valid indices are `1..length(s)` (and `$` refers to `length(s)`).
+-- > - **Value / Copy-On-Write (COW) semantics:** passing a sequence to a routine
+-- >   **never** mutates the caller's variable — routines always return a new sequence
+-- >   value. Assign the return value (e.g., `s = append(s, x)`).
+-- > - **`append()` vs `&`:** `append(s, x)` adds `x` as a **single element**
+-- >   (`length(s) + 1`), while `s & x` **concatenates** sequences element-by-element.
 
 namespace stdseq
 
@@ -10,7 +25,7 @@ include std/search.e
 include std/sort.e
 
 --****
--- ### Constants
+-- ## Constants
 
 public enum
 	ADD_PREPEND,
@@ -23,7 +38,7 @@ public constant
 	ROTATE_RIGHT = -1
 
 --****
--- ### Basic Routines
+-- ## Basic Routines
 --
 
 --**
@@ -220,7 +235,7 @@ end function
 --
 -- Use `amount * direction` to specify the shift. direction is either `ROTATE_LEFT`
 -- or `ROTATE_RIGHT`. This enables to shift multiple places in a single call.
---  For instance, use `{{{ROTATE_LEFT * 5}}}` to rotate left, `5`
+--  For instance, use `ROTATE_LEFT * 5` to rotate left `5`
 --   positions.
 --
 -- A null shift does nothing and returns source unchanged.
@@ -497,7 +512,7 @@ end function
 -- ```
 --
 -- **See Also:**
---     `append`, `prepend`, `& -> amp_concat`
+-- `append()`, `prepend()`, `&`
 
 --**
 -- reverses the order of elements in a sequence.
@@ -601,7 +616,7 @@ public function shuffle(object seq)
 end function
 
 --****
--- ### Building Sequences
+-- ## Building Sequences
 --
 
 --**
@@ -749,7 +764,7 @@ end function
 --     `repeat_pattern`, `series`
 
 --****
--- ### Adding to Sequences
+-- ## Adding to Sequences
 --
 
 --****
@@ -801,7 +816,7 @@ end function
 -- ```
 --
 -- **See Also:**
---     `prepend`, `& -> amp_concat`
+-- `prepend()`, `concat`, `&`, `insert()`, `splice()`
 
 --****
 -- <built-in> function prepend(sequence target, object x)
@@ -841,7 +856,7 @@ end function
 -- ```
 --
 -- **See Also:**
---     `append`, `& -> amp_concat`
+-- `append()`, `concat`, `&`, `insert()`, `splice()`
 
 
 --****
@@ -917,7 +932,7 @@ end function
 -- ```
 --
 -- **See Also:**
---     `insert`, `remove`, `replace`, `& -> amp_concat`
+-- `insert()`, `remove()`, `replace()`, `&`
 
 --**
 -- pads the beginning of a sequence with an object so as to meet a minimum
@@ -1114,7 +1129,7 @@ public function remove_item(object needle, sequence haystack)
 end function
 
 --****
--- ### Extracting, Removing, Replacing
+-- ## Extracting, Removing, Replacing
 --
 
 --****
@@ -1399,7 +1414,12 @@ end function
 -- out of it.
 --
 -- **Comments:**
---   A new sequence is created. `target` can be a string or complex sequence.
+-- A new sequence is created (value semantics — `target` in the caller is unchanged).
+-- `target` can be a string or complex sequence.
+--
+-- > [!IMPORTANT]
+-- > Indices `start` and `stop` are **1-based** and inclusive (`1 <= start <= stop <= length(target)`).
+-- > Out-of-bounds indices raise a runtime error.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -1880,10 +1900,8 @@ end function
 -- **Example 1:**
 -- ```euphoria
 -- -- Collect only the alphabetic characters from 'text'
---  result = filter(text, STDFLTR_ALPHA)
+-- sequence result = filter(text, STDFLTR_ALPHA)
 -- ```
---
-
 public constant STDFLTR_ALPHA = routine_id("filter_alpha")
 
 --****
@@ -1902,11 +1920,14 @@ public constant STDFLTR_ALPHA = routine_id("filter_alpha")
 -- removed and replaced by `replacement`, which is spliced in.
 --
 -- **Comments:**
--- - A new sequence is created. `target` can be a string or complex sequence
---   of any shape.
+-- - A new sequence is created (value semantics — `target` in the caller is unchanged).
+--   `target` can be a string or complex sequence of any shape.
+-- - To replace by a single sequence element (rather than splicing its contents in),
+--   enclose `replacement` in curly braces (`{replacement}`).
 --
--- - To replace by just one element, enclose `replacement` in curly braces,
---    which will be removed at replace time.
+-- > [!IMPORTANT]
+-- > Indices `start` and `stop` are **1-based** and inclusive. Out-of-bounds
+-- > indices raise a runtime error.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -1989,7 +2010,7 @@ public function project(sequence source, sequence coords)
 end function
 
 --****
--- ### Changing the Shape of a Sequence
+-- ## Changing the Shape of a Sequence
 --
 
 --**
@@ -2035,8 +2056,16 @@ end function
 -- -- result is {"John","Middle","Doe"}
 -- ```
 --
+-- > [!WARNING]
+-- > **Parameter order mismatch with `split_any()`:**
+-- > - `split(st, delim, no_empty, limit)` — `no_empty` is **3rd**, `limit` is **4th**.
+-- > - `split_any(source, delim, limit, no_empty)` — `limit` is **3rd**, `no_empty` is **4th**.
+-- >
+-- > Also note that `limit` counts the maximum number of delimiter **splits**
+-- > performed (so `limit = 1` produces up to `2` pieces).
+--
 -- **See Also:**
---     `split_any`, `breakup`, `join`
+-- `split_any()`, `breakup()`, `join()`, `std/regex.e`
 public function split( sequence st, object delim=' ', integer no_empty = 0, integer limit=0)
 	sequence ret = {}
 	integer start
@@ -2153,8 +2182,16 @@ end function
 -- -- result is {",One,,Two| Three|| Four,"}
 -- ```
 --
+-- > [!WARNING]
+-- > **Parameter order mismatch with `split()`:**
+-- > - `split_any(source, delim, limit, no_empty)` — `limit` is **3rd**, `no_empty` is **4th**.
+-- > - `split(st, delim, no_empty, limit)` — `no_empty` is **3rd**, `limit` is **4th**.
+-- >
+-- > `delim` is treated as a **set of individual elements** (any one splits), not a
+-- > multi-character substring like `split()`. `limit` counts delimiter splits performed.
+--
 -- **See Also:**
---   `split`, `breakup`, `join`
+-- `split()`, `breakup()`, `join()`, `std/regex.e`
 public function split_any(sequence source, object delim=", \t|", integer limit=0, integer no_empty=0)
 	sequence ret = {}
 	integer start = 1, pos, next_pos
@@ -2254,7 +2291,7 @@ public enum
 -- - `source`: the sequence to be broken up into sub-sequences.
 -- - `size`: an object, if an integer it is either the maximum length of
 --                  each resulting sub-sequence or the maximum number of
---                  sub-sequences to break `source` into. \\
+--                  sub-sequences to break `source` into.
 --                  If `size` is a sequence, it is a list of element counts
 --                  for the sub-sequences it creates.
 -- - `style`: an integer, Either `BK_LEN` if `size` integer represents
@@ -2266,7 +2303,7 @@ public enum
 -- 	A **sequence**, of sequences.
 --
 -- **Comments:**
--- **When `size` is an integer and `style` is BK_LEN...**\\
+-- **When `size` is an integer and `style` is `BK_LEN`:**
 -- The sub-sequences have length `size`, except possibly the last one,
 -- which may be shorter. For example if `source` has 11 items and `size` is
 -- 3, then the first three sub-sequences will get 3 items each and the remaining
@@ -2274,7 +2311,7 @@ public enum
 -- greater than the length of the `source`, the `source` is returned as the
 -- only sub-sequence.
 --
--- **When `size` is an integer and `style` is BK_PIECES...**\\
+-- **When `size` is an integer and `style` is `BK_PIECES`:**
 -- There is exactly `size` sub-sequences created. If the `source` is not
 -- evenly divisible into that many pieces, then the lefthand sub-sequences will
 -- contain one more element than the right-hand sub-sequences. For example, if
@@ -2282,7 +2319,7 @@ public enum
 -- piece #2 gets 3 items and piece #3 gets 3 items - a total of 10. If source had
 -- 11 elements then the pieces will have 4,4, and 3 respectively.
 --
--- **When `size` is a sequence...**\\
+-- **When `size` is a sequence:**
 -- The style parameter is ignored in this case. The source will be broken up
 -- according to the counts contained in the size parameter. For example, if
 -- `size` was {3,4,0,1} then piece #1 gets 3 items, #2 gets 4 items, #3 gets
@@ -2428,8 +2465,6 @@ end function
 -- --> "abc,,ghi,ajkl,mno,pqr,stu,vwx,yz"
 -- s = flatten({"file","name"},{"/", "_/"}) --> "file/_/name"
 -- ```
-
-
 public function flatten(sequence pSource, object pDelim={})
 	sequence lResult
 	object lTemp
@@ -2684,9 +2719,9 @@ end function
 -- That is to say, it scans `source_data` for elements that match any single element
 -- in `current_items` and when matched, replaces that with a single element from `new_items`.
 --
--- For example, you can find all occurrances of 'h', 's', and 't' in a string and replace
--- them with '1', '2', and '3' respectively. \\
---   `transmute(SomeString, "hts", "123")` \\
+-- For example, you can find all occurrences of `'h'`, `'s'`, and `'t'` in a string and replace
+-- them with `'1'`, `'2'`, and `'3'` respectively:
+-- `transmute(SomeString, "hts", "123")`
 -- However, the routine can also be used to scan for sub-sequences and/or replace
 -- matches with sequences rather than single elements. This is done by making the first
 -- element in `current_items` and/or `new_items` an empty sequence.
@@ -3162,7 +3197,7 @@ end function
 -- **Parameters:**
 -- - `source_data`: An object that might need extending.
 -- - `min_size`: An integer. The minimum length that `source_data` must be.
--- The default is to increase the length of ##source_data# by 50%.
+-- The default is to increase the length of `source_data` by 50%.
 -- - `new_data`: An object. This used to when `source_data` needs to be extended,
 -- in which case it is appended as many times as required to make the length
 -- equal to `min_size`. The default is 0.

@@ -1,6 +1,17 @@
 --****
--- ## Prime Numbers
+-- # Prime Numbers
 --
+-- Utilities for generating and querying prime numbers with a per-thread cached list.
+--
+-- - **Namespace:** `primes`
+-- - **Include:** `include std/primes.e`
+-- - **Thread-Safety:** Isolated per thread (each OS thread maintains its own prime cache)
+--
+-- > [!NOTE]
+-- > The internal `list_of_primes` cache grows on demand and is isolated per OS thread
+-- > in Euphoria MT. Workers do not share computed primes, and requesting very large
+-- > limits will allocate a proportional sequence in each thread that computes them.
+-- > Also note `calc_primes()` uses trial division and calls `task_yield()` cooperatively.
 
 namespace primes
 
@@ -9,44 +20,37 @@ include std/search.e
 sequence list_of_primes  = {2,3} -- Initial seedings.
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- returns all the prime numbers below a threshold, with a cap on computation time.
+-- Return all prime numbers up to and including the next prime on or after `approx_limit`,
+-- subject to a computation timeout.
 --
 -- **Parameters:**
--- - `approx_limit`: an integer, This is not the upper limit but the last prime
---        returned is the *next* prime after or on this value.
--- - `time_out_p`: an atom, the maximum number of seconds that this function can run for.
---                        The default is 10 (ten) seconds.
+-- - `approx_limit` (`integer`): Target threshold. The last prime returned is the
+--   first prime `>= approx_limit` (unless the timeout expires first).
+-- - `time_limit_p` (`atom`, default `10`): Maximum runtime in seconds. Pass a
+--   negative value to disable the timeout.
 --
 -- **Returns:**
--- 		A **sequence**, made of prime numbers in increasing order. The last value is
---      the next prime number that falls on or *after* the value of `approx_limit`.
+-- `sequence` — Prime numbers in ascending order. If the last element is less than
+-- `approx_limit`, the call timed out before reaching the target.
 --
 -- **Comments:**
--- - The `approx_limit` argument *does not* represent the largest value to return.
---   The largest value returned will be the next prime number on or after ##approx_limit#.
---   The `prime_list` function will allow to specify a upper limit.
--- - The returned sequence contains all the prime numbers less than its last element.
+-- - To obtain all primes strictly `<=` an upper bound, use `prime_list()`.
+-- - Does **not** mutate the internal cache directly (use `next_prime()` or
+--   `prime_list()` to populate `list_of_primes`).
 --
--- - If the function times out, it may not hold all primes below `approx_limit`,
--- but only the largest ones will be absent. If the last element returned is
--- less than `approx_limit` then the function timed out.
---
--- - To disable the timeout, simply give it a negative value.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- ? calc_primes(1000, 5)
--- -- On a very slow computer, you may only get all primes up to say 719.
--- -- On a faster computer, the last element printed out will be 1009.
--- -- This call will never take longer than 5 seconds.
+-- include std/primes.e
+--
+-- sequence p = calc_primes(1000, 5)
+-- -- Typically ends with 1009 (all primes below 1009, plus 1009).
 -- ```
 --
 -- **See Also:**
--- 		`next_prime` `prime_list`
+-- `next_prime()`, `prime_list()`, `std/math.e`
 public function calc_primes(integer approx_limit, atom time_limit_p = 10)
 	sequence result_
 	integer candidate_
@@ -152,29 +156,28 @@ end function
 
 
 --**
--- returns the next prime number on or after the supplied number.
+-- Return the smallest prime number greater than or equal to `n`.
 --
 -- **Parameters:**
--- - `n`: an integer, the starting point for the search
--- - `fail_signal_p`: an integer, used to signal error. Defaults to -1.
+-- - `n` (`integer`): Starting value for the search.
+-- - `fail_signal_p` (`object`, default `-1`): Value returned if `n < 0` or if
+--   computation times out before reaching `n`.
+-- - `time_out_p` (`atom`, default `1`): Maximum time in seconds allowed to extend
+--   the thread-local prime cache.
 --
 -- **Returns:**
--- 		An **integer**, which is prime only if it took less than one second
---      to determine the next prime greater or equal to `n`.
+-- `object` — First prime `>= n`, or `fail_signal_p` on negative input or timeout.
 --
--- **Comments:**
--- The default value of -1 will alert you about an invalid returned value,
--- since a prime not less than `n` is expected. However, you can pass
--- another value for this parameter.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- ? next_prime(997)
--- -- On a very slow computer, you might get -997, but 1009 is expected.
+-- include std/primes.e
+--
+-- ? next_prime(997) -- 997
+-- ? next_prime(998) -- 1009
 -- ```
 --
 -- **See Also:**
--- `calc_primes`
+-- `calc_primes()`, `prime_list()`
 public function next_prime(integer n, object fail_signal_p = -1, atom time_out_p = 1)
 	integer i
 
@@ -201,26 +204,28 @@ public function next_prime(integer n, object fail_signal_p = -1, atom time_out_p
 end function
 
 --**
--- returns a list of prime numbers.
+-- Return all cached or newly computed prime numbers less than or equal to `top_prime_p`.
 --
 -- **Parameters:**
--- - `top_prime_p`: The list will end with the prime less than or equal
---        to this value. If `top_prime_p` is zero, the current list of calculated primes
---        is returned.
+-- - `top_prime_p` (`integer`, default `0`): Inclusive upper bound. If `<= 0`, returns
+--   the current thread-local list of already computed primes (initially `{2, 3}`).
 --
 -- **Returns:**
--- 		An **sequence**, a list of prime numbers from `2` to `<=` `top_prime_p`
+-- `sequence` — Prime numbers in ascending order from `2` up to the largest prime `<= top_prime_p`.
 --
--- **Example 1:**
+-- **Comments:**
+-- Extends the thread-local cache with a 5-second timeout when `top_prime_p` exceeds
+-- the largest cached prime.
+--
+-- **Example:**
 -- ```euphoria
--- sequence pList = prime_list(1000)
--- -- pList will now contain all the primes from 2 up to the largest less than or
--- --    equal to 1000, which is 997.
+-- include std/primes.e
+--
+-- sequence p_list = prime_list(1000) -- primes from 2 through 997
 -- ```
 --
 -- **See Also:**
--- `calc_primes`, `next_prime`
---
+-- `calc_primes()`, `next_prime()`
 public function prime_list(integer top_prime_p = 0)
 	integer index_
 	

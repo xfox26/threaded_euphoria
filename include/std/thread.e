@@ -1,24 +1,34 @@
 --****
--- ## Native Multithreading
+-- # Native Multithreading
 --
+-- Native 1:1 OS multithreading for Euphoria MT on Linux (POSIX `pthreads`) and
+-- Windows (Win32 native threads, `SRWLOCK`, and `CONDITION_VARIABLE`).
 --
--- ### General Notes
---
--- Native OS multithreading for Euphoria MT (Linux POSIX `pthreads` and
--- Windows Win32 native threads, `SRWLOCK`, and `CONDITION_VARIABLE`).
---
--- Every worker thread runs on a real 1:1 OS thread with an isolated heap and
--- an isolated snapshot of initialized module globals taken at spawn time.
+-- Every worker thread runs on a real OS thread with an isolated heap and an
+-- isolated deep-copied snapshot of initialized module globals taken at spawn time.
 -- Cross-thread communication and synchronization are performed safely through
--- per-thread mailboxes (`thread_send` / `thread_recv`), Go-style channels
--- (`chan_*` and `chan_select`), synchronized shared variables (`shared_*`
--- and atomic `shared_add`), zero-copy read-only frozen sequences
--- (`shared_freeze` / `frozen_*`), mutexes (`mutex_*`), condition
--- variables (`cond_*`), and reusable thread pools (`pool_*`).
+-- per-thread mailboxes (`thread_send()` / `thread_recv()`), Go-style channels
+-- (`chan_*` and `chan_select()`), synchronized shared variables (`shared_*` and
+-- atomic `shared_add()`), zero-copy read-only frozen sequences (`shared_freeze()`
+-- / `frozen_*`), mutexes (`mutex_*`), condition variables (`cond_*`), reusable
+-- thread pools (`pool_*`), and cooperative cancellation tokens (`cancel_*`).
 --
--- For a complete architectural guide and usage patterns, see the mini-guide
--- `Native Multithreading in Euphoria`.
+-- - **Namespace:** `thread`
+-- - **Include:** `include std/thread.e`
+-- - **Thread-Safety:** Thread-safe (all primitives synchronize safely across OS threads)
+-- - **Platforms:** Linux (`pthreads`), Windows (Win32 `SRWLOCK` / `CONDITION_VARIABLE`)
 --
+-- > [!WARNING]
+-- > **Isolated heaps & non-transferable handles:** Never pass thread-local handles
+-- > from `std/map.e`, `std/stack.e`, or `std/eumem.e` through `args`, return values,
+-- > mailboxes, channels, or `shared_*` variables. Those modules store state in the
+-- > creating thread's isolated snapshot. Exchange pure Euphoria sequences/atoms,
+-- > use `chan_*` / `shared_freeze()`, or use `std/syncmap.e` instead.
+--
+-- > [!TIP]
+-- > For common data-parallel tasks (`map`, `filter`, `reduce`, `sort`, directory
+-- > walking), consider the higher-level helpers in `std/parallel.e`. For isolated
+-- > error capture, see `std/try.e`.
 
 namespace thread
 
@@ -76,8 +86,7 @@ constant
 	M_FROZEN_DESTROY      = 347
 
 --****
--- ### Constants
---
+-- ## Constants
 
 public constant
 	--** Thread ID is unknown, invalid, or has already been joined and recycled.
@@ -88,7 +97,7 @@ public constant
 	THREAD_RUNNING   =  1,
 	--** Thread has completed normally and is waiting to be joined.
 	THREAD_FINISHED  =  2,
-	--** Thread terminated due to a captured runtime error (see `thread_error`).
+	--** Thread terminated due to a captured runtime error (see `thread_error()`).
 	THREAD_ERROR     =  3
 
 public constant
@@ -108,43 +117,48 @@ public constant
 	CHAN_OK     =  1
 
 public constant
-	--** `chan_select` result tag: the selected channel is closed.
+	--** `chan_select()` result tag: the selected channel is closed.
 	SELECT_CLOSED  = -1,
-	--** `chan_select` result tag: timeout elapsed (or no case ready on poll).
+	--** `chan_select()` result tag: timeout elapsed (or no case ready on poll).
 	SELECT_TIMEOUT =  0,
-	--** `chan_select` case & result tag: receive operation on a channel.
+	--** `chan_select()` case & result tag: receive operation on a channel.
 	SELECT_RECV    =  1,
-	--** `chan_select` case & result tag: send operation on a channel.
+	--** `chan_select()` case & result tag: send operation on a channel.
 	SELECT_SEND    =  2
 
 public constant
-	--** `thread_join` / `pool_await` result tag indicating a captured error: `{JOIN_ERROR, message}`.
+	--** `thread_join()` / `pool_await()` result tag indicating a captured error: `{JOIN_ERROR, message}`.
 	JOIN_ERROR = 0,
-	--** `thread_join` / `pool_await` result tag indicating normal completion: `{JOIN_OK, value}`.
+	--** `thread_join()` / `pool_await()` result tag indicating normal completion: `{JOIN_OK, value}`.
 	JOIN_OK    = 1
 
 --****
--- ### Thread Lifecycle and Control
---
+-- ## Thread Lifecycle and Control
 
 --**
--- Create a native OS worker thread.
+-- Create a native OS worker thread running `rid` with `args`.
 --
 -- **Parameters:**
--- - `rid`: an integer, the `routine_id` of a Euphoria procedure or function.
--- - `args`: a sequence of arguments to pass to `rid` (default `{}`).
--- - `auto_start`: an integer, `0` (default) to start suspended like `task_create`,
--- 		  or `1` to start executing immediately.
+-- - `rid` (`integer`): `routine_id` of a Euphoria procedure or function.
+-- - `args` (`sequence`, default `{}`): Arguments forwarded to `rid`.
+-- - `auto_start` (`integer`, default `0`): `0` to start suspended (like
+--   `task_create()`), or `1` to start executing immediately.
 --
 -- **Returns:**
--- An **atom**, the positive thread ID assigned to the new worker thread.
+-- `atom` — Positive thread ID assigned to the new worker thread.
 --
--- **Comments:**
--- The new worker thread receives an isolated snapshot of the spawning thread's
--- initialized module globals so all standard library modules work safely inside
--- workers without data races.
+-- > [!NOTE]
+-- > Each worker receives an isolated heap and a deep-copied snapshot of the
+-- > spawning thread's initialized module globals, so standard library modules
+-- > operate safely without data races. Mutations to module globals inside a worker
+-- > never affect the parent or sibling threads.
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Never pass thread-local handles from `std/map.e`, `std/stack.e`, or
+-- > `std/eumem.e` in `args` or return them from a worker. Pass pure Euphoria
+-- > sequences/atoms, channel/shared handles, or `std/syncmap.e` handles instead.
+--
+-- **Example:**
 -- ```euphoria
 -- include std/thread.e
 --
@@ -157,7 +171,7 @@ public constant
 -- ```
 --
 -- **See Also:**
--- `thread_start`, `thread_join`, `thread_status`, `pool_create`
+-- `thread_start()`, `thread_join()`, `thread_status()`, `pool_create()`, `std/parallel.e`, `std/try.e`, `std/syncmap.e`
 public function thread_create(integer rid, sequence args = {}, integer auto_start = 0)
 	return machine_func(M_THREAD_CREATE, {rid, args, auto_start})
 end function
@@ -279,13 +293,15 @@ end procedure
 -- Sleep only the calling OS thread for `seconds`.
 --
 -- **Parameters:**
--- - `seconds`: an atom, duration in seconds (supports fractional values, e.g. `0.05`).
+-- - `seconds` (`atom`): Duration in seconds (supports fractional values, e.g. `0.05`).
 --
--- **Comments:**
--- Other native threads continue executing uninterrupted while the calling thread sleeps.
+-- > [!NOTE]
+-- > Other native OS threads continue executing uninterrupted while the calling
+-- > thread sleeps. If you use cooperative multitasking (`std/task.e`) on this
+-- > thread, use `task_delay()` instead to avoid pausing sibling cooperative tasks.
 --
 -- **See Also:**
--- `thread_yield`
+-- `thread_yield()`, `sleep()`, `task_delay()`, `std/task.e`
 public procedure thread_sleep(atom seconds)
 	machine_proc(M_THREAD_SLEEP, seconds)
 end procedure
@@ -306,16 +322,17 @@ end function
 -- Set the process-wide crash policy for runtime errors occurring inside worker threads.
 --
 -- **Parameters:**
--- - `policy`: an integer, either `THREAD_CRASH_ISOLATE` (default) or
--- 		  `THREAD_CRASH_ABORT`.
+-- - `policy` (`integer`): Either `THREAD_CRASH_ISOLATE` (default) or
+--   `THREAD_CRASH_ABORT`.
 --
--- **Comments:**
--- Under `THREAD_CRASH_ISOLATE`, worker errors are captured and reported via
--- `thread_join` and `thread_error` without terminating the main process.
--- Under `THREAD_CRASH_ABORT`, any worker runtime error terminates the program immediately.
+-- > [!IMPORTANT]
+-- > Under `THREAD_CRASH_ISOLATE`, worker errors are captured and reported via
+-- > `thread_join()` and `thread_error()` without terminating the main process.
+-- > Under `THREAD_CRASH_ABORT`, any worker runtime error terminates the entire
+-- > program immediately. Note that `std/try.e` requires `THREAD_CRASH_ISOLATE`.
 --
 -- **See Also:**
--- `thread_get_crash_policy`, `thread_error`, `try_call`
+-- `thread_get_crash_policy()`, `thread_error()`, `try_call()`, `std/try.e`
 public procedure thread_set_crash_policy(integer policy)
 	object ignored = machine_func(M_THREAD_CRASH_POLICY, policy)
 	if atom(ignored) then end if
@@ -334,30 +351,32 @@ public function thread_get_crash_policy()
 end function
 
 --****
--- ### Per-Thread Direct Mailbox
---
+-- ## Per-Thread Direct Mailbox
 
 --**
 -- Send any Euphoria value `msg` directly to thread `tid`'s built-in mailbox.
 --
 -- **Parameters:**
--- - `tid`: an atom, destination thread ID (`0` for the main thread).
--- - `msg`: any Euphoria object (atom, string, or nested sequence).
+-- - `tid` (`atom`): Destination thread ID (`0` for the main thread).
+-- - `msg` (`object`): Any Euphoria object (atom, string, or nested sequence).
 --
 -- **Returns:**
--- An **integer**, `1` (`CHAN_OK`) if queued, or `0` if `tid` does not exist or has exited.
+-- `integer` — `1` (`CHAN_OK`) if queued, or `0` if `tid` does not exist or has exited.
 --
--- **Comments:**
--- Every thread has an automatic unbounded FIFO mailbox. Values are transported
--- safely across isolated thread heaps without shared heap pointers.
+-- > [!NOTE]
+-- > Every thread has an automatic unbounded FIFO mailbox. Values are deep-copied
+-- > safely across isolated thread heaps with no shared heap pointers. Never send
+-- > thread-local handles from `std/map.e`, `std/stack.e`, or `std/eumem.e`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- thread_send(0, {"PROGRESS", 50})
+-- include std/thread.e
+--
+-- integer rc = thread_send(0, {"PROGRESS", 50})
 -- ```
 --
 -- **See Also:**
--- `thread_recv`, `thread_try_recv`, `chan_send`
+-- `thread_recv()`, `thread_try_recv()`, `chan_send()`, `std/syncmap.e`
 public function thread_send(atom tid, object msg)
 	return machine_func(M_THREAD_SEND, {tid, msg})
 end function
@@ -389,8 +408,7 @@ public function thread_try_recv()
 end function
 
 --****
--- ### Synchronized Shared Variables
---
+-- ## Synchronized Shared Variables
 
 --**
 -- Create a thread-safe shared variable initialized to `initial_val`.
@@ -442,20 +460,23 @@ end procedure
 -- Atomically add `delta` to a numeric shared variable `sv` and return the updated value.
 --
 -- **Parameters:**
--- - `sv`: an atom, shared variable handle holding a numeric value.
--- - `delta`: an atom to add (may be negative or floating-point).
+-- - `sv` (`atom`): Shared variable handle holding a numeric value.
+-- - `delta` (`atom`): Numeric value to add (may be negative or floating-point).
 --
 -- **Returns:**
--- An **atom**, the new value after addition.
+-- `atom` — Updated value after addition.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/thread.e
+--
 -- atom counter = shared_create(0)
 -- atom next_val = shared_add(counter, 1) -- atomically increments to 1
+-- shared_destroy(counter)
 -- ```
 --
 -- **See Also:**
--- `shared_create`, `shared_get`, `shared_set`
+-- `shared_create()`, `shared_get()`, `shared_set()`, `shared_destroy()`
 public function shared_add(atom sv, atom delta)
 	return machine_func(M_SHARED_ADD, {sv, delta})
 end function
@@ -464,17 +485,20 @@ end function
 -- Destroy shared variable handle `sv` and release its resources.
 --
 -- **Parameters:**
--- - `sv`: an atom, shared variable handle returned by `shared_create`.
+-- - `sv` (`atom`): Shared variable handle returned by `shared_create()`.
+--
+-- > [!WARNING]
+-- > Call `shared_destroy()` only after all threads referencing `sv` have finished
+-- > accessing it (for example, after `thread_join()`).
 --
 -- **See Also:**
--- `shared_create`
+-- `shared_create()`
 public procedure shared_destroy(atom sv)
 	machine_proc(M_SHARED_DESTROY, sv)
 end procedure
 
 --****
--- ### Go-Style Channels
---
+-- ## Go-Style Channels
 
 --**
 -- Create a thread-safe Go-style channel.
@@ -626,17 +650,21 @@ end function
 -- Close and destroy channel handle `ch`, freeing its internal resources.
 --
 -- **Parameters:**
--- - `ch`: an atom, channel handle.
+-- - `ch` (`atom`): Channel handle returned by `chan_create()`.
+--
+-- > [!WARNING]
+-- > Call `chan_destroy()` only after all senders, receivers, and `chan_select()`
+-- > callers have finished using `ch`. Calling `chan_close()` first wakes any
+-- > blocked threads cleanly.
 --
 -- **See Also:**
--- `chan_create`, `chan_close`
+-- `chan_create()`, `chan_close()`
 public procedure chan_destroy(atom ch)
 	machine_proc(M_CHAN_DESTROY, ch)
 end procedure
 
 --****
--- ### Mutexes
---
+-- ## Mutexes
 
 --**
 -- Create a new mutual exclusion lock (mutex).
@@ -654,14 +682,15 @@ end function
 -- Acquire mutex `mtx`, blocking until it becomes available.
 --
 -- **Parameters:**
--- - `mtx`: an atom, mutex handle returned by `mutex_create`.
+-- - `mtx` (`atom`): Mutex handle returned by `mutex_create()`.
 --
--- **Comments:**
--- Mutexes are non-recursive; locking the same mutex twice on the same thread
--- without unlocking will deadlock.
+-- > [!WARNING]
+-- > Mutexes are **non-recursive**: locking the same mutex twice on the same thread
+-- > without unlocking will deadlock. Always pair every `mutex_lock()` with a
+-- > matching `mutex_unlock()` from the same thread.
 --
 -- **See Also:**
--- `mutex_trylock`, `mutex_unlock`
+-- `mutex_trylock()`, `mutex_unlock()`, `mutex_destroy()`
 public procedure mutex_lock(atom mtx)
 	machine_proc(M_MUTEX_LOCK, mtx)
 end procedure
@@ -697,58 +726,72 @@ end procedure
 -- Destroy mutex handle `mtx` and release its OS synchronization primitive.
 --
 -- **Parameters:**
--- - `mtx`: an atom, mutex handle returned by `mutex_create`.
+-- - `mtx` (`atom`): Mutex handle returned by `mutex_create()`.
+--
+-- > [!WARNING]
+-- > Ensure `mtx` is unlocked and no thread is waiting on it before calling
+-- > `mutex_destroy()`.
 --
 -- **See Also:**
--- `mutex_create`
+-- `mutex_create()`, `mutex_unlock()`
 public procedure mutex_destroy(atom mtx)
 	machine_proc(M_MUTEX_DESTROY, mtx)
 end procedure
 
 --****
--- ### Channel Multiplexing
---
+-- ## Channel Multiplexing
 
 --**
 -- Wait on multiple channel receive and/or send operations simultaneously, with optional timeout.
 --
 -- **Parameters:**
--- - `cases`: a sequence of channel operation descriptors. Each element may be:
--- - `ch` (atom) — shorthand for receiving from channel `ch`.
--- - `{ch}` — receive from channel `ch`.
--- - `{SELECT_RECV, ch}` — receive from channel `ch`.
--- - `{SELECT_SEND, ch, value}` — send `value` to channel `ch`.
--- - `timeout_sec`: an atom (default `-1`):
--- - `< 0` — block indefinitely until a case completes or a channel closes.
--- - `= 0` — non-blocking poll (immediately returns `{SELECT_TIMEOUT, 0, 0}` if none ready).
--- - `> 0` — wait up to `timeout_sec` seconds.
+-- - `cases` (`sequence`): Sequence of channel operation descriptors. Each element may be:
+--   - `ch` (`atom`) — shorthand for receiving from channel `ch`.
+--   - `{ch}` — receive from channel `ch`.
+--   - `{SELECT_RECV, ch}` — receive from channel `ch`.
+--   - `{SELECT_SEND, ch, value}` — send `value` to channel `ch`.
+-- - `timeout_sec` (`atom`, default `-1`):
+--   - `< 0` — block indefinitely until a case completes or a channel closes.
+--   - `= 0` — non-blocking poll (immediately returns `{SELECT_TIMEOUT, 0, 0}` if none ready).
+--   - `> 0` — wait up to `timeout_sec` seconds.
 --
 -- **Returns:**
--- A 3-element **sequence**:
+-- `sequence` — A 3-element sequence:
 -- - `{SELECT_RECV, case_index, value}` — received `value` from `cases[case_index]`.
--- - `{SELECT_SEND, case_index, 0}` — sent value to `cases[case_index]`.
--- - `{SELECT_CLOSED, case_index, 0}` — channel at `cases[case_index]` is closed.
+-- - `{SELECT_SEND, case_index, 0}` — sent `value` to `cases[case_index]`.
+-- - `{SELECT_CLOSED, case_index, 0}` — channel at `cases[case_index]` is closed
+--   (and drained for receives).
 -- - `{SELECT_TIMEOUT, 0, 0}` — timed out (or no case ready on poll).
 --
--- **Example 1:**
+-- > [!TIP]
+-- > Pass `{SELECT_RECV, cancel_chan(tok)}` as a case to make any `chan_select()`
+-- > loop immediately interruptible by a cooperative cancellation token — when
+-- > canceled, `chan_select()` reports `SELECT_CLOSED` for that case index.
+--
+-- > [!NOTE]
+-- > `case_index` is 1-based and refers to the position inside `cases`. Keep closed
+-- > channels out of subsequent loop iterations to avoid spinning on `SELECT_CLOSED`.
+--
+-- **Example:**
 -- ```euphoria
+-- include std/thread.e
+--
 -- sequence r = chan_select({{SELECT_RECV, ch1}, {SELECT_RECV, ch2}}, 0.25)
 -- if r[1] = SELECT_RECV then
---     printf(1, "Case %d delivered %v\n", {r[2], r[3]})
+--     printf(1, "Case %d delivered a value\n", {r[2]})
 -- elsif r[1] = SELECT_TIMEOUT then
 --     puts(1, "Timed out waiting for channels\n")
 -- end if
 -- ```
 --
 -- **See Also:**
--- `chan_create`, `chan_recv`, `chan_send`, `SELECT_RECV`, `SELECT_SEND`, `SELECT_TIMEOUT`
+-- `chan_create()`, `chan_recv()`, `chan_send()`, `cancel_chan()`, `SELECT_RECV`, `SELECT_SEND`, `SELECT_CLOSED`, `SELECT_TIMEOUT`
 public function chan_select(sequence cases, atom timeout_sec = -1)
 	return machine_func(M_CHAN_SELECT, {cases, timeout_sec})
 end function
 
 --****
--- ### Condition Variables
---
+-- ## Condition Variables
 
 --**
 -- Create a new condition variable handle.
@@ -837,32 +880,37 @@ public procedure cond_destroy(atom cv)
 end procedure
 
 --****
--- ### Zero-Copy Immutable Shared Sequences
---
+-- ## Zero-Copy Immutable Shared Sequences
 
 --**
 -- Freeze any Euphoria sequence (or atom) into an immutable, read-only shared handle.
 --
 -- **Parameters:**
--- - `val`: any Euphoria object to freeze.
+-- - `val` (`object`): Any Euphoria object to freeze (snapshot copied once at freeze time).
 --
 -- **Returns:**
--- An **atom**, handle to the frozen shared structure.
+-- `atom` — Handle to the immutable frozen shared structure.
 --
--- **Comments:**
--- Multiple threads can concurrently inspect lengths (`frozen_len`), individual
--- elements or nested paths (`frozen_at`), and slices (`frozen_slice`) with
--- parallel reader scaling and zero full-sequence copies.
+-- > [!TIP]
+-- > Multiple reader threads can concurrently inspect lengths (`frozen_len()`),
+-- > individual elements or nested paths (`frozen_at()`), and slices (`frozen_slice()`)
+-- > with parallel reader scaling and **zero** full-sequence copies — ideal for
+-- > lookup tables, configuration trees, or read-only datasets shared across workers.
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Call `frozen_destroy()` only after all reader threads have finished using `fz`.
+--
+-- **Example:**
 -- ```euphoria
+-- include std/thread.e
+--
 -- atom fz = shared_freeze({10, 20, {30, 31}, 40})
 -- integer v = frozen_at(fz, {3, 2}) -- 31
 -- frozen_destroy(fz)
 -- ```
 --
 -- **See Also:**
--- `frozen_len`, `frozen_at`, `frozen_slice`, `frozen_get`, `frozen_destroy`
+-- `frozen_len()`, `frozen_at()`, `frozen_slice()`, `frozen_get()`, `frozen_destroy()`, `shared_create()`
 public function shared_freeze(object val)
 	return machine_func(M_SHARED_FREEZE, val)
 end function
@@ -944,8 +992,7 @@ public procedure frozen_destroy(atom fz)
 end procedure
 
 --****
--- ### Thread Pool
---
+-- ## Thread Pool
 
 procedure pool_worker_loop(atom job_ch)
 	while 1 do
@@ -977,18 +1024,30 @@ constant POOL_WORKER_RID = routine_id("pool_worker_loop")
 -- Create a reusable pool of OS worker threads.
 --
 -- **Parameters:**
--- - `num_workers`: an integer number of worker threads (default `0` uses `thread_cpu_count`).
--- - `queue_cap`: an integer capacity of the internal buffered job queue
--- 		  (default `0` uses `num_workers * 4`).
+-- - `num_workers` (`integer`, default `0`): Number of worker threads (`0` uses
+--   `thread_cpu_count()`).
+-- - `queue_cap` (`integer`, default `0`): Capacity of the internal buffered job
+--   queue (`0` uses `num_workers * 4`).
 --
 -- **Returns:**
--- A **sequence**, opaque thread pool handle to pass to `pool_*` routines.
+-- `sequence` — Opaque thread pool handle `{job_ch, workers}` to pass to `pool_*`
+-- routines.
 --
--- **Comments:**
--- Always call `pool_shutdown` when finished to drain remaining jobs and join all workers.
+-- > [!IMPORTANT]
+-- > Always call `pool_shutdown()` when finished to drain all queued jobs, join
+-- > every worker thread, and release internal channel handles.
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Pool workers execute `call_func()` / `call_proc()` directly. If a submitted
+-- > job raises an uncaught runtime error under `THREAD_CRASH_ISOLATE`, that worker
+-- > exits without replying on its future channel (so `pool_await()` would wait
+-- > indefinitely). Return explicit status tuples or wrap fallible jobs with
+-- > `try_call()` from `std/try.e`.
+--
+-- **Example:**
 -- ```euphoria
+-- include std/thread.e
+--
 -- function triple(integer x)
 --     return x * 3
 -- end function
@@ -999,7 +1058,7 @@ constant POOL_WORKER_RID = routine_id("pool_worker_loop")
 -- ```
 --
 -- **See Also:**
--- `pool_size`, `pool_submit`, `pool_submit_proc`, `pool_await`, `pool_map`, `pool_shutdown`
+-- `pool_size()`, `pool_submit()`, `pool_submit_proc()`, `pool_await()`, `pool_map()`, `pool_shutdown()`, `std/parallel.e`, `std/try.e`
 public function pool_create(integer num_workers = 0, integer queue_cap = 0)
 	if num_workers <= 0 then
 		num_workers = thread_cpu_count()
@@ -1137,10 +1196,16 @@ end function
 -- Gracefully shut down `pool`, draining all queued jobs and joining every worker thread.
 --
 -- **Parameters:**
--- - `pool`: a sequence handle returned by `pool_create`.
+-- - `pool` (`sequence`): Pool handle returned by `pool_create()`.
+--
+-- > [!IMPORTANT]
+-- > Always call `pool_shutdown()` once no more jobs will be submitted; it closes
+-- > the job queue, waits for all queued jobs to finish, joins every worker OS
+-- > thread, and destroys the internal job channel. Do not call `pool_submit()`
+-- > or `pool_shutdown()` again on the same pool afterwards.
 --
 -- **See Also:**
--- `pool_create`
+-- `pool_create()`, `pool_submit()`, `pool_map()`
 public procedure pool_shutdown(sequence pool)
 	atom job_ch = pool[1]
 	sequence workers = pool[2]
@@ -1153,8 +1218,7 @@ public procedure pool_shutdown(sequence pool)
 end procedure
 
 --****
--- ### Cooperative Cancellation Tokens
---
+-- ## Cooperative Cancellation Tokens
 
 integer g_cancel_timer_inited = 0
 integer g_cancel_timer_mode = 0 -- 0 = time(), 1 = POSIX clock_gettime(CLOCK_MONOTONIC), 2 = Win32 GetTickCount64
@@ -1203,16 +1267,33 @@ function cancel_now()
 end function
 
 --**
--- Create a lightweight cooperative cancellation token integrated with `chan_select`.
+-- Create a lightweight cooperative cancellation token integrated with `chan_select()`.
 --
 -- **Parameters:**
--- - `timeout_sec`: optional deadline in seconds (default `-1` = no deadline).
+-- - `timeout_sec` (`atom`, default `-1`): Optional deadline in seconds (`< 0` means
+--   no automatic deadline). Uses monotonic clocks (`clock_gettime(CLOCK_MONOTONIC)`
+--   on POSIX, `GetTickCount64` on Windows, falling back to `time()`).
 --
 -- **Returns:**
--- A **sequence** token handle `{channel, flag, deadline}`.
+-- `sequence` — Opaque token handle `{channel, flag, deadline}`.
+--
+-- > [!NOTE]
+-- > Cancellation is **cooperative**: workers are never forcibly killed. Poll
+-- > `cancel_is_set(tok)` periodically, block with `cancel_wait(tok)`, or include
+-- > `{SELECT_RECV, cancel_chan(tok)}` in `chan_select()`.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/thread.e
+--
+-- sequence tok = cancel_create(5.0)
+-- -- Inside worker loop: if cancel_is_set(tok) then exit end if
+-- cancel_fire(tok)
+-- cancel_destroy(tok)
+-- ```
 --
 -- **See Also:**
--- `cancel_fire`, `cancel_is_set`, `cancel_chan`, `cancel_wait`, `cancel_destroy`
+-- `cancel_fire()`, `cancel_is_set()`, `cancel_chan()`, `cancel_wait()`, `cancel_destroy()`, `chan_select()`
 public function cancel_create(atom timeout_sec = -1)
 	atom ch = chan_create(0)
 	atom flag = shared_create(0)
@@ -1309,18 +1390,24 @@ public function cancel_wait(sequence tok, atom timeout_sec = -1)
 end function
 
 --**
--- Destroy internal handles owned by `tok`. Call only after all waiters have exited.
+-- Destroy internal handles owned by `tok`.
 --
 -- **Parameters:**
--- - `tok`: a token handle returned by `cancel_create`.
+-- - `tok` (`sequence`): Token handle returned by `cancel_create()`.
+--
+-- > [!WARNING]
+-- > Call `cancel_destroy()` only after all threads calling `cancel_wait()`,
+-- > `cancel_is_set()`, or `chan_select()` on `cancel_chan(tok)` have exited.
+--
+-- **See Also:**
+-- `cancel_create()`, `cancel_fire()`
 public procedure cancel_destroy(sequence tok)
 	chan_destroy(tok[1])
 	shared_destroy(tok[2])
 end procedure
 
 --****
--- ### Thread Introspection & Diagnostics
---
+-- ## Thread Introspection & Diagnostics
 
 function status_label(integer st)
 	if st = THREAD_SUSPENDED then
@@ -1340,7 +1427,17 @@ end function
 -- and any captured runtime error message.
 --
 -- **Returns:**
--- A formatted **sequence** (string) suitable for printing or logging.
+-- `sequence` — Formatted multi-line string suitable for printing or logging.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/thread.e
+--
+-- puts(1, thread_dump())
+-- ```
+--
+-- **See Also:**
+-- `thread_list()`, `thread_status()`, `thread_error()`, `thread_self()`
 public function thread_dump()
 	sequence tids = thread_list()
 	atom self_id = thread_self()

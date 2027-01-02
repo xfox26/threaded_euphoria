@@ -1,3 +1,22 @@
+--****
+-- # Floating-Point Environment
+--
+-- Inspect, clear, and raise IEEE-754 floating-point exception status flags.
+-- Under Euphoria MT, operations delegate directly to the built-in C runtime
+-- (`M_FENV = 357`) instead of dynamically loading `libm`/MSVCRT.
+--
+-- - **Namespace:** `fenv` (default file namespace)
+-- - **Include:** `include std/fenv.e`
+-- - **Thread-Safety:** Isolated per thread (floating-point exception flags are thread-local)
+-- - **Platforms:** Linux, Windows
+--
+-- > [!NOTE]
+-- > IEEE-754 floating-point environment state (exception flags and hardware rounding
+-- > modes) is **per-thread**. Clearing, raising, or testing flags in one OS thread
+-- > never affects another thread. Floating-point precision also varies by architecture:
+-- > 64-bit x86-64 uses 80-bit x87 extended precision (`long double`), 32-bit builds
+-- > use 64-bit IEEE-754 `double`, and ARM64 uses `double`/`binary128` depending on ABI.
+
 include std/dll.e
 include std/utils.e
 
@@ -16,6 +35,17 @@ elsedef
 	constant fetestexcept = iff(wine, -1, define_c_func(libm, "fetestexcept", {C_INT}, C_INT))
 end ifdef
 
+--****
+-- ## Types and Exception Flag Constants
+
+--**
+-- Type validating a sequence of floating-point exception flag characters.
+--
+-- Each element must be one of `'u'` (`FE_UNDERFLOW`), `'o'` (`FE_OVERFLOW`),
+-- `'z'` (`FE_DIVBYZERO`), `'e'` (`FE_INEXACT`), or `'i'` (`FE_INVALID`).
+--
+-- **See Also:**
+-- `FE_ALL_EXCEPT`, `clear()`, `raise()`, `test()`
 public type fexcept_t(object s)
     if atom(s) then
     	return 0
@@ -29,11 +59,19 @@ public type fexcept_t(object s)
     return 1
 end type
 
+--**
+-- Inexact result exception flag (`'e'`). Also groups `FE_DIVBYZERO`, `FE_UNDERFLOW`,
+-- `FE_OVERFLOW`, `FE_INVALID`, and `FE_ALL_EXCEPT`.
 public constant FE_INEXACT = 'e',
+	--** Division by zero exception flag (`'z'`).
 	 FE_DIVBYZERO = 'z',
+	--** Floating-point underflow exception flag (`'u'`).
 	 FE_UNDERFLOW = 'u',
+	--** Floating-point overflow exception flag (`'o'`).
 	 FE_OVERFLOW  = 'o',
+	--** Invalid floating-point operation exception flag (`'i'`).
 	 FE_INVALID   = 'i',
+	--** Sequence containing all five standard exception flags (`"eiouz"`).
 	 FE_ALL_EXCEPT = "eiouz"
 
 ifdef EUMT then
@@ -102,8 +140,28 @@ function c_to_e(integer ce)
 	return ee
 end function
 
--- clears a single exception or a sequence 
--- of exceptions
+--****
+-- ## Routines
+
+--**
+-- Clear one or more floating-point exception flags for the calling thread.
+--
+-- **Parameters:**
+-- - `e_p` (`object`): A single `FE_*` character constant (e.g. `FE_OVERFLOW`) or
+--   a `fexcept_t` sequence of flags (e.g. `FE_ALL_EXCEPT`).
+--
+-- **Returns:**
+-- `integer` — `0` on success, or non-zero (`-1` if unavailable on legacy fallback builds).
+--
+-- **Example:**
+-- ```euphoria
+-- include std/fenv.e
+--
+-- fenv:clear(FE_ALL_EXCEPT)
+-- ```
+--
+-- **See Also:**
+-- `raise()`, `test()`, `FE_ALL_EXCEPT`, `std/scinot.e`
 public function clear(object e_p)
 	fexcept_t ee
 	if integer(e_p) then
@@ -122,6 +180,24 @@ public function clear(object e_p)
 	end ifdef
 end function
 
+--**
+-- Raise one or more floating-point exception flags for the calling thread.
+--
+-- **Parameters:**
+-- - `e_p` (`object`): A single `FE_*` character constant or a `fexcept_t` sequence of flags.
+--
+-- **Returns:**
+-- `integer` — `0` on success, or non-zero (`-1` if unavailable on legacy fallback builds).
+--
+-- **Example:**
+-- ```euphoria
+-- include std/fenv.e
+--
+-- fenv:raise(FE_OVERFLOW)
+-- ```
+--
+-- **See Also:**
+-- `clear()`, `test()`, `FE_ALL_EXCEPT`, `std/scinot.e`
 public function raise(object e_p)
 	fexcept_t ee
 	if integer(e_p) then
@@ -140,6 +216,29 @@ public function raise(object e_p)
 end function
 
 
+--**
+-- Test which of the specified floating-point exception flags are currently set
+-- in the calling thread.
+--
+-- **Parameters:**
+-- - `e_p` (`object`): A single `FE_*` character constant or a `fexcept_t` sequence of flags.
+--
+-- **Returns:**
+-- `object` — If `e_p` is an `integer`, returns the raw C bitmask (`integer`, `0` if
+-- unset, non-zero if set). If `e_p` is a `sequence`, returns a `sequence` of the
+-- `FE_*` flag characters that are currently set.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/fenv.e
+--
+-- fenv:clear(FE_ALL_EXCEPT)
+-- fenv:raise(FE_INEXACT)
+-- sequence active = fenv:test(FE_ALL_EXCEPT) -- "e"
+-- ```
+--
+-- **See Also:**
+-- `clear()`, `raise()`, `FE_ALL_EXCEPT`, `fexcept_t`
 public function test(object e_p)
 	fexcept_t ee
 	if integer(e_p) then

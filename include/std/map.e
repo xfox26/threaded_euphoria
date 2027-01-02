@@ -1,45 +1,43 @@
 --****
--- ## Map (Hash Table)
+-- # Map (Hash Table)
 --
+-- Fast open-addressing hash table mapping arbitrary Euphoria keys to arbitrary values.
 --
--- A **map** is a special array, often called an associative array or dictionary;
--- in a map the data **values** (any Euphoria object) are indexed by **keys** (also any Euphoria object).
+-- - **Namespace:** `map`
+-- - **Include:** `include std/map.e`
+-- - **Thread-Safety:** Isolated per thread (`eumem`-backed handle)
 --
--- When programming think in terms of *key:value* pairs.
--- For example we can code things like this:
+-- > [!WARNING]
+-- > `map` handles are indices into the calling thread's private `eumem:ram_space`
+-- > heap. **Never** pass or return a `std/map.e` handle across OS threads
+-- > (`thread_create()`, `chan_send()`, `try_call()`). To share a map across OS
+-- > threads, use `std/syncmap.e` (`namespace syncmap`), or serialize to a plain
+-- > sequence with `pairs()` and rebuild via `new_from_kvpairs()`.
+--
+-- > [!IMPORTANT]
+-- > Because `new()` attaches an automatic `delete_routine` via `eumem:malloc()`,
+-- > variables storing a `map` must be declared as `map`, `atom`, or `object` —
+-- > **not** `integer`. Resources are released automatically when the handle's
+-- > reference count drops to zero or when passed to built-in `delete()`.
+--
+-- A **map** is an associative array (dictionary) where **values** (any Euphoria
+-- object) are indexed by unique **keys** (any Euphoria object):
+--
 -- ```euphoria
---    custrec = new() -- Create a new map
---    put(custrec, "Name", "Joe Blow")
---    put(custrec, "Address", "555 High Street")
---    put(custrec, "Phone", 555675632)
--- ```
--- This creates three elements in the map, and they are indexed by `"Name"`,
--- `"Address"` and `"Phone"`, meaning that to get the data associated with those
--- keys we can code:
--- ```euphoria
---    object data = get(custrec, "Phone")
---    -- data now set to 555675632
+-- include std/map.e
+--
+-- map custrec = new()
+-- put(custrec, "Name", "Joe Blow")
+-- put(custrec, "Address", "555 High Street")
+-- put(custrec, "Phone", 555675632)
+--
+-- object data = get(custrec, "Phone") -- 555675632
 -- ```
 --
--- Note that *only one instance of a given key* can exist in a given map, meaning
--- for example, we could not have two separate `"Name"` values in the above `custrec`
--- map.
---
--- Maps automatically grow to accommodate all the elements placed into it.
---
--- Associative arrays can be implemented in many different ways, depending
--- on what efficiency trade-offs have been made. This implementation allows
--- you to specify how many items you expect the map to hold, or simply start
--- with the default size.
---
--- As the number of items in the map grows, the map may increase its size
--- to accommodate larger numbers of items.
---
--- **Thread Safety:** `std/map.e` is **not thread-safe** and is intended for
--- single-threaded use (or thread-local maps) with O(1) hash table lookups and
--- automatic cleanup via reference counting. For maps shared concurrently across
--- OS threads without manual locking, use `std/syncmap.e` (`namespace syncmap`).
---
+-- Maps grow and rehash dynamically as entries are added. (Legacy `threshold()`,
+-- `type_of()`, and `optimize()` remain as compatibility stubs/wrappers; the
+-- current implementation uses a single dynamically resized hash table without
+-- a `LARGE_MAP` split.)
 
 namespace map
 
@@ -77,16 +75,24 @@ constant type_is_map   = "Eu:StdMap"
 
 
 --****
--- ### Operation Codes for Put
+-- ## Operation Codes for `put()`
 
 public enum
+	--** Replace any existing value at `key`, or insert a new entry.
 	PUT,
+	--** Add `val` to the existing value (or insert `val` if absent).
 	ADD,
+	--** Subtract `val` from the existing value (or insert `val` if absent).
 	SUBTRACT,
+	--** Multiply the existing value by `val` (crashes if `key` is absent).
 	MULTIPLY,
+	--** Divide the existing value by `val` (crashes if `key` is absent).
 	DIVIDE,
+	--** Append `val` as a single element to the existing sequence (or insert `{val}` if absent).
 	APPEND,
+	--** Concatenate `val` onto the existing value using `&` (or insert `val` if absent).
 	CONCAT,
+	--** Insert `val` only if `key` is absent; leave existing value unchanged.
 	LEAVE
 
 enum type EMPTY_KEY
@@ -509,13 +515,19 @@ public function get( map the_map_p, object key, object default = 0 )
 end function
 
 --**
--- returns the value given a nested key.
+-- Return the value located by traversing a sequence of nested maps.
 --
--- **Comments:**
--- Returns the value that corresponds to the object `the_keys_p` in the nested map
--- the_map_p.  `the_keys_p` is a sequence of keys.  If any key is not in the map, the
--- object default_value_p is returned instead.
+-- **Parameters:**
+-- - `the_map_p` (`map`): Root map to traverse.
+-- - `the_keys_p` (`sequence`): Sequence of keys defining the path through nested maps.
+-- - `default_value_p` (`object`, default `0`): Value returned if any intermediate
+--   entry is missing/not a map, or if the final key is absent.
 --
+-- **Returns:**
+-- `object` — Value at the nested key path, or `default_value_p`.
+--
+-- **See Also:**
+-- `get()`, `nested_put()`, `has()`
 public function nested_get( map the_map_p, sequence the_keys_p, object default_value_p = 0)
 	for i = 1 to length( the_keys_p ) - 1 do
 		object val_ = get( the_map_p, the_keys_p[1], 0 )
@@ -791,13 +803,23 @@ public function size( map the_map_p )
 	return eumem:ram_space[the_map_p][MAP_SIZE]
 end function
 
+--****
+-- ## Statistics Index Constants
+
 public enum
+	--** Slot array capacity (note: currently set to `length(slots)` rather than entry count).
 	NUM_ENTRIES,
+	--** Number of unique hash codes currently in use.
 	NUM_IN_USE,
+	--** Number of hash buckets (currently equal to `NUM_IN_USE`).
 	NUM_BUCKETS,
+	--** Size of largest bucket (`1` if non-empty, `0` if empty).
 	LARGEST_BUCKET,
+	--** Size of smallest bucket (`1` if non-empty, `0` if empty).
 	SMALLEST_BUCKET,
+	--** Average bucket size (`1` if non-empty, `0` if empty).
 	AVERAGE_BUCKET,
+	--** Standard deviation of bucket sizes (`0` in open-addressing implementation).
 	STDEV_BUCKET
 
 --**
@@ -1092,22 +1114,18 @@ end procedure
 --
 -- **Example 1:**
 -- ```euphoria
+-- include std/map.e
 -- include std/error.e
 --
--- object loaded
--- map AppOptions
--- sequence SavedMap = "c:\\myapp\\options.txt"
---
--- loaded = load_map(SavedMap)
+-- sequence saved_map = "options.txt"
+-- object loaded = load_map(saved_map)
 -- if equal(loaded, -1) then
---     crash("Map '%s' failed to open", SavedMap)
--- end iF
+--     crash("Map '%s' failed to open", saved_map)
+-- end if
 --
--- -- By now we know that it was loaded and a new map created,
--- -- so we can assign it to a 'map' variable.
--- AppOptions = loaded
--- if get(AppOptions, "verbose", 1) = 3 then
---     ShowIntructions()
+-- map app_options = loaded
+-- if get(app_options, "verbose", 1) = 3 then
+--     -- verbose mode enabled
 -- end if
 -- ```
 --
@@ -1298,8 +1316,13 @@ public function load_map(object input_file_name)
 	return new_map
 end function
 
+--****
+-- ## Serialization Mode Constants
+
 public enum
+	--** Human-readable `key = value` text format.
 	SM_TEXT,
+	--** Compact binary format written via `std/serialize.e`.
 	SM_RAW
 
 --**
@@ -1321,32 +1344,34 @@ public enum
 -- to that file and not close it. Otherwise, the named file will be created and
 -- closed by this routine.
 --
--- The SM_TEXT type saves the map keys and values in a text format which can
--- be read and edited by standard text editor. Each entry in the map is saved as
--- a KEY/VALUE pair in the form \\
--- {{{
+-- The `SM_TEXT` type saves the map keys and values in a text format which can
+-- be read and edited by a standard text editor. Each entry in the map is saved as
+-- a KEY/VALUE pair in the form:
+--
+-- ```text
 -- key = value
--- }}}
+-- ```
+--
 -- Note that if the 'key' value is a normal string value, it can be enclosed in
 -- double quotes. If it is not thus quoted, the first character of the key
--- determines its Euphoria value type. A dash or digit implies an atom, an left-brace
+-- determines its Euphoria value type. A dash or digit implies an atom, a left-brace
 -- implies a sequence, an alphabetic character implies a text string that extends to the
--- next equal '=' symbol, and anything else is ignored.
+-- next equal `'='` symbol, and anything else is ignored.
 --
 -- Note that if a line contains a double-dash, then all text from the double-dash
 -- to the end of the line will be ignored. This is so you can optionally add
 -- comments to the saved map. Also, any blank lines are ignored too.
 --
--- All text after the '=' symbol is assumed to be the map item's value data.
+-- All text after the `'='` symbol is assumed to be the map item's value data.
 --
 -- Because some map data can be rather long, it is possible to split the text into
--- multiple lines, which will be considered by `load_map` as a single *logical*
--- line. If an line ends with a comma (,) or a dollar sign ($), then the next actual
+-- multiple lines, which will be considered by `load_map()` as a single *logical*
+-- line. If a line ends with a comma (`,`) or a dollar sign (`$`), then the next actual
 -- line is appended to the end of it. After all these physical lines have been
 -- joined into one logical line, all combinations of `",$"` and `,$` are removed.
 --
 -- For example:
--- {{{
+-- ```text
 -- one = {"first",
 --        "second",
 --        "third",
@@ -1358,33 +1383,33 @@ public enum
 -- third = {"first",
 --        "second",
 --        "third"}
--- }}}
--- is equivalent to
--- {{{
+-- ```
+-- is equivalent to:
+-- ```text
 -- one = {"first","second","third"}
 -- second = "A long text line that has been split into three lines"
 -- third = {"first","second","third"}
--- }}}
+-- ```
 --
--- The SM_RAW type saves the map in an efficient manner. It is generally smaller
+-- The `SM_RAW` type saves the map in an efficient manner. It is generally smaller
 -- than the text format and is faster to process, but it is not human readable and
--- standard text editors can not be used to edit it. In this format, the file will
+-- standard text editors cannot be used to edit it. In this format, the file will
 -- contain three serialized sequences:
--- - Header sequence: {integer:format version, string: date and time of save (YYMMDDhhmmss),
---                     sequence: euphoria version {major, minor, revision, patch}}
--- - Keys. A list of all the keys
--- - Values. A list of the corresponding values for the keys.
+-- - Header sequence: `{2, "YYYYMMDDHHMMSS", version_string}`
+-- - Keys: a list of all the keys
+-- - Values: a list of the corresponding values for the keys.
 --
 -- **Example 1:**
 -- ```euphoria
+-- include std/map.e
 -- include std/error.e
 --
--- map AppOptions
--- if save_map(AppOptions, "c:\myapp\options.txt") = -1
+-- map app_options = new()
+-- if save_map(app_options, "options.txt") = -1 then
 --     crash("Failed to save application options")
 -- end if
 --
--- if save_map(AppOptions, "c:\myapp\options.dat", SM_RAW) = -1
+-- if save_map(app_options, "options.dat", SM_RAW) = -1 then
 --     crash("Failed to save application options")
 -- end if
 -- ```
@@ -1587,13 +1612,13 @@ end function
 -- key-value pairs, which are then used to create the map.
 --
 -- **Example 1:**
--- Given that a file called "xyz.config" contains the lines ...
--- {{{
--- 	application = Euphoria,
--- 	version     = 4.0,
--- 	genre       = "programming language",
--- 	crc         = 4F71AE10
--- }}}
+-- Given that a file called `"xyz.config"` contains the lines:
+-- ```text
+-- application = Euphoria,
+-- version     = 1.0,
+-- genre       = "programming language",
+-- crc         = 4F71AE10
+-- ```
 --
 -- ```euphoria
 -- map m1 = new_from_string( read_file("xyz.config", TEXT_MODE))
@@ -1629,19 +1654,15 @@ end function
 -- was returned by the user routine to abort the `for_each` process.
 --
 -- **Comments:**
--- - The user defined routine is a function that must accept four parameters.
--- ## Object: an Item Key
--- ## Object: an Item Value
--- ` Object: The `user_data` value. This is never used by `for_each## itself,
--- merely passed to the user routine.
--- ## Integer: Progress code.
--- *** The `abs` value of the progress code is the ordinal call number. That
--- is 1 means the first call, 2 means the second call, etc ...
--- *** If the progress code is negative, it is also the last call to the routine.
--- *** If the progress code is zero, it means that the map is empty and thus the
--- item key and value cannot be used.
--- *** **note** that if `signal_boundary` is zero, the Progress Code is never
---     less than 1.
+-- - The user-defined routine is a function that must accept four parameters:
+--   1. `object`: item key
+--   2. `object`: item value
+--   3. `object`: `user_data` value (passed through unchanged by `for_each()`)
+--   4. `integer`: progress code:
+--      - `abs(progress_code)` is the 1-based ordinal call number.
+--      - If negative, it is the last call to the routine.
+--      - If zero, the map is empty (only sent when `signal_boundary != 0`).
+--      - When `signal_boundary = 0`, the progress code is always `>= 1`.
 -- - The user routine must return 0 to get the next map item. Anything else will
 -- cause `for_each` to stop running, and is returned to whatever called
 -- `for_each`.
@@ -1690,24 +1711,26 @@ end function
 -- map:for_each(m1, routine_id("Process_B"), "List of Items", 1)
 -- ```
 --
--- The output from the first call could be...
--- {{{
+-- The output from the first call could be:
+-- ```text
 -- application = Euphoria
 -- version = 4.0
 -- genre = programming language
 -- crc = 4F71AE10
--- }}}
+-- ```
 --
--- The output from the second call should be...
--- {{{
+-- The output from the second call should be:
+-- ```text
 -- ---List of Items---
 -- 1: application     = Euphoria
 -- 2: crc             = 4F71AE10
 -- 3: genre           = programming language
 -- 4: version         = 4.0
 -- -------------------
--- }}}
+-- ```
 --
+-- **See Also:**
+-- `pairs()`, `keys()`, `values()`
 public function for_each(map source_map, integer user_rid, object user_data = 0, 
 			integer in_sorted_order = 0, integer signal_boundary = 0)
 	sequence lKV

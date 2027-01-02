@@ -1,8 +1,14 @@
 --****
--- ## File System
+-- # File System
 --
--- Cross platform file operations for Euphoria
+-- Cross-platform directory traversal, path manipulation, file metadata, and
+-- filesystem utility routines.
 --
+-- - **Namespace:** `filesys`
+-- - **Include:** `include std/filesys.e`
+-- - **Thread-Safety:** Thread-safe (stateless OS calls; note `chdir()` affects
+--   the **process-global** working directory across all OS threads)
+-- - **Platforms:** Linux, Windows, macOS, BSD
 
 namespace filesys
 
@@ -112,20 +118,9 @@ end ifdef
 -- public constant SLASHES
 -- ```
 --
--- Current platform's possible path separators. This is slightly different
--- in that on *Windows* the path separators variable contains
--- `~\~\` as well as `:` and `/` as newer *Windows* versions support
--- `/` as a path separator. On *Unix* systems, it only contains `/`.
-
---****
--- ```euphoria
--- public constant SLASHES
--- ```
---
--- Current platform's possible path separators. This is slightly different
--- in that on *Windows* the path separators variable contains
--- `~\~\` as well as `:` and `/` as newer *Windows* versions support
--- `/` as a path separator. On *Unix* systems, it only contains `/`.
+-- Current platform's possible path separators. On *Windows*, this contains
+-- `\\`, `:`, and `/` (since Windows accepts `/` as a path separator). On
+-- *Unix*, it only contains `/`.
 
 --****
 -- ```euphoria
@@ -186,11 +181,16 @@ elsifdef WINDOWS then
 	public constant SHARED_LIB_EXT = "dll"
 end ifdef
 
+--**
+-- Portable logical newline character (`'\n'`). When text lines are read, the
+-- platform's `EOLSEP` sequence is normalized to `EOL`.
 public constant EOL = '\n'
 
 --****
--- ### Directory Handling
+-- ## Directory Handling
 
+--**
+-- Entry field indices for sequences returned by `dir()`.
 public enum 
 	D_NAME,
 	D_ATTRIBUTES,
@@ -205,20 +205,10 @@ public enum
 	D_ALTNAME
 
 
---****
--- ```euphoria
--- public constant W_BAD_PATH
--- ```
---
--- Bad path error code. See `walk_dir`
-
---****
--- ```euphoria
--- public constant W_SKIP_DIRECTORY
--- ```
-
-
-
+--**
+-- Sentinel constants used by `walk_dir()` visitor callbacks:
+-- - `W_BAD_PATH`: Bad path error code.
+-- - `W_SKIP_DIRECTORY`: Return from a visitor callback to skip descending into a directory.
 public constant 
 	W_BAD_PATH = -1, -- error code
 	W_SKIP_DIRECTORY = -975864
@@ -283,37 +273,34 @@ end function
 --
 -- The attributes element is a string sequence containing characters chosen from:
 --
--- || Attribute || Description ||
--- | 'd'         | directory
--- | 'r'         | read only file
--- | 'h'         | hidden file
--- | 's'         | system file
--- | 'v'         | volume-id entry
--- | 'a'         | archive file
--- | 'c'         | compressed file
--- | 'e'         | encrypted file
--- | 'N'         | not indexed
--- | 'D'         | a device name
--- | 'O'         | offline
--- | 'R'         | reparse point or symbolic link
--- | 'S'         | sparse file
--- | 'T'         | temporary file
--- | 'V'         | virtual file
+-- | Attribute | Description |
+-- | :--- | :--- |
+-- | `'d'` | directory |
+-- | `'r'` | read-only file |
+-- | `'h'` | hidden file |
+-- | `'s'` | system file |
+-- | `'v'` | volume-id entry |
+-- | `'a'` | archive file |
+-- | `'c'` | compressed file |
+-- | `'e'` | encrypted file |
+-- | `'N'` | not indexed |
+-- | `'D'` | device name |
+-- | `'O'` | offline |
+-- | `'R'` | reparse point or symbolic link |
+-- | `'S'` | sparse file |
+-- | `'T'` | temporary file |
+-- | `'V'` | virtual file |
 --
--- A normal file without special attributes would just have an empty string, `""`, in this field.
+-- A normal file without special attributes has `""` in this field.
 --
--- The top level directory ( therefore c:\ does not have "." or ".." entries).
---
--- This function is often used just to test if a file or directory exists.
---
--- Under *Windows*, the argument can have a long file or directory name anywhere in
--- the path.
---
--- Under *Unix*, the only attribute currently available is `'d'` and the milliseconds
--- are always zero.
---
--- *Windows*: The file name returned in `[D_NAME]` will be a long file name. If `[D_ALTNAME]`
--- is not zero, it contains the 'short' name of the file.
+-- > [!NOTE]
+-- > **Platform differences:**
+-- > - On *Windows*, `[D_NAME]` is the long filename, `[D_ALTNAME]` holds the
+-- >   8.3 short name when available, root directories (e.g., `C:\`) omit `.`
+-- >   and `..`, and wildcards are resolved by the OS.
+-- > - On *Unix*, `'d'` is the **only** attribute populated, `[D_MILLISECOND]`
+-- >   is always `0`, and `*`/`?` wildcards are expanded in Euphoria using
+-- >   `std/wildcard.e`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -678,6 +665,11 @@ end function
 -- **Comments:**
 -- 		`mode` is ignored on *Windows* platforms.
 --
+-- > [!TIP]
+-- > `mkparent` defaults to `1`, so `create_directory()` creates missing
+-- > intermediate parent directories recursively (like `mkdir -p`). Pass
+-- > `mkparent = 0` to require the parent directory to already exist.
+--
 -- **Example 1:**
 -- ```euphoria
 -- if not create_directory("the_new_folder") then
@@ -880,11 +872,9 @@ end function
 -- clears (deletes) a directory of all files, but retaining sub-directories.
 --
 -- **Parameters:**
--- - `name`: a sequence, the name of the directory whose files you want to remove.
--- - `recurse`: an integer, whether or not to remove files in the
---        directory's sub-directories. If `0` then this function is identical
---        to `remove_directory`. If `1`, then we recursively delete the
---        directory and its contents. Defaults to `1` .
+-- - `path` (`sequence`): Directory whose files should be removed.
+-- - `recurse` (`integer`, default `1`): If `1`, also remove files inside
+--   subdirectories recursively; if `0`, only remove files directly in `path`.
 --
 -- **Returns:**
 --     An **integer**, `0` on failure, otherwise the number of files plus `1` .
@@ -1001,11 +991,9 @@ end function
 -- removes a directory.
 --
 -- **Parameters:**
--- - `name`: a sequence, the name of the directory to remove.
--- - `force`: an integer, if `1` this will also remove files and
---                    sub-directories in the directory. The default is
---                   `0`, which means that it will only remove the
---                   directory if it is already empty.
+-- - `dir_name` (`sequence`): Name of the directory to remove.
+-- - `force` (`integer`, default `0`): If `1`, recursively remove files and
+--   subdirectories inside `dir_name`. If `0`, only succeed when empty.
 --
 -- **Returns:**
 --     An **integer**, `0` on failure, `1` on success.
@@ -1106,8 +1094,10 @@ end function
 
 
 --****
--- ### File Name Parsing
+-- ## File Name Parsing
 
+--**
+-- Element indices for the 5-element sequence returned by `pathinfo()`.
 public enum
 	PATH_DIR,
 	PATH_FILENAME,
@@ -1116,27 +1106,28 @@ public enum
 	PATH_DRIVEID
 
 --**
--- parses a fully qualified pathname.
+-- Parse a pathname into directory, filename, base name, extension, and drive ID.
+--
 -- **Parameters:**
--- - `path`: a sequence, the path to parse
+-- - `path` (`sequence`): Path to parse.
+-- - `std_slash` (`integer`, default `0`): If `0`, directory separators in
+--   `PATH_DIR` are left unchanged. If negative, foreign separators are
+--   converted to the host `SLASH`. If positive, both `'\\'` and `'/'` are
+--   replaced with the character `std_slash`.
 --
 -- **Returns:**
--- 		A **sequence**, of length five. Each of these elements is a string:
--- - The path name. For *Windows* this excludes the drive id.
--- - The full unqualified file name
--- - the file name, without extension
--- - the file extension
--- - the drive id
---
--- **Comments:**
---
--- The host operating system path separator is used in the parsing.
+-- `sequence` — 5-element sequence `{dir, full_name, base_name, ext, drive_id}`:
+-- - `PATH_DIR`: Directory path (on *Windows*, excludes the drive prefix `C:`).
+-- - `PATH_FILENAME`: Full unqualified file name (base + extension).
+-- - `PATH_BASENAME`: File name without extension.
+-- - `PATH_FILEEXT`: File extension without leading dot.
+-- - `PATH_DRIVEID`: Drive letter without `:` on *Windows*, or `""` on *Unix*.
 --
 -- **Example 1:**
 -- ```euphoria
--- -- WINDOWS
--- info = pathinfo("C:\\euphoria\\docs\\readme.txt")
--- -- info is {"C:\\euphoria\\docs", "readme.txt", "readme", "txt", "C"}
+-- -- Windows
+-- sequence info = pathinfo("C:\\euphoria\\docs\\readme.txt")
+-- -- info is {"\\euphoria\\docs", "readme.txt", "readme", "txt", "C"}
 -- ```
 --
 -- **Example 2:**
@@ -1228,19 +1219,20 @@ end function
 --                 any directory name in `path`.
 --
 -- **Returns:**
--- 		A **sequence**, the full file name part of `path`.
+-- `sequence` — The directory name part of `path` (or `"."` if empty and
+-- `pcd` is non-zero).
 --
 -- **Comments:**
 -- The host operating system path separator is used.
 --
 -- **Example 1:**
 -- ```euphoria
--- fname = dirname("/opt/euphoria/docs/readme.txt")
+-- sequence fname = dirname("/opt/euphoria/docs/readme.txt")
 -- -- fname is "/opt/euphoria/docs"
 -- ```
 --
 -- **See Also:**
---   `driveid`, `filename`, `pathinfo`
+--   `driveid()`, `filename()`, `pathname()`, `pathinfo()`
 public function dirname(sequence path, integer pcd = 0)
 	sequence data
 	data = pathinfo(path)
@@ -1253,28 +1245,23 @@ public function dirname(sequence path, integer pcd = 0)
 end function
 
 --**
--- returns the directory name of a fully qualified filename.
+-- Return the canonical directory portion of `path` (without the filename).
+--
+-- Calls `canonical_path(path)` and slices everything before the final `SLASH`.
 --
 -- **Parameters:**
--- - `path`: the path from which to extract information
--- - `pcd`: If not zero and there is no directory name in `path`
---                 then "." is returned. The default (`0`) will just return
---                 any directory name in `path`.
+-- - `path` (`sequence`): Relative or absolute file path.
 --
 -- **Returns:**
--- 		A **sequence**, the full file name part of `path`.
+-- `sequence` — Canonicalized parent directory path.
 --
--- **Comments:**
--- The host operating system path separator is used.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- fname = dirname("/opt/euphoria/docs/readme.txt")
--- -- fname is "/opt/euphoria/docs"
+-- sequence dir_path = pathname("docs/readme.txt")
 -- ```
 --
 -- **See Also:**
---   `driveid`, `filename`, `pathinfo`
+-- `dirname()`, `canonical_path()`, `filename()`, `pathinfo()`
 public function pathname(sequence path)
 	sequence data
 	integer stop
@@ -1500,6 +1487,13 @@ public function absolute_path(sequence filename)
 end function
 
 
+--**
+-- Bitmask flags controlling case normalization and short-name conversion in
+-- `canonical_path()`:
+-- - `AS_IS` (`0`): Leave case unchanged.
+-- - `TO_LOWER` (`1`): Convert unmatched/non-existing portions to lowercase.
+-- - `CORRECT` (`2`): Match on-disk case on case-insensitive filesystems.
+-- - `TO_SHORT` (`4`): Convert existing components to Windows 8.3 short names.
 public enum
 	AS_IS = 0, TO_LOWER = 1, CORRECT = 2, TO_SHORT = 4
 
@@ -1508,6 +1502,12 @@ ifdef WINDOWS then
 	constant system_drive_case = and_bits(and_bits('a',not_bits('A')),starting_current_dir[1]) -- 32 if lower case, 0 if upper case.
 end ifdef
 
+--**
+-- Valid bitmask combination of `AS_IS`, `TO_LOWER`, `CORRECT`, and `TO_SHORT`
+-- accepted by `canonical_path()`.
+--
+-- **Parameters:**
+-- - `x` (`integer`): Flag bitmask value (`AS_IS <= x < 2 * TO_SHORT`).
 public type case_flagset_type(integer x)
 	return x >= AS_IS and x < 2*TO_SHORT
 end type
@@ -1545,8 +1545,12 @@ end type
 -- - `path_in` can be enclosed in quotes, which will be stripped off.
 -- - If `path_in` begins with a tilde `'~'` then that is replaced by the
 --   contents of `$HOME` in *Unix* platforms and `%HOMEDRIVE%%HOMEPATH%` in *Windows*.
--- - In *Windows* all `'/'` characters are replaced by `'\'` characters.
--- - Does not (yet) handle UNC paths or *Unix* links.
+-- - In *Windows*, all `'/'` characters are replaced by `'\'` characters.
+--
+-- > [!NOTE]
+-- > On *Windows*, **UNC paths** (`\\server\share\...`) are preserved without
+-- > prepending a drive letter. On *Unix*, symbolic links are **not** resolved
+-- > (this performs lexical normalization plus optional case/short-name checks).
 --
 --
 -- **Example 1:**
@@ -1944,9 +1948,14 @@ end function
 -- Versioning:
 -- - Added in 4.0.1
 --
--- **See Also:**
---   `split_path`
+-- > [!WARNING]
+-- > On *Unix*, `join_path()` prepends `SLASH` to **every** non-empty segment
+-- > that does not already start with `/`, so `join_path({"a", "b"})` returns
+-- > `"/a/b"` (an absolute path, not `"a/b"`). Passing an empty string `""`
+-- > inside `path_elements` raises a subscript error (`elem[$]`).
 --
+-- **See Also:**
+-- `split_path()`, `pathinfo()`, `canonical_path()`
 public function join_path(sequence path_elements)
 	sequence fname = ""
 
@@ -1974,8 +1983,10 @@ public function join_path(sequence path_elements)
 end function
 
 --****
--- ### File Types
+-- ## File Types
 
+--**
+-- Return codes for `file_type()`.
 public enum
 	FILETYPE_UNDEFINED = -1,
 	FILETYPE_NOT_FOUND,
@@ -2021,26 +2032,33 @@ object dirfil
 end function
 
 --****
--- ### File Handling
---
+-- ## File Handling
 
+--**
+-- Element indices for raw disk geometry sequences returned by `disk_metrics()`.
 public enum
 	SECTORS_PER_CLUSTER,
 	BYTES_PER_SECTOR,
 	NUMBER_OF_FREE_CLUSTERS,
 	TOTAL_NUMBER_OF_CLUSTERS
 
+--**
+-- Element indices for disk space summary sequences returned by `disk_size()`.
 public enum
 	TOTAL_BYTES,
 	FREE_BYTES,
 	USED_BYTES
 
+--**
+-- Element indices for directory summary sequences returned by `dir_size()`.
 public enum
 	COUNT_DIRS,
 	COUNT_FILES,
 	COUNT_SIZE,
 	COUNT_TYPES
 
+--**
+-- Element indices for per-extension entries inside `COUNT_TYPES` from `dir_size()`.
 public enum
 	EXT_NAME,
 	EXT_COUNT,
@@ -2090,7 +2108,7 @@ end function
 -- gets the timestamp of the file.
 --
 -- **Parameters:**
--- - `name`: the filename to get the date of
+-- - `fname` (`sequence`): File path to inspect.
 --
 -- **Returns:**
 --   A valid **datetime type**, representing the files date and time or `-1` if the
@@ -2460,8 +2478,7 @@ end function
 -- - The directory in `$HOME` (`$HOMEDRIVE & $HOMEPATH` in *Windows*)
 -- - The parent directory of the current directory
 -- - The directories returned by `include_paths`
--- - $EUDIR/bin
--- - $EUDIR/docs
+-- - Legacy `$EUDIR/bin` and `$EUDIR/docs` (only when `$EUDIR` is set in the environment)
 -- - $EUDIST/
 -- - $EUDIST/etc
 -- - $EUDIST/data

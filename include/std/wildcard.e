@@ -1,7 +1,11 @@
 --****
--- ## Wildcard Matching
+-- # Wildcard Matching
 --
+-- Simple glob-style string pattern matching using `*` and `?` wildcards.
 --
+-- - **Namespace:** `wildcard`
+-- - **Include:** `include std/wildcard.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless string matching)
 
 namespace wildcard
 
@@ -10,7 +14,7 @@ ifdef not UNIX then
 end ifdef
 
 --****
--- ### Routines
+-- ## Routines
 
 function qmatch(sequence p, sequence s)
 -- find pattern p in string s
@@ -40,52 +44,42 @@ end function
 constant END_MARKER = -1
 
 --**
--- determines whether a string matches a pattern. The pattern may contain `*` and `?` wildcards.
+-- Determine whether a string matches a pattern containing `*` and `?` wildcards.
+--
+-- The `*` wildcard matches zero or more characters, and `?` matches any single character.
+-- There is no escape syntax to match literal `*` or `?` characters.
 --
 -- **Parameters:**
--- - `pattern`: a string, the pattern to match
--- - `string`: the string to be matched against
+-- - `pattern` (`sequence`): Pattern string to match against.
+-- - `string` (`sequence`): Input string to test.
 --
 -- **Returns:**
--- 		An **integer**, TRUE if `string` matches `pattern`, else FALSE.
+-- `integer` — `1` (true) if `string` matches `pattern`, otherwise `0` (false).
 --
--- **Comments:**
+-- > [!WARNING]
+-- > Character comparisons in `is_match()` are **always case-sensitive** on both
+-- > Linux and Windows — unlike native Windows filesystem globs. To perform
+-- > case-insensitive matching (for example, matching `*.EXE` against `app.exe`),
+-- > normalize both arguments with `lower()` or `upper()` from `std/text.e` first.
 --
--- Character comparisons are case sensitive.
--- If you want case insensitive comparisons, pass both `pattern` and `string` through `upper`, or both through `lower`, before calling `is_match`.
+-- > [!TIP]
+-- > To detect a pattern anywhere inside `string`, wrap it with `*`:
+-- > `is_match("*" & pattern & "*", string)`. For literal escaping, character
+-- > classes, alternation, or capture groups, use `std/regex.e` instead.
 --
--- If you want to detect a pattern anywhere within a string, add `*` to each end of the pattern:
---
+-- **Examples:**
 -- ```euphoria
---  i = is_match('*' & pattern & '*', string)
+-- include std/wildcard.e
+-- include std/text.e
+--
+-- integer m1 = is_match("A?B*", "AQBXXYY")           -- 1 (true)
+-- integer m2 = is_match("*xyz*", "AAAbbbxyz")        -- 1 (true)
+-- integer m3 = is_match("A*B*C", "a111b222c")        -- 0 (case mismatch)
+-- integer m4 = is_match(lower("*.TXT"), lower("Note.txt")) -- 1 (true)
 -- ```
---
---  There is currently no way to treat `*` or `?` literally in a pattern.
---
--- **Example 1:**
--- ```euphoria
---  i = is_match("A?B*", "AQBXXYY")
--- -- i is 1 (TRUE)
--- ```
---
--- **Example 2:**
--- ```euphoria
---  i = is_match("*xyz*", "AAAbbbxyz")
--- -- i is 1 (TRUE)
--- ```
---
--- **Example 3:**
--- ```euphoria
---  i = is_match("A*B*C", "a111b222c")
--- -- i is 0 (FALSE) because upper/lower case doesn't match
--- ```
---
--- **Example 4:**
--- `.../euphoria/demo/search.ex`
 --
 -- **See Also:**
--- `upper`, `lower`, `Regular Expressions`
---
+-- `lower()`, `upper()`, `std/text.e`, `std/regex.e`, `match()`, `find()`
 public function is_match(sequence pattern, sequence string)
 	integer p, f, t 
 	sequence match_string

@@ -1,13 +1,31 @@
 --****
--- ## Statistics
+-- # Statistics
 --
+-- Descriptive statistics, central tendency, dispersion, moving averages,
+-- frequency counts, skewness, and kurtosis over numeric sequences.
 --
--- ### Routines
+-- - **Namespace:** `stats`
+-- - **Include:** `include std/stats.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless functions)
+--
+-- > [!NOTE]
+-- > Empty-sequence return values vary by function in `std/stats.e`:
+-- > - `largest()`, `smallest()`, `range()`, `average()`, `stdev()`, `avedev()`,
+-- >   `median()`, `mode()`, `skewness()`, and `movavg()` return `{}`.
+-- > - `sum()` and `count()` return `0`; `geomean()` returns `1`; `harmean()` returns `0`.
+-- > - `raw_frequency({})` returns `{{1, {}}}`.
+-- > - `kurtosis({})` returns `{0}` (and `{1}` when standard deviation is `0`).
+-- >
+-- > For `stdev()` and `avedev()`, the default `population_type` is `ST_SAMPLE`
+-- > (dividing by `N - 1`), **not** `ST_FULLPOP` (dividing by `N`).
 
 namespace stats
 
 include std/sequence.e
 include std/sort.e
+
+--****
+-- ## Routines
 
 
 --**
@@ -64,9 +82,9 @@ end function
 -- - `data_set`: a list of 1 or more numbers among which you want the largest.
 --
 -- **Returns:**
---   An **object**, either of:
--- - an atom (the largest value) if there is at least one atom item in the set\\
--- - `{} `if there *is* no largest value.
+-- `object` — Either:
+-- - `atom`: the largest value if at least one atom is present, or
+-- - `{}` if no atom is present.
 --
 -- **Comments:**
 -- Any `data_set` element which is not an atom is ignored.
@@ -115,9 +133,9 @@ end function
 --             elements are ignored.
 --
 -- **Returns:**
---   An **object**, either of:
--- - an atom (the smallest value) if there is at least one atom item in the set\\
--- - `{} `if there *is* no largest value.
+-- `object` — Either:
+-- - `atom`: the smallest value if at least one atom is present, or
+-- - `{}` if no atom is present.
 --
 -- **Comments:**
 -- Any `data_set` element which is not an atom is ignored.
@@ -209,31 +227,21 @@ public function range(object data_set)
 end function
 
 --****
--- Enums used to influence the results of some of these functions.
+-- ## Option Constants
 
 public enum
---**
--- The supplied data is the entire population.
-   ST_FULLPOP,
-   
---**
--- The supplied data is only a random sample of the population.
-   ST_SAMPLE
+	--** Treat `data_set` as the entire population (divide by `N`).
+	ST_FULLPOP,
+	--** Treat `data_set` as a random sample of a larger population (divide by `N - 1`).
+	ST_SAMPLE
 
-public enum 
---**
--- The supplied data consists of only atoms.
+public enum
+	--** Assume `data_set` contains only atoms (fastest; crashes on sub-sequences).
 	ST_ALLNUM,
-	
---**
--- Any sub-sequences (such as strings) in the supplied data are ignored.
+	--** Ignore sub-sequence elements (such as strings) in `data_set`.
 	ST_IGNSTR,
-	
---**
--- Any sub-sequences (such as strings) in the supplied data are assumed to
--- have the value zero.
+	--** Treat sub-sequence elements (such as strings) as `0`.
 	ST_ZEROSTR,
-	
 	$
    
 function massage(sequence data_set, object subseq_opt)
@@ -250,58 +258,36 @@ function massage(sequence data_set, object subseq_opt)
 end function
 
 --**
--- returns the standard deviation based on the population.
+-- Return the sample (default) or population standard deviation of `data_set`.
 --
 -- **Parameters:**
--- - `data_set`: a list of 1 or more numbers for which you want the estimated standard deviation.
--- - `subseq_opt`: an object. When this is `ST_ALLNUM` (the default) it
---  means that `data_set` is assumed to contain no sub-sequences otherwise this
---  gives instructions about how to treat sub-sequences. See comments for details.
--- - `population_type`: an integer. `ST_SAMPLE` (the default) assumes that `data_set` is a random
--- sample of the total population. `ST_FULLPOP` means that `data_set` is the
--- entire population.
+-- - `data_set` (`sequence`): Numbers to analyze.
+-- - `subseq_opt` (`object`, default `ST_ALLNUM`): How to handle sub-sequences
+--   (`ST_ALLNUM`, `ST_IGNSTR`, or `ST_ZEROSTR`).
+-- - `population_type` (`integer`, default `ST_SAMPLE`): `ST_SAMPLE` divides by
+--   `N - 1` (Bessel's correction for sample standard deviation); `ST_FULLPOP`
+--   divides by `N` (full population standard deviation).
 --
 -- **Returns:**
---    An **atom**, the estimated standard deviation.
---    An empty **sequence** means that there is no meaningful data to calculate from.
+-- `object` — Standard deviation (`atom`), `0` for a 1-element set, or `{}` if empty.
 --
--- **Comments:**
--- `stdev` is a measure of how values are different from the average.
+-- > [!IMPORTANT]
+-- > The default `ST_SAMPLE` computes the **sample** standard deviation (`sqrt(sum((x - mean)^2) / (N - 1))`).
+-- > Pass `ST_FULLPOP` explicitly when `data_set` represents the entire population (`sqrt(sum((x - mean)^2) / N)`).
 --
--- The numbers in `data_set` can either be the entire population of values or
--- just a random subset. You indicate which in the `population_type` parameter. By default
--- `data_set` represents a sample and not the entire population. When using this
--- function with sample data, the result is an *estimated* standard deviation.
---
--- If the data can contain sub-sequences, such as strings, you need to let the
--- the function know about this otherwise it assumes every value in `data_set` is
--- an number. If that is not the case then the function will crash. So it is
--- important that if it can possibly contain sub-sequences that you tell this
--- function what to do with them. Your choices are to ignore them or assume they
--- have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
--- value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
--- contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
---
--- **Note** It is faster if the data only contains numbers.
---
--- The equation for standard deviation is:
--- {{{
--- stdev(X) ==> SQRT(SUM(SQ(X{1..N} - MEAN)) / (N))
--- }}}
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- ? stdev( {4,5,6,7,5,4,3,7} )                             -- Ans: 1.457737974
--- ? stdev( {4,5,6,7,5,4,3,7} ,, ST_FULLPOP)                -- Ans: 1.363589014
--- ? stdev( {4,5,6,7,5,4,3,"text"} , ST_IGNSTR)             -- Ans: 1.345185418
--- ? stdev( {4,5,6,7,5,4,3,"text"}, ST_IGNSTR, ST_FULLPOP ) -- Ans: 1.245399698
--- ? stdev( {4,5,6,7,5,4,3,"text"} , 0)                     -- Ans: 2.121320344
--- ? stdev( {4,5,6,7,5,4,3,"text"}, 0, ST_FULLPOP )         -- Ans: 1.984313483
+-- include std/stats.e
+--
+-- ? stdev({4, 5, 6, 7, 5, 4, 3, 7})                      -- 1.457737974 (sample)
+-- ? stdev({4, 5, 6, 7, 5, 4, 3, 7}, , ST_FULLPOP)        -- 1.363589014 (population)
+-- ? stdev({4, 5, 6, 7, 5, 4, 3, "text"}, ST_IGNSTR)      -- 1.345185418
+-- ? stdev({4, 5, 6, 7, 5, 4, 3, "text"}, ST_IGNSTR, ST_FULLPOP) -- 1.245399698
+-- ? stdev({4, 5, 6, 7, 5, 4, 3, "text"}, ST_ZEROSTR)     -- 2.121320344
 -- ```
 --
 -- **See Also:**
---   `average`, `avedev`
---
+-- `average()`, `avedev()`, `ST_SAMPLE`, `ST_FULLPOP`, `ST_IGNSTR`, `ST_ZEROSTR`
 public function stdev(sequence data_set, object subseq_opt = ST_ALLNUM, integer population_type = ST_SAMPLE)
 	atom lSum
 	atom lMean
@@ -349,54 +335,28 @@ end function
 -- entire population.
 --
 -- **Returns:**
---    An **atom** , the deviation from the mean.\\
---    An empty **sequence**, means that there is no meaningful data to calculate from.
+-- `object` — Deviation from the mean (`atom`), `0` for a 1-element set, or `{}` if empty.
 --
 -- **Comments:**
--- `avedev` is a measure of the variability in a data set. Its statistical
--- properties are less well behaved than those of the standard deviation, which is
--- why it is used less.
+-- `avedev` is a measure of variability around the mean.
 --
--- The numbers in `data_set` can either be the entire population of values or
--- just a random subset. You indicate which in the `population_type` parameter. By default
--- `data_set` represents a sample and not the entire population. When using this
--- function with sample data, the result is an *estimated* deviation.
+-- - `ST_SAMPLE` (default) divides by `N - 1`.
+-- - `ST_FULLPOP` divides by `N`.
 --
--- If the data can contain sub-sequences, such as strings, you need to let the
--- the function know about this otherwise it assumes every value in `data_set` is
--- an number. If that is not the case then the function will crash. So it is
--- important that if it can possibly contain sub-sequences that you tell this
--- function what to do with them. Your choices are to ignore them or assume they
--- have the value zero. To ignore them, use `ST_IGNSTR` as the `subseq_opt` parameter
--- value otherwise use `ST_ZEROSTR`. However, if you know that `data_set` only
--- contains numbers use the default `subseq_opt` value, `ST_ALLNUM`.
+-- ```text
+-- avedev(X) = sum(abs(X[i] - mean(X))) / denom   -- denom is N-1 (ST_SAMPLE) or N (ST_FULLPOP)
+-- ```
 --
--- **Note** It is faster if the data only contains numbers.
---
--- The equation for absolute average deviation is:
--- {{{
--- avedev(X) ==> SUM( ABS(X{1..N} - MEAN(X)) ) / N
--- }}}
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,7} )
---    --> Ans: 1.966666667
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,7},, ST_FULLPOP )
---    --> Ans: 1.84375
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, ST_IGNSTR  )
---    --> Ans: 1.99047619
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, ST_IGNSTR,ST_FULLPOP )
---    --> Ans: 1.857777778
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, 0 )
---     --> Ans: 2.225
--- ? avedev( {7,2,8,5,6,6,4,8,6,6,3,3,4,1,8,"text"}, 0, ST_FULLPOP )
---    --> Ans: 2.0859375
+-- include std/stats.e
+--
+-- ? avedev({7, 2, 8, 5, 6, 6, 4, 8, 6, 6, 3, 3, 4, 1, 8, 7})               -- 1.966666667
+-- ? avedev({7, 2, 8, 5, 6, 6, 4, 8, 6, 6, 3, 3, 4, 1, 8, 7}, , ST_FULLPOP) -- 1.84375
 -- ```
 --
 -- **See Also:**
---   `average`, `stdev`
---
+-- `average()`, `stdev()`, `ST_SAMPLE`, `ST_FULLPOP`
 public function avedev(sequence data_set, object subseq_opt = ST_ALLNUM, integer population_type = ST_SAMPLE)
 	atom lSum
 	atom lMean
@@ -462,9 +422,9 @@ end function
 --
 -- The equation is:
 --
--- {{{
--- sum(X) ==> SUM( X{1..N} )
--- }}}
+-- ```text
+-- sum(X) = X[1] + X[2] + ... + X[N]
+-- ```
 --
 -- **Example 1:**
 -- ```euphoria
@@ -555,9 +515,9 @@ end function
 --
 -- The equation for average is:
 --
--- {{{
--- average(X) ==> SUM( X{1..N} ) / N
--- }}}
+-- ```text
+-- average(X) = sum(X) / length(X)
+-- ```
 --
 -- If the data can contain sub-sequences, such as strings, you need to let the
 -- the function know about this otherwise it assumes every value in `data_set` is
@@ -699,8 +659,8 @@ end function
 --
 -- **Example 1:**
 -- ```euphoria
--- ? harmean({3, "abc", -2, 6}, ST_IGNSTR) -- =  0.
--- ? harmean({{2, 3, 4}) -- 3 / (1/2 + 1/3 + 1/4) = 2.769230769
+-- ? harmean({3, "abc", -2, 6}, ST_IGNSTR) -- 0
+-- ? harmean({2, 3, 4}) -- 3 / (1/2 + 1/3 + 1/4) = 2.769230769
 -- ```
 --
 -- **See Also:**
@@ -753,12 +713,12 @@ end function
 --
 -- **Comments:**
 --
---   A moving average is used to smooth out a set of data points over a period.\\
+--   A moving average is used to smooth out a set of data points over a period.
 --   For example, given a period of 5:
 -- - the first returned element is the average
 --   of the first five data points `[1..5]`,
 -- - the second returned element is
---   the average of the second five data points `[2..6]`, \\and so on \\until
+--   the average of the second five data points `[2..6]`, and so on until
 --   the last returned value is the average of the last 5 data points
 --   `[$-4 .. $]`.
 --
@@ -845,8 +805,11 @@ end function
 --
 --   A moving average is used to smooth out a set of data points over a period.
 --
--- The formula used is:\\
--- : `Y,,i,, = Y,,i-1,, + F * (X,,i,, - Y,,i-1,,)`
+-- The formula used is:
+--
+-- ```text
+-- Y[i] = Y[i-1] + F * (X[i] - Y[i-1])
+-- ```
 --
 -- Note that only atom elements are included and any sub-sequences elements are ignored.
 --
@@ -909,11 +872,16 @@ end function
 --
 -- All elements are included; any sequence elements are assumed to have the value zero.
 --
--- The equation for average  is:
+-- The equation for median is:
 --
--- {{{
--- median(X) ==> sort(X)[N/2]
--- }}}
+-- ```text
+-- median(X) = sort(X)[floor((N + 1) / 2)]
+-- ```
+--
+-- > [!NOTE]
+-- > For even-length sequences, `median()` returns the **lower middle** element
+-- > (not the average of the two middle elements). For `length(data_set) < 3`, it
+-- > returns `data_set[1]` directly.
 --
 -- If the data can contain sub-sequences, such as strings, you need to let the
 -- the function know about this otherwise it assumes every value in `data_set` is
@@ -985,21 +953,26 @@ end function
 -- ```euphoria
 --   ? raw_frequency("the cat is the hatter")
 -- ```
--- This returns
--- {{{
+-- This returns:
+-- ```euphoria
 -- {
---   {5,116},
---   {4,32},
---   {3,104},
---   {3,101},
---   {2,97},
---   {1,115},
---   {1,114},
---   {1,105},
---   {1,99}
+--   {5, 116},
+--   {4, 32},
+--   {3, 104},
+--   {3, 101},
+--   {2, 97},
+--   {1, 115},
+--   {1, 114},
+--   {1, 105},
+--   {1, 99}
 -- }
--- }}}
+-- ```
 --
+-- > [!NOTE]
+-- > Passing an empty sequence returns `{{1, {}}}`.
+--
+-- **See Also:**
+-- `mode()`
 public function raw_frequency(object data_set, object subseq_opt = ST_ALLNUM)
 	
 	sequence lCounts
@@ -1120,9 +1093,9 @@ end function
 -- **Comments:**
 --
 -- For each of the items in `datum`, its central moment is calculated as:
--- {{{
---     CM = power( ITEM - AVG, MAGNITUDE)
--- }}}
+-- ```text
+-- CM = power(ITEM - AVG, MAGNITUDE)
+-- ```
 --
 -- If the data can contain sub-sequences, such as strings, you need to let the
 -- the function know about this otherwise it assumes every value in `data_set` is
@@ -1248,9 +1221,11 @@ end function
 -- ? skewness("thecatisthehatter")     --> 0.1093730315
 -- ```
 --
--- **See Also:**
---   `kurtosis`
+-- > [!NOTE]
+-- > Passing a 1-element sequence causes division by zero (`length(data_set) - 1 = 0`).
 --
+-- **See Also:**
+-- `kurtosis()`, `stdev()`, `sum_central_moments()`
 public function skewness(object data_set, object subseq_opt = ST_ALLNUM)
 
 	if atom(data_set) then
@@ -1278,7 +1253,7 @@ end function
 --
 -- **Returns:**
 --   An **object**. If this is an atom it is the kurtosis measure of the data set.
---   Othewise it is a sequence containing an error integer. The return value `{0}`
+--   Otherwise it is a sequence containing an error integer. The return value `{0}`
 --   indicates that an empty dataset was passed, `{1}` indicates that the standard
 --   deviation is zero (all values are the same).
 --

@@ -1,14 +1,19 @@
 --****
--- ## Asynchronous Subprocesses (No Temp Files)
---
---
--- ### General Notes
+-- # Asynchronous Subprocesses (No Temp Files)
 --
 -- Ergonomic, deadlock-free subprocess execution built on top of `std/pipeio.e`
 -- and `std/thread.e`. Two dedicated reader threads drain `stdout` and `stderr`
 -- concurrently into a unified channel, supporting real-time streaming and timeouts
 -- natively on Linux and Windows without creating temporary files.
 --
+-- - **Namespace:** `process`
+-- - **Include:** `include std/process.e`
+-- - **Thread-Safety:** Thread-safe (uses per-call channels/threads and isolated thread-local wait API cache)
+-- - **Platforms:** Linux (POSIX `waitpid` / `/bin/sh -c`), Windows (`WaitForSingleObject` / `CreateProcessA`)
+--
+-- > [!TIP]
+-- > Prefer `process_run()` over raw `std/pipeio.e` whenever you need to capture
+-- > both `stdout` and `stderr`, enforce a timeout, or stream chunks in real time.
 
 namespace process
 
@@ -17,9 +22,15 @@ include std/dll.e
 include std/machine.e
 include std/pipeio.e
 
+--****
+-- ## Constants
+
 public constant
+	--** Subprocess completed and its pipes reached EOF before any timeout.
 	PROC_OK        =  0,
+	--** Subprocess exceeded `timeout_sec` and was terminated via `pipeio:kill()`.
 	PROC_TIMEOUT   = -1,
+	--** Failed to allocate pipes or spawn the child process.
 	PROC_SPAWN_ERR = -2
 
 constant
@@ -105,20 +116,62 @@ procedure pipe_reader_worker(atom fd, integer stream_tag, atom out_ch)
 	if ignored then end if
 end procedure
 
+--****
+-- ## Routines
+
 --**
 -- Run `cmd` asynchronously with concurrent `stdout` and `stderr` capture,
 -- optional timeout, and optional streaming callback.
 --
+-- Two dedicated OS reader threads continuously drain `stdout` and `stderr` into
+-- a 64-slot buffered channel (`chan_create(64)`), preventing classic single-thread
+-- pipe buffer deadlocks even on large outputs. The child's `stdin` pipe is closed
+-- immediately so interactive tools do not hang waiting for input.
+--
 -- **Parameters:**
--- - `cmd`: command string executed via system shell (`/bin/sh -c` on Linux, `CreateProcess` on Windows).
--- - `timeout_sec`: max seconds to wait (default `-1` = no timeout).
--- - `on_chunk_rid`: optional `routine_id` of `procedure(integer stream_tag, sequence data)`
--- 		  where `stream_tag` is `1` for stdout and `2` for stderr.
+-- - `cmd` (`sequence`): Command line to execute (`/bin/sh -c` on Linux/POSIX;
+--   `CreateProcessA` directly on Windows).
+-- - `timeout_sec` (`atom`, default `-1`): Maximum seconds to wait (`< 0` means no timeout).
+-- - `on_chunk_rid` (`integer`, default `-1`): Optional `routine_id` of
+--   `procedure(integer stream_tag, sequence data)`, invoked on the **calling thread**
+--   for each chunk received (`stream_tag = 1` for `stdout`, `2` for `stderr`).
 --
 -- **Returns:**
--- A 4-element **sequence** `{status, exit_code, stdout_data, stderr_data}` where:
--- - `status` is `PROC_OK` (0), `PROC_TIMEOUT` (-1), or `PROC_SPAWN_ERR` (-2).
--- - `exit_code` is the child process exit code (or `-1` on spawn error/timeout).
+-- `sequence` — A 4-element sequence `{status, exit_code, stdout_data, stderr_data}`:
+-- - `status` (`integer`): `PROC_OK` (`0`), `PROC_TIMEOUT` (`-1`), or `PROC_SPAWN_ERR` (`-2`).
+-- - `exit_code` (`integer`): Child exit status (`-1` on spawn error or if waiting fails).
+--   On POSIX, signal termination is reported as `128 + signal`.
+-- - `stdout_data` (`sequence`): Captured standard output bytes.
+-- - `stderr_data` (`sequence`): Captured standard error bytes (or an error message
+--   when `status = PROC_SPAWN_ERR`).
+--
+-- > [!NOTE]
+-- > **Cross-platform differences:** On Linux/POSIX, `cmd` is passed to `/bin/sh -c`.
+-- > On Windows, `cmd` is passed directly to `CreateProcessA` (so shell built-ins
+-- > like `dir` require `cmd /c dir`). Because `std/process.e` delegates pipe setup
+-- > to `std/pipeio.e`, note that capturing `STDERR` from another Euphoria executable
+-- > inherits `std/pipeio.e`'s `STDERR` caveat.
+--
+-- > [!WARNING]
+-- > `on_chunk_rid` executes synchronously inside the selector loop on the calling
+-- > thread; keep callbacks fast so the 64-slot reader channel does not stall.
+-- > On timeout, `pipeio:kill()` terminates the direct child process (`SIGTERM` on
+-- > POSIX, `TerminateProcess` on Windows); detached grandchild processes may outlive it.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/process.e
+--
+-- sequence res = process_run("echo hello", 5.0)
+-- if res[1] = PROC_OK and res[2] = 0 then
+--     puts(1, res[3]) -- "hello\n"
+-- elsif res[1] = PROC_TIMEOUT then
+--     puts(2, "Command timed out\n")
+-- end if
+-- ```
+--
+-- **See Also:**
+-- `PROC_OK`, `PROC_TIMEOUT`, `PROC_SPAWN_ERR`, `std/pipeio.e`, `std/thread.e`, `cancel_create()`
 public function process_run(sequence cmd, atom timeout_sec = -1, integer on_chunk_rid = -1)
 	object pipes = pipeio:create()
 	if atom(pipes) then

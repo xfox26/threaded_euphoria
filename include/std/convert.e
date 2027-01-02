@@ -1,7 +1,12 @@
 --****
--- ## Data Type Conversion
+-- # Data Type Conversion
 --
+-- Conversions between numeric values, raw byte sequences, bit vectors, IEEE
+-- floating-point encodings, hexadecimal text, formatted numbers, and strings.
 --
+-- - **Namespace:** `convert`
+-- - **Include:** `include std/convert.e`
+-- - **Thread-Safety:** Thread-safe (uses isolated per-thread scratch buffer and decimal mark)
 
 namespace convert
 
@@ -28,52 +33,34 @@ constant POUND = #A3, CURRENCY = #A4, YEN = #A5, EURO = #80
 
 
 --****
--- ### Routines
+-- ## Routines
 
 --**
--- converts an atom that represents an integer to a sequence of 4 bytes.
+-- Convert an atom representing an integer into a little-endian byte sequence.
 --
 -- **Parameters:**
--- - `x`: an atom, the value to convert.
+-- - `x` (`atom`): Value to encode as raw bytes.
+-- - `size` (`integer`, default `4`): Byte width — `1`, `2`, `4`, or `8`. Any other
+--   value returns `{}`.
 --
 -- **Returns:**
--- 		A **sequence**, of 4 bytes, lowest significant byte first.
+-- `sequence` — `size` bytes ordered least-significant byte first (little-endian),
+-- or `{}` if `size` is invalid.
 --
--- **Comments:**
--- If the atom does not fit into a 32-bit integer, things may still work right:
--- - If there is a fractional part, the first element in the returned value
---   will carry it. If you poke the sequence to RAM, that fraction will be discarded anyway.
--- - If `x` is simply too big, the first three bytes will still be correct, and the 4th
---   element will be  `floor(x/power(2,24))`. If this is not a byte sized integer, some
---   truncation may occur, but usually no error.
+-- > [!NOTE]
+-- > Byte order is **little-endian** on all supported x86/x64/ARM64 targets.
+-- > Use `poke()`/`poke2()`/`poke4()`/`poke8()` for direct memory writes.
 --
--- The integer can be negative. Negative byte-values will be returned, but
--- after poking them into memory you will have the correct (two's complement)
--- representation for the 386+.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/convert.e
--- sequence s = int_to_bytes(999)
--- ?s
+--
+-- sequence s4 = int_to_bytes(999)     -- {231, 3, 0, 0}
+-- sequence s2 = int_to_bytes(999, 2)  -- {231, 3}
 -- ```
---
--- Result:
--- {231, 3, 0, 0}
---
--- **Example 2:**
---
--- ```euphoria
--- include std/convert.e
--- sequence s = int_to_bytes(-999)
--- ?s
--- ```
---
--- Result:
--- {-231, -4, -1, -1}
 --
 -- **See Also:**
--- 		`bytes_to_int`, `int_to_bits`, `atom_to_float64`, `poke4`
+-- `bytes_to_int()`, `int_to_bits()`, `atom_to_float64()`, `poke4()`
 public function int_to_bytes(atom x, integer size = 4 )
 	switch size do
 		case 1 then
@@ -101,31 +88,31 @@ type sequence_4(sequence s)
 end type
 
 --**
--- converts a sequence of at most 4 bytes into an atom.
+-- Convert a little-endian sequence of up to 4 bytes into an unsigned 32-bit atom.
+--
+-- Sequences shorter than 4 bytes are zero-padded on the right; sequences longer
+-- than 4 bytes only inspect the first 4 bytes.
 --
 -- **Parameters:**
--- - `s`: the sequence to convert
+-- - `s` (`sequence`): Sequence of byte values in little-endian order.
+--
 -- **Returns:**
--- 		An **atom**, the value of the concatenated bytes of `s`.
+-- `atom` — Unsigned 32-bit integer value (`0..4294967295`).
 --
--- **Comments:**
+-- > [!NOTE]
+-- > `bytes_to_int()` assumes **little-endian** byte order (least-significant byte
+-- > first, native on x86/x64/ARM64). For big-endian network protocols, reverse
+-- > the 4-byte sequence first (`reverse(s)`).
 --
--- 	This performs the reverse operation from `int_to_bytes`
---
---  An atom is being returned, because the converted value may be bigger
--- than what can fit in an Euphoria integer.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- atom int32
+-- include std/convert.e
 --
--- int32 = bytes_to_int({37,1,0,0})
--- -- int32 is 37 + 256*1 = 293
+-- atom int32 = bytes_to_int({37, 1, 0, 0}) -- 37 + 256 * 1 = 293
 -- ```
 --
 -- **See Also:**
---   `bits_to_int`, `float64_to_atom`, `int_to_bytes`, `peek`,
---   `peek4s`, `peek4u`, `poke4`
+-- `int_to_bytes()`, `bits_to_int()`, `float64_to_atom()`, `peek4u()`, `peek4s()`, `poke4()`
 public function bytes_to_int(sequence s)
 	if length(s) = 4 then
 		poke(mem, s)
@@ -278,13 +265,40 @@ public function atom_to_float64(atom a)
 end function
 
 --**
+-- Convert an atom to a 10-byte x87 extended-precision (80-bit) floating-point byte sequence.
 --
+-- **Parameters:**
+-- - `a` (`atom`): Value to encode.
+--
+-- **Returns:**
+-- `sequence` — 10 bytes representing `a` in little-endian 80-bit extended format.
+--
+-- > [!NOTE]
+-- > On non-x87 targets (such as ARM64), extended-precision conversion may differ
+-- > from native 80-bit hardware precision; prefer `atom_to_float64()` for
+-- > portable interchange.
+--
+-- **See Also:**
+-- `float80_to_atom()`, `atom_to_float64()`, `atom_to_float32()`
 public function atom_to_float80(atom a)
 	return machine_func(M_A_TO_F80, a)
 end function
 
 --**
+-- Convert a 10-byte x87 extended-precision (80-bit) floating-point byte sequence to an atom.
 --
+-- **Parameters:**
+-- - `bytes` (`sequence`): 10-byte little-endian extended-precision sequence.
+--
+-- **Returns:**
+-- `atom` — Decoded floating-point value.
+--
+-- > [!NOTE]
+-- > Primarily used for x87/4.1 compatibility (e.g., `std/serialize.e`). For
+-- > portable interchange across architectures, prefer `float64_to_atom()`.
+--
+-- **See Also:**
+-- `atom_to_float80()`, `float64_to_atom()`, `float32_to_atom()`
 public function float80_to_atom( sequence bytes )
 	return machine_func(M_F80_TO_A, bytes )
 end function
@@ -359,65 +373,43 @@ public function float64_to_atom(sequence_8 ieee64)
 end function
 
 --**
--- converts a sequence of 4 bytes in IEEE 32-bit format to an atom.
+-- Convert a sequence of 4 bytes in IEEE 32-bit format to an atom.
 --
 -- **Parameters:**
--- - `ieee32`: the sequence to convert.
+-- - `ieee32` (`sequence_4`): 4-byte little-endian IEEE 754 single-precision sequence.
 --
 -- **Returns:**
--- 		An **atom**, the same value as the FPU would see by peeking
--- `ieee64` from RAM.
---
--- **Comments:**
--- Any 32-bit IEEE floating-point number can be converted to an atom.
---
--- **Example:**
---
--- See `atom_to_float32` for example
+-- `atom` — Decoded floating-point value.
 --
 -- **See Also:**
--- 		`float64_to_atom`, `bytes_to_int`, `atom_to_float32`
+-- `float64_to_atom()`, `bytes_to_int()`, `atom_to_float32()`
 public function float32_to_atom(sequence_4 ieee32)
 	return machine_func(M_F32_TO_A, ieee32)
 end function
 
 --**
--- converts a text representation of a hexadecimal number to an atom.
+-- Convert a hexadecimal text representation (including optional fractional hex) to an atom.
 --
 -- **Parameters:**
--- - `text`: the text to convert.
+-- - `text` (`sequence`): Hexadecimal text (optional leading `-`, `#`, `.`, and `_` separators).
 --
 -- **Returns:**
--- 		An **atom**, the numeric equivalent to `text`
+-- `atom` — Parsed numeric value up to the first unrecognized character (`0` if none).
 --
--- **Comments:**
--- - The text can optionally begin with `'#'` which is ignored.
--- - The text can have any number of underscores, all of which are ignored.
--- - The text can have one leading `'-'`, indicating a negative number.
--- - The text can have any number of underscores, all of which are ignored.
--- - Any other characters in the text stops the parsing and returns the value thus far.
+-- > [!NOTE]
+-- > Stops silently at the first non-hex character and returns the value parsed so far.
+-- > For strict validation with error positions, use `to_number("#" & text, 1)`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/convert.e
--- include std/console.e
--- atom h1 = hex_text("-#3_4FA.00E_1BD")
--- ?h1
--- display("h1 is:[]",h1)
--- atom h2 = hex_text("DEAD_BEEF")
--- ?h2
--- display("h2 is:[]",h2)
 --
--- Results:
---
--- -13562.00344
--- H1 is:-13562.0034444928
--- 3735928559
--- H2 is:3735928559
+-- atom h1 = hex_text("-#3_4FA.00E_1BD") -- -13562.0034444928...
+-- atom h2 = hex_text("DEAD_BEEF")       -- 3735928559
 -- ```
 --
 -- **See Also:**
--- 		`value`
+-- `to_number()`, `value()`
 public function hex_text(sequence text)
 	atom res
 	atom fp
@@ -563,7 +555,7 @@ end function
 --
 -- **Returns:**
 -- - an **atom**, If `return_bad_pos` is zero, the number represented by `text_in`.
---  If `text_in` contains invalid characters, zero is returned.\\
+--   If `text_in` contains invalid characters, zero is returned.
 -- - a **sequence**, If `return_bad_pos` is non-zero. If `return_bad_pos` is -1
 -- it returns a 1-element sequence containing the spot inside `text_in` where
 -- conversion stopped. Otherwise it returns a 2-element sequence
@@ -618,8 +610,18 @@ end function
 -- val = to_number("12_583_891%")  --> 125838.91
 -- val = to_number("12,583,891%%") --> 12583.891
 -- ```
-
-
+--
+-- > [!WARNING]
+-- > With the default `return_bad_pos = 0`, invalid input (like `"abc"` or `"12x"`)
+-- > silently returns `0`, which is indistinguishable from `"0"`. Pass
+-- > `return_bad_pos = -1` or `1` whenever you need to detect parse errors!
+--
+-- > [!NOTE]
+-- > `to_number()` respects `set_decimal_mark()` and does **not** parse scientific
+-- > notation (`1e5`); use `value()` from `std/get.e` for scientific notation.
+--
+-- **See Also:**
+-- `to_integer()`, `set_decimal_mark()`, `hex_text()`, `value()`, `defaulted_value()`
 public function to_number( sequence text_in, integer return_bad_pos = 0)
 	-- get the numeric result of text_in
 	integer lDotFound = 0
@@ -809,34 +811,35 @@ public function to_number( sequence text_in, integer return_bad_pos = 0)
 end function
 
 --**
--- converts an object into a integer.
+-- Convert an object to a valid Euphoria integer, returning `def_value` on failure.
+--
+-- Fractional numbers are floored toward negative infinity. Out-of-range atoms
+-- and invalid strings return `def_value`.
 --
 -- **Parameters:**
--- - `data_in`: Any Euphoria object.
--- - `def_value`: An integer. This is returned if `data_in` cannot be converted
---                into an integer. If omitted, zero is returned.
+-- - `data_in` (`object`): Any Euphoria object (integer, atom, or numeric string).
+-- - `def_value` (`integer`, default `0`): Fallback value returned when conversion fails.
 --
 -- **Returns:**
--- An **integer**, either the integer rendition of `data_in` or `def_value` if it has
--- no integer value.
+-- `integer` — Converted Euphoria integer, or `def_value`.
 --
--- **Comments:**
--- The returned value is guaranteed to be a valid Euphoria integer.
+-- > [!NOTE]
+-- > Invalid input silently returns `def_value` (`0` by default). Supply a
+-- > sentinel such as `-1` when `0` is a valid expected value, or validate with
+-- > `to_number(s, 1)` first.
 --
--- **Example 1:**
+-- **Examples:**
 -- ```euphoria
 -- include std/convert.e
--- ? to_integer(12)            --> 12
--- ? to_integer(12.4)          --> 12
--- ? to_integer("12")          --> 12
--- ? to_integer("12.9")        --> 12
 --
--- ? to_integer("a12")         --> 0 (not a valid number)
--- ? to_integer("a12",-1)      --> -1 (not a valid number)
--- ? to_integer({"12"})        --> 0 (sub-sequence found)
--- ? to_integer(#3FFFFFFF)     --> 1073741823
--- ? to_integer(#3FFFFFFF + 1) --> 0 (too big for a Euphoria integer)
+-- integer a = to_integer("12.9")       -- 12
+-- integer b = to_integer("a12")        -- 0 (default failure value)
+-- integer c = to_integer("a12", -1)    -- -1 (custom failure value)
+-- integer d = to_integer({"12"})       -- 0
 -- ```
+--
+-- **See Also:**
+-- `to_number()`, `to_string()`, `defaulted_value()`
 public function to_integer(object data_in, integer def_value = 0)
 	if integer(data_in) then
 		return data_in
@@ -864,8 +867,9 @@ end function
 --
 -- **Parameters:**
 -- - `data_in`: Any Euphoria object.
--- - `string_quote`: An integer. If not zero (the default) this will be used to
---   enclose `data_in`, if it is already a string.
+-- - `string_quote` (`integer`, default `0`): If non-zero, encloses `data_in` in
+--   this quote character when `data_in` is already a string (escaping embedded quotes
+--   and backslashes).
 -- - `embed_string_quote`: An integer. This will be used to
 --   enclose any strings embedded inside `data_in`. The default is '"'
 --

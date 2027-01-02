@@ -1,38 +1,52 @@
 --****
--- ## Random Numbers
+-- # Random Numbers
 --
+-- Pseudo-random number generation, seeding, probabilities, dice rolls, and sampling.
 --
+-- - **Namespace:** `random`
+-- - **Include:** `include std/rand.e`
+-- - **Thread-Safety:** Isolated per thread (PRNG seed state is `_Thread_local`)
+--
+-- > [!WARNING]
+-- > Euphoria's built-in PRNG state is **per-thread (`_Thread_local`)** and is
+-- > **not cryptographically secure**. Calling `set_rand()` in one OS thread only
+-- > affects that thread. Never use `rand()`, `rnd()`, or `sample()` for passwords,
+-- > tokens, session IDs, or cryptographic keys — use `eu-crypto` or OS CSPRNG APIs instead.
 
 namespace random
 
 include std/types.e
 
 --****
--- <built-in> function rand(object maximum)
---
---   returns a random integral value.
+-- ## Routines
+
+--**
+-- Return a pseudo-random integer in the inclusive range `1 .. maximum`.
 --
 -- **Parameters:**
--- - `maximum`: an atom, a cap on the value to return.
+-- - `maximum` (`object`): Upper bound atom (or sequence of upper bounds).
+--   Minimum value is `1`; maximum returnable value is `#FFFFFFFF` (`4_294_967_295`).
 --
 -- **Returns:**
--- 		An **atom**, from 1 to `maximum`.
+-- `object` — Atom (or sequence matching `maximum`'s shape) in `1 .. maximum`.
 --
 -- **Comments:**
--- - The minimum value of `maximum` is 1.
--- - The maximum value that can possibly be returned is `#FFFFFFFF` (`4_294_967_295`)
--- - This function may be applied to an atom or to all elements of a sequence.
--- - In order to get reproducible results from this function, you should call
---   `set_rand` with a reproducible value prior.
+-- - Call `set_rand()` first when reproducible sequences are needed (e.g. tests or simulations).
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > `rand()` uses a per-thread, non-cryptographic PRNG. Do not use it for security-sensitive values.
+--
+-- **Example:**
 -- ```euphoria
---   s = rand({10, 20, 30})
---   -- s might be: {5, 17, 23} or {9, 3, 12} etc.
+-- include std/rand.e
+--
+-- sequence s = rand({10, 20, 30})
+-- -- s might be: {5, 17, 23}
 -- ```
 --
 -- **See Also:**
--- 		`set_rand`, `ceil`
+-- `set_rand()`, `get_rand()`, `rand_range()`, `rnd()`, `math:ceil()`
+-- <built-in> function rand(object maximum)
 
 --**
 -- returns a random integer from a specified inclusive integer range.
@@ -118,27 +132,24 @@ public function rnd()
 end function
 
 --**
--- returns a random floating point number in the range 0 to less than 1.
---
--- **Parameters:**
--- 		None.
+-- Return a random floating-point number in the half-open interval `[0.0, 1.0)`.
 --
 -- **Returns:**
--- 		An **atom**, randomly drawn between 0.0 and a number less than 1.0
+-- `atom` — Random value `>= 0.0` and strictly `< 1.0`.
 --
 -- **Comments:**
--- 	 In order to get reproducible results from this function, you should
--- call `set_rand` with a reproducible value prior to calling this.
+-- - Call `set_rand()` beforehand for reproducible results.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/rand.e
+--
 -- set_rand(1001)
--- s = rnd_1()
---   -- s is 0.6277338201
+-- atom s = rnd_1()
 -- ```
 --
 -- **See Also:**
--- 	`rand`, `set_rand`, `rand_range`
+-- `rand()`, `rnd()`, `set_rand()`, `rand_range()`
 public function rnd_1()
 	atom r
 	
@@ -209,26 +220,26 @@ public procedure set_rand(object seed)
 end procedure
 
 --**
--- retrieves the current values of the random generator's seeds.
+-- Retrieve the calling thread's current PRNG internal seeds.
 --
 -- **Returns:**
---    a sequence. A 2-element sequence containing the values of the two internal seeds.
+-- `sequence` — Two-element sequence containing the calling thread's internal seed values.
 --
 -- **Comments:**
--- You can use this to save the current seed values so that you can later reset them
--- back to a known state.
+-- Save the seeds before calling code that may alter the generator, then restore
+-- them with `set_rand()`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  sequence seeds
---  seeds = get_rand()
---  some_func() -- Which might set the seeds to anything.
--- - set_rand(seeds) -- reset them back to whatever they were
---                  -- before calling 'some_func()'.
+-- include std/rand.e
+--
+-- sequence seeds = get_rand()
+-- some_func()     -- may reseed or advance the thread-local PRNG
+-- set_rand(seeds) -- restore previous state
 -- ```
 --
 -- **See Also:**
--- 		`set_rand`
+-- `set_rand()`, `rand()`
 public function get_rand()
 -- Get the generator's current seed values.
 	return machine_func(M_GET_RAND, {})
@@ -316,100 +327,43 @@ public function roll(object desired, integer sides = 6)
 end function
 
 --**
--- selects a set of random samples from a population set.
+-- Select a set of random samples from `population`.
 --
 -- **Parameters:**
--- - `population`: a sequence. The set of items from which to take a sample.
--- - `sample_size`: an integer. The number of samples to take.
--- - `sampling_method`: an integer.
--- ## When < 0, "with-replacement" method used.
--- ## When = 0, "without-replacement" method used and a single set of samples returned.
--- ## When > 0, "without-replacement" method used and a sequence containing the
---              set of samples (chosen items) and the set unchosen items, is returned.
+-- - `population` (`sequence`): Items to sample from.
+-- - `sample_size` (`integer`): Number of samples to select.
+-- - `sampling_method` (`integer`, default `0`):
+--   - `< 0`: **With replacement** — selected items may be drawn more than once.
+--   - `= 0`: **Without replacement** — returns a single sequence of chosen items.
+--   - `> 0`: **Without replacement** — returns `{chosen, remaining}` (unchosen items
+--     keep their original order).
 --
 -- **Returns:**
---   A sequence. When `sampling_method` less than or equal to 0 then this is
---   the set of samples, otherwise it returns a two-element sequence; the first
---   is the samples, and the second is the remainder of the population
---  (in the original order).
+-- `sequence` — Chosen sample sequence when `sampling_method <= 0`, or
+-- `{samples, remainder_population}` when `sampling_method > 0`.
 --
 -- **Comments:**
--- Selects a set of random samples from a population set. This can be done with either
--- the "with-replacement" or "without-replacement" methods. When using the "with-replacement"
--- method, after each sample is taken it is returned to the population set so that it
--- could possible be taken again. The "without-replacement" method does not return the sample so
--- these items can only ever be chosen once.
+-- - If `sample_size < 1`, returns `{}` (or `{{}, population}` when `sampling_method > 0`).
+-- - Without replacement, if `sample_size >= length(population)`, the entire
+--   population is returned in shuffled order.
+-- - With replacement, `sample_size` may exceed `length(population)`.
 --
--- - If `sample_size` is less than `1` , an empty set is returned.
--- - When using "without-replacement" method, if `sample_size` is greater than
---   or equal to the population count, the entire population set is returned,
---   but in a random order.
--- - When using "with-replacement" method, if `sample_size` can be any positive
---   integer, thus it is possible to return more samples than there are items in
---   the population set as items can be chosen more than once.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- -- without replacement
+-- include std/rand.e
 --
 -- set_rand("example")
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 1)})
---      --> "t"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 5)})
---      --> "flukq"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", -1)})
---      --> ""
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 26)})
---      --> "kghrsxmjoeubaywlzftcpivqnd"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 25)})
---     --> "omntrqsbjguaikzywvxflpedc"
+-- -- Without replacement
+-- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 5) })
+-- -- With replacement
+-- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 5, -1) })
+-- -- Return both drawn cards and remaining deck
+-- sequence res = sample("ABCDEF", 2, 1)
+-- -- res[1] has 2 chosen items, res[2] has the 4 remaining items
 -- ```
 --
--- **Example 2:**
--- ```euphoria
--- -- with replacement
---
--- set_rand("example")
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 1, -1)})
---      --> "t"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 5, -1)})
---      --> "fzycn"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", -1, -1)})
---      --> ""
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 26, -1)})
---      --> "keeamenuvvfyelqapucerghgfa"
--- printf(1, "%s\n", { sample("abcdefghijklmnopqrstuvwxyz", 45, -1)})
---     --> "orwpsaxuwuyrbstqqwfkykujukuzkkuxvzvzniinnpnxm"
--- ```
---
--- **Example 3:**
--- ```euphoria
--- -- Deal 4 hands of 5 cards from a standard deck of cards.
--- sequence theDeck
--- sequence hands = {}
--- sequence rt
--- function new_deck(integer suits = 4, integer cards_per_suit = 13, integer wilds = 0)
--- 	sequence nd = {}
--- 	for i = 1 to suits do
--- 		for j = 1 to cards_per_suit do
--- 			nd = append(nd, {i,j})
--- 		end for
--- 	end for
---  for i = 1 to wilds do
---      nd = append(nd, {suits+1 , i})
---  end for
--- 	return nd
--- end function
---
--- theDeck = new_deck(4, 13, 2) -- Build the initial deck of cards
--- for i = 1 to 4 do
---  -- Pick out 5 cards and also return the remaining cards.
--- 	rt = sample(theDeck, 5, 1)
--- 	theDeck = rt[2] -- replace the 'deck' with the remaining cards.
--- 	hands = append(hands, rt[1])
--- end for
---
--- ```
+-- **See Also:**
+-- `rand()`, `set_rand()`, `sequence:shuffle()`
 public function sample(sequence population, integer sample_size, integer sampling_method = 0)
 	sequence lResult
 	integer lIdx

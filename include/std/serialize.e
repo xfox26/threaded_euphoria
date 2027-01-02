@@ -1,6 +1,12 @@
 --****
--- ## Serialization of Euphoria Objects
+-- # Serialization of Euphoria Objects
 --
+-- Compact binary serialization and deserialization for arbitrary Euphoria
+-- objects to byte sequences or disk files.
+--
+-- - **Namespace:** `serialize`
+-- - **Include:** `include std/serialize.e`
+-- - **Thread-Safety:** Thread-safe (uses isolated per-thread scratch buffer)
 
 namespace serialize
 
@@ -259,106 +265,46 @@ function deserialize_object(sequence sdata, integer pos, integer c)
 end function
 
 --****
--- ### Routines
+-- ## Routines
 
 --**
--- converts a serialized object in to a standard Euphoria object.
+-- Convert a binary serialized representation back into a Euphoria object.
 --
 -- **Parameters:**
--- - `sdata`: either a sequence containing one or more concatenated serialized objects or
--- an open file handle. If this is a file handle, the current position in the
--- file is assumed to be at a serialized object in the file.
--- - `pos`: optional index into `sdata`. If omitted 1 is assumed. The index must
--- point to the start of a serialized object.
+-- - `sdata` (`object`): Either a byte `sequence` produced by `serialize()`, or an
+--   open binary file handle (`integer`) positioned at the start of a serialized object.
+-- - `pos` (`integer`, default `1`): Starting 1-based index when `sdata` is a sequence
+--   (ignored when `sdata` is a file handle).
 --
 -- **Returns:**
--- The return **value**, depends on the input type.
--- - If `sdata` is a file handle then
--- this function returns a Euphoria object that had been stored in the file, and
--- moves the current file to the first byte after the stored object.
--- - If `sdata` is a sequence then this returns a two-element sequence.
--- The *first* element is the Euphoria object that corresponds to the serialized
--- object that begins at index `pos`, and the *second* element is the index
--- position in the input parameter just after the serialized object.
+-- - When `sdata` is a file handle: the deserialized Euphoria `object` (and advances
+--   the file position past it).
+-- - When `sdata` is a `sequence`: `{object, next_pos}`, where `next_pos` is the
+--   1-based index immediately after the deserialized object.
 --
+-- > [!CAUTION]
+-- > **Untrusted input safety:** `deserialize()` trusts embedded sequence lengths
+-- > and type tags without bounds checking against the input size. Malformed or
+-- > maliciously crafted data can trigger excessive memory allocation, subscript
+-- > bounds errors, or `error:crash()`. Only deserialize data from trusted sources,
+-- > or use `eu-json` for untrusted / cross-language payloads.
 --
--- **Comments:**
--- A serialized object is one that has been returned from the `serialize` function.
+-- > [!NOTE]
+-- > The binary wire format is **little-endian** and includes Euphoria MT extensions
+-- > such as 16-byte IEEE 754 binary128 floats (`F16B`, `linux-arm64`) alongside
+-- > 4.1-compatible 8-byte integers (`I8B`) and 10-byte extended floats (`F10B`).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  sequence objcache
---  objcache = serialize(FirstName) &
---             serialize(LastName) &
---             serialize(PhoneNumber) &
---             serialize(Address)
+-- include std/serialize.e
 --
---  sequence res
---  integer pos = 1
---  res = deserialize( objcache , pos)
---  FirstName = res[1] pos = res[2]
---  res = deserialize( objcache , pos)
---  LastName = res[1] pos = res[2]
---  res = deserialize( objcache , pos)
---  PhoneNumber = res[1] pos = res[2]
---  res = deserialize( objcache , pos)
---  Address = res[1] pos = res[2]
+-- sequence blob = serialize({"Ada", 42, 3.14})
+-- sequence res = deserialize(blob)
+-- -- res[1] is {"Ada", 42, 3.14}, res[2] is length(blob) + 1
 -- ```
 --
--- **Example 2:**
--- ```euphoria
---  sequence objcache
---  objcache = serialize({FirstName,
---                       LastName,
---                       PhoneNumber,
---                       Address})
---
---  sequence res
---  res = deserialize( objcache )
---  FirstName = res[1][1]
---  LastName = res[1][2]
---  PhoneNumber = res[1][3]
---  Address = res[1][4]
--- ```
---
--- **Example 3:**
--- ```euphoria
---  integer fh
---  fh = open("cust.dat", "wb")
---  puts(fh, serialize(FirstName))
---  puts(fh, serialize(LastName))
---  puts(fh, serialize(PhoneNumber))
---  puts(fh, serialize(Address))
---  close(fh)
---
---  fh = open("cust.dat", "rb")
---  FirstName = deserialize(fh)
---  LastName = deserialize(fh)
---  PhoneNumber = deserialize(fh)
---  Address = deserialize(fh)
---  close(fh)
--- ```
---
--- **Example 4:**
--- ```euphoria
---  integer fh
---  fh = open("cust.dat", "wb")
---  puts(fh, serialize({FirstName,
---                      LastName,
---                      PhoneNumber,
---                      Address}))
---  close(fh)
---
---  sequence res
---  fh = open("cust.dat", "rb")
---  res = deserialize(fh)
---  close(fh)
---  FirstName = res[1]
---  LastName = res[2]
---  PhoneNumber = res[3]
---  Address = res[4]
--- ```
---
+-- **See Also:**
+-- `serialize()`, `load()`, `dump()`, `std/convert.e`, `std/get.e`
 public function deserialize(object sdata, integer pos = 1)
 -- read a serialized Euphoria object
 	
@@ -375,59 +321,36 @@ public function deserialize(object sdata, integer pos = 1)
 end function
 
 --**
--- converts a standard Euphoria object in to a serialized version of it.
+-- Convert a Euphoria object into a compact little-endian binary byte sequence.
 --
 -- **Parameters:**
--- - `euobj`: any Euphoria object.
+-- - `x` (`object`): Any Euphoria atom or nested sequence to serialize.
 --
 -- **Returns:**
--- A **sequence**, this is the serialized version of the input object.
+-- `sequence` — Byte sequence suitable for writing to a binary file or sending
+-- across a stream and reconstructing with `deserialize()`.
 --
--- **Comments:**
--- A serialized object is one that has been converted to a set of byte values. This
--- can then by written directly out to a file for storage.
+-- > [!TIP]
+-- > Prefer `serialize()`/`dump()` for fast, compact Euphoria-to-Euphoria storage.
+-- > For human-readable, versioned, or cross-language interchange (or untrusted
+-- > external inputs), prefer JSON (`eu-json`) or `print()`/`get()`.
 --
--- You can use the `deserialize` function to convert it back into a standard
--- Euphoria object.
+-- > [!NOTE]
+-- > Numbers are encoded in **little-endian** order using the smallest lossless
+-- > representation (`-9..237` in 1 byte, then 2/3/4/8-byte integers, and 32/64/80-bit
+-- > floats — or 128-bit IEEE 754 binary128 floats on `ARM64` Euphoria MT).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  integer fh
---  fh = open("cust.dat", "wb")
---  puts(fh, serialize(FirstName))
---  puts(fh, serialize(LastName))
---  puts(fh, serialize(PhoneNumber))
---  puts(fh, serialize(Address))
---  close(fh)
+-- include std/serialize.e
 --
---  fh = open("cust.dat", "rb")
---  FirstName = deserialize(fh)
---  LastName = deserialize(fh)
---  PhoneNumber = deserialize(fh)
---  Address = deserialize(fh)
---  close(fh)
+-- integer fh = open("cust.dat", "wb")
+-- puts(fh, serialize({"Ada", "Lovelace"}))
+-- close(fh)
 -- ```
 --
--- **Example 2:**
--- ```euphoria
---  integer fh
---  fh = open("cust.dat", "wb")
---  puts(fh, serialize({FirstName,
---                      LastName,
---                      PhoneNumber,
---                      Address}))
---  close(fh)
---
---  sequence res
---  fh = open("cust.dat", "rb")
---  res = deserialize(fh)
---  close(fh)
---  FirstName = res[1]
---  LastName = res[2]
---  PhoneNumber = res[3]
---  Address = res[4]
--- ```
---
+-- **See Also:**
+-- `deserialize()`, `dump()`, `load()`, `std/convert.e`, `std/get.e`
 public function serialize(object x)
 -- return the serialized representation of a Euphoria object
 -- as a sequence of bytes
@@ -486,32 +409,36 @@ public function serialize(object x)
 end function
 
 --**
--- saves a Euphoria object to disk in a binary format.
+-- Serialize a Euphoria sequence and write it to disk in binary format.
+--
+-- Creates or overwrites `filename`. Use `load()` to read the saved data back.
 --
 -- **Parameters:**
--- - `data`: any Euphoria object.
--- - `filename`: the name of the file to save it to.
+-- - `data` (`sequence`): Sequence to save (note: atoms are not accepted by the
+--   signature; wrap a single atom in `{x}` or use `serialize()` directly).
+-- - `filename` (`sequence`): Path to the destination file.
 --
 -- **Returns:**
--- An **integer**, 0 if the function fails, otherwise the number of bytes in the
--- created file.
+-- `integer` — `0` if opening the file fails, otherwise the number of bytes written.
 --
--- **Comments:**
--- If the named file does not exist it is created, otherwise it is overwritten.
+-- > [!TIP]
+-- > For interoperable or untrusted storage formats, prefer JSON (`eu-json`) over
+-- > `dump()`/`load()`.
 --
--- You can use the `load` function to recover the data from the file.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/serialize.e
--- integer size = dump(myData, theFileName)
+--
+-- integer size = dump({"config", 42}, "state.dat")
 -- if size = 0 then
 --     puts(1, "Failed to save data to file\n")
 -- else
---     printf(1, "Saved file is %d bytes long\n", size)
+--     printf(1, "Saved %d bytes\n", size)
 -- end if
 -- ```
 --
+-- **See Also:**
+-- `load()`, `serialize()`, `deserialize()`
 public function dump(sequence data, sequence filename)
 	integer fh
 	sequence sdata
@@ -530,31 +457,32 @@ public function dump(sequence data, sequence filename)
 end function
 
 --**
--- restores a Euphoria object that has been saved to disk by `dump`.
+-- Restore a Euphoria object previously saved to disk by `dump()`.
 --
 -- **Parameters:**
--- - `filename`: the name of the file to restore it from.
+-- - `filename` (`sequence`): Path to the binary file created by `dump()`.
 --
 -- **Returns:**
--- A **sequence**, the first element is the result code. If the result code is 0
--- then it means that the function failed, otherwise the restored data is in the
--- second element.
+-- `sequence` — `{0}` if opening `filename` fails, or `{1, restored_data}` on success.
 --
--- **Comments:**
--- This is used to load back data from a file created by the `dump`
--- function.
+-- > [!CAUTION]
+-- > Only call `load()` on trusted files created by `dump()`. Corrupt or crafted
+-- > files are not safely rejected and may crash inside `deserialize()`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/serialize.e
--- sequence mydata = load(theFileName)
--- if mydata[1] = 0 then
+--
+-- sequence res = load("state.dat")
+-- if res[1] = 0 then
 --     puts(1, "Failed to load data from file\n")
 -- else
---     mydata = mydata[2] -- Restored data is in second element.
+--     object mydata = res[2]
 -- end if
 -- ```
 --
+-- **See Also:**
+-- `dump()`, `deserialize()`, `serialize()`
 public function load(sequence filename)
 	integer fh
 	sequence sdata

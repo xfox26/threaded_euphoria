@@ -1,6 +1,19 @@
 --****
--- ## I/O
+-- # I/O
 --
+-- Buffered and low-level file, console, and binary stream I/O routines.
+--
+-- - **Namespace:** `io`
+-- - **Include:** `include std/io.e`
+-- - **Thread-Safety:** Serialized (file handles and `open()` slots are
+--   process-global; synchronize concurrent access to the same handle with a mutex)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!WARNING]
+-- > Open file handles (up to `40` simultaneous user files) are **process-global**
+-- > in Euphoria MT. Serialize concurrent reads, writes, seeks, or closes on the
+-- > same handle using `thread:mutex_lock()` / `thread:mutex_unlock()` (or own
+-- > each handle exclusively from a single thread).
 
 namespace io
 
@@ -18,57 +31,52 @@ constant M_SEEK  = 19,
 		 M_SET_BINARY_MODE = 359
 
 --****
--- ### Constants
+-- ## Constants
 
 --**
--- Standard Input
-
+-- Standard Input handle (`0`).
 public constant STDIN = 0
 
 --**
--- Standard Output
-
+-- Standard Output handle (`1`).
 public constant STDOUT = 1
 
 --**
--- Standard Error
-
+-- Standard Error handle (`2`).
 public constant STDERR = 2
 
 --**
--- Screen (Standard Out)
-
+-- Screen / Standard Output alias (`1`).
 public constant SCREEN = 1
 
 --**
--- End of file
-
+-- End-of-file sentinel (`-1`).
 public constant EOF = (-1)
 
 --****
--- ### Read and Write Routines
+-- ## Read and Write Routines
 
 --****
+-- <built-in> procedure ?(object x)
 --
--- <built-in> procedure ? 
+-- Display an object using numbers and braces to `STDOUT`.
 --
--- displays an object using numbers and braces.
---
--- **Note:**
--- There are no parenthesis delimiting the single argument to this procedure.
--- This is a unique shortcut in Euphoria syntax.
+-- > [!IMPORTANT]
+-- > There are **no parentheses** delimiting the single operand to `?`.
+-- > This is a unique shorthand syntax in Euphoria (`? expr`, not `?(expr)`).
 --
 -- **Comments:**
--- This is a shorthand way of writing `pretty_print(STDOUT, x, {})`. An object or an expression is printed
--- to the standard output with braces and indentation to show the structure.
+-- Shorthand for `pretty_print(STDOUT, x, {})`. The value of an object or
+-- expression is printed to standard output with braces and indentation to show
+-- its nested structure.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- ? {1, 2} + {3, 4}  -- will display {4, 6}
+-- ? {1, 2} + {3, 4}  -- displays {4, 6}
 -- ```
 --
 -- **See Also:**
---   `print`
+-- `print()`, `puts()`, `printf()`
 
 --****
 -- <built-in> procedure print(integer fn, object x)
@@ -111,7 +119,7 @@ public constant EOF = (-1)
 -- ```
 --
 -- **See Also:**
--- 		`q_print|?`, `puts`
+-- `?`, `puts()`, `printf()`
 
 --****
 -- <built-in> procedure printf(integer fn, sequence format, object values)
@@ -129,7 +137,14 @@ public constant EOF = (-1)
 -- The target file or device must be open.
 --
 -- **Comments:**
--- A **format specifier** is a string of characters starting with a percent sign ( ~%~ ) and ending
+-- > [!WARNING]
+-- > **NUL-byte (`\0`) truncation:** `%s` in `printf()` and `sprintf()` stops
+-- > at the **first `\0` (`0`) byte** because formatting delegates to C string
+-- > routines. Never format arbitrary binary payloads (e.g., packets, images,
+-- > protobuf/msgpack frames) with `printf("%s")` or `sprintf("%s")` — use
+-- > `puts()` or sequence concatenation `&` instead.
+--
+-- A **format specifier** is a string of characters starting with a percent sign (`%`) and ending
 -- in a letter. Some extra information may come in between those.
 --
 -- This procedure writes out the `format` text to the output file `fn`,
@@ -160,7 +175,7 @@ public constant EOF = (-1)
 -- - `%f` — print an atom as a floating-point number with a decimal point but no exponent
 -- - `%g` — print an atom as a floating-point number using whichever format seems
 --            appropriate, given the magnitude of the number
--- - `~%~%` — print the `'%'` character itself. This is not an actual format specifier.
+-- - `%%` — print the `'%'` character itself. This is not an actual format specifier.
 --
 -- Field widths can be added to the basic formats (for example: ` %5d, %8.2f, %10.4s`). The number
 -- before the decimal point is the minimum field width to be used. The number after
@@ -281,6 +296,13 @@ public constant EOF = (-1)
 --
 -- Avoid outputting 0's to the screen or to standard output. Your output might get truncated.
 --
+-- > [!TIP]
+-- > Unlike `printf("%s")` / `sprintf("%s")`, `puts()` does **not** truncate
+-- > sequences at embedded `\0` bytes when writing to files or binary streams.
+-- > On Windows, call `set_binary_mode()` first if writing binary data to
+-- > `STDOUT` / `STDERR`, or open files with `"wb"` so `\n` is not translated
+-- > to `\r\n`.
+--
 -- Remember that if the output file was opened in text mode, *Windows* will change `\n` (10)
 -- to `\r\n` `(13 10)`. Open the file in binary mode if this is not what you want.
 --
@@ -343,7 +365,7 @@ public constant EOF = (-1)
 --    This function gets the next sequence (one line, including `'\n'`) of characters from a file or device.
 --    The characters will have values from 0 to 255.
 --
--- 	If the line had an end of line marker, a `~'\n'~` terminates the line. The last line of a file needs not have an end of line marker.
+-- 	If the line had an end of line marker, a `'\n'` terminates the line. The last line of a file needs not have an end of line marker.
 --
 --     After reading a line of text from the keyboard, you should normally output a `\n` character,
 --     (for example  `puts(1, '\n')` ), before printing something. Only on the last line of the screen does the
@@ -665,38 +687,41 @@ public function get_dstring(integer fh, integer delim = 0)
 end function
 
 --****
--- ### Low Level File and Device Handling
+-- ## Low Level File and Device Handling
 
 --**
 -- Switch an open stream (such as `STDIN`, `STDOUT`, `STDERR`, or any handle
--- returned by `open`) between binary and text translation mode.
+-- returned by `open()`) between binary and text translation mode.
+--
+-- Added in **Euphoria MT 1.0.0** via machine function `M_SET_BINARY_MODE`.
 --
 -- **Parameters:**
--- - `fn`: an integer, the open file handle.
--- - `binary`: an integer, nonzero for binary mode (default `1`) or `0` for text mode.
+-- - `fn` (`integer`): Open file handle.
+-- - `binary` (`integer`, default `1`): Non-zero for binary mode, or `0` for text mode.
 --
 -- **Returns:**
---   An **integer**, `1` on success or `0` on failure.
+-- `integer` — `1` on success, `0` on failure.
 --
--- **Comments:**
--- On *Windows*, standard streams (`STDIN`, `STDOUT`, `STDERR`) open in text mode
--- by default, translating `\n` to `\r\n` and treating `0x1A` (Ctrl-Z) as EOF.
--- Calling `set_binary_mode(STDIN)` and `set_binary_mode(STDOUT)` ensures binary-safe
--- framing for protocols such as LSP, DAP, MCP, and binary CLI pipes without needing
--- platform-specific `msvcrt.dll` FFI calls.
+-- > [!TIP]
+-- > On *Windows*, standard streams (`STDIN`, `STDOUT`, `STDERR`) default to
+-- > text mode, translating `\n` to `\r\n` and treating `0x1A` (Ctrl-Z) as EOF.
+-- > Call `set_binary_mode(STDIN)` and `set_binary_mode(STDOUT)` for binary-safe
+-- > stdio protocols such as **LSP**, **DAP**, **MCP**, and binary pipes — no
+-- > `msvcrt.dll` FFI workaround required.
 --
--- On POSIX platforms (Linux, macOS, BSD), streams do not perform newline translation,
--- so this routine flushes the stream and returns `1`.
+-- On POSIX platforms (Linux, macOS, BSD), streams do not perform newline
+-- translation, so this routine simply returns `1`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/io.e
+--
 -- set_binary_mode(STDIN)
 -- set_binary_mode(STDOUT)
 -- ```
 --
 -- **See Also:**
---   `open`, `flush`, `STDIN`, `STDOUT`
+-- `open()`, `flush()`, `puts()`, `STDIN`, `STDOUT`, `STDERR`
 public function set_binary_mode(integer fn, integer binary = 1)
 	ifdef EUMT then
 		return machine_func(M_SET_BINARY_MODE, {fn, binary != 0})
@@ -705,14 +730,18 @@ public function set_binary_mode(integer fn, integer binary = 1)
 	end ifdef
 end function
 
+--**
+-- Lock mode constants used by `lock_file()`.
 --
--- Described under lock_file()
---
-
+-- - `LOCK_SHARED`: Allow concurrent readers; block writers.
+-- - `LOCK_EXCLUSIVE`: Exclusive read/write access.
 public enum LOCK_SHARED, LOCK_EXCLUSIVE
 
 --**
--- File number type
+-- File number type (`integer >= 0`).
+--
+-- **Parameters:**
+-- - `f` (`object`): Value to validate as an open file handle number.
 public type file_number(object f)
 	if integer(f) and f >= 0 then
 		return 1
@@ -722,7 +751,10 @@ public type file_number(object f)
 end type
 
 --**
--- File position type
+-- File position type (`atom >= -1`, where `-1` denotes end-of-file for `seek()`).
+--
+-- **Parameters:**
+-- - `p` (`object`): Value to validate as a byte offset.
 public type file_position(object p)
 	if atom(p) and p >= -1 then
 		return 1
@@ -733,7 +765,10 @@ end type
 
 
 --**
--- Lock Type
+-- Lock type (`LOCK_SHARED` or `LOCK_EXCLUSIVE`).
+--
+-- **Parameters:**
+-- - `t` (`object`): Value to validate as a file lock mode.
 public type lock_type(object t)
 	if integer(t) and (t = LOCK_SHARED or t = LOCK_EXCLUSIVE) then
 		return 1
@@ -743,7 +778,11 @@ public type lock_type(object t)
 end type
 
 --**
--- Byte Range Type
+-- Byte range type: `{}` (entire file) or `{first_byte, last_byte}` with
+-- `0 <= first_byte <= last_byte`.
+--
+-- **Parameters:**
+-- - `r` (`object`): Value to validate as a byte range for `lock_file()` / `unlock_file()`.
 public type byte_range(object r)
 	if atom(r) then
 		return 0
@@ -783,8 +822,22 @@ end type
 -- 		A small **integer**, -1 on failure, else 0 or more.
 --
 -- **Errors:**
--- 	There is a limit on the number of files that can be simultaneously opened, currently 40.
--- After this limit is reached the next call to `open` will produce an error.
+-- There is a limit on the number of files that can be simultaneously opened
+-- (`MAX_USER_FILE = 40`). After this limit is reached, the next call to
+-- `open()` raises a runtime error.
+--
+-- > [!IMPORTANT]
+-- > - **`cleanup = 1`** attaches a `delete_routine()` so the handle closes
+-- >   automatically when its reference count drops to `0` or when passed to
+-- >   `delete()`.
+-- > - **Text vs binary on Windows:** `"r"` / `"w"` / `"a"` / `"u"` translate
+-- >   `\n` ↔ `\r\n` and treat `0x1A` (Ctrl-Z) as EOF. Always use `"rb"` / `"wb"`
+-- >   / `"ab"` / `"ub"` for binary data or exact byte offsets.
+--
+-- > [!WARNING]
+-- > File handles are **process-global** across all OS threads. Do not share
+-- > the same open handle across threads without synchronizing every read,
+-- > write, seek, flush, and close with a mutex (`std/thread.e`).
 --
 -- The length of `path` should not exceed 1_024 characters.
 --
@@ -1023,7 +1076,7 @@ end procedure
 --     LOCK_EXCLUSIVE
 -- ```
 --
--- On ///Windows// you can lock a specified portion of a file using the `r`  parameter.
+-- On *Windows* you can lock a specified portion of a file using the `r` parameter.
 -- `r` is a sequence of the form: `{first_byte, last_byte}`. It indicates the first byte and
 -- last byte in the file,  that the lock applies to. Specify the empty sequence `{}`,
 -- if you want to lock the whole file, or don't specify it at all, as this is the default. In the current release for *Unix*, locks
@@ -1111,18 +1164,18 @@ end procedure
 --
 -- **Example 1:**
 -- ```euphoria
--- data = read_lines("my_file.txt")
--- -- data contains the entire contents of ##my_file.txt##, 1 sequence per line:
+-- sequence data = read_lines("my_file.txt")
+-- -- data contains the entire contents of my_file.txt, 1 sequence per line:
 -- -- {"Line 1", "Line 2", "Line 3"}
 -- ```
 --
 -- **Example 2:**
 -- ```euphoria
--- fh = open("my_file.txt", "r")
--- data = read_lines(fh)
+-- integer fh = open("my_file.txt", "r")
+-- sequence data = read_lines(fh)
 -- close(fh)
 --
--- -- data contains the entire contents of ##my_file.txt##, 1 sequence per line:
+-- -- data contains the entire contents of my_file.txt, 1 sequence per line:
 -- -- {"Line 1", "Line 2", "Line 3"}
 -- ```
 --
@@ -1276,7 +1329,7 @@ end function
 --
 -- **Example 1:**
 -- ```euphoria
--- if write_lines("data.txt", {"This is important data", "Goodbye"}) != -1 then
+-- if write_lines("data.txt", {"This is important data", "Goodbye"}) = -1 then
 --     puts(STDERR, "Failed to write data\n")
 -- end if
 -- ```
@@ -1323,7 +1376,7 @@ end function
 --
 -- **Example 1:**
 -- ```euphoria
--- if append_lines("data.txt", {"This is important data", "Goodbye"}) != -1 then
+-- if append_lines("data.txt", {"This is important data", "Goodbye"}) = -1 then
 --     puts(STDERR, "Failed to append data\n")
 -- end if
 -- ```
@@ -1346,6 +1399,8 @@ public function append_lines(sequence file, sequence lines)
 	return 1
 end function
 
+--**
+-- File mode constants for `read_file()` and `write_file()`.
 public enum
 	BINARY_MODE,
 	TEXT_MODE,
@@ -1366,7 +1421,7 @@ public enum
 -- **Returns:**
 -- 		A **sequence**, holding the entire file.
 --
--- Comments
+-- **Comments:**
 -- - When using `BINARY_MODE`, each byte in the file is returned as an element in
 --   the return sequence.
 -- - When not using `BINARY_MODE`, the file will be interpreted as a text file. This
@@ -1376,17 +1431,17 @@ public enum
 --
 -- **Example 1:**
 -- ```euphoria
--- data = read_file("my_file.txt")
--- -- data contains the entire contents of ##my_file.txt##
+-- sequence data = read_file("my_file.txt")
+-- -- data contains the entire contents of my_file.txt
 -- ```
 --
 -- **Example 2:**
 -- ```euphoria
--- fh = open("my_file.txt", "r")
--- data = read_file(fh)
+-- integer fh = open("my_file.txt", "rb")
+-- sequence data = read_file(fh)
 -- close(fh)
 --
--- -- data contains the entire contents of ##my_file.txt##
+-- -- data contains the entire contents of my_file.txt
 -- ```
 --
 -- **See Also:**
@@ -1462,14 +1517,14 @@ end function
 -- - `as_text`: integer
 --   - `BINARY_MODE` (the default) assumes *binary mode* that
 --                     causes every byte to be written out as is,
---   - `TEXT_MODE` assumes *text mode* that causes a NewLine
---                     to be written out according to the operating system's
---                     end of line convention. On *Unix* this is Control+J and on
---                     *Windows* this is the pair `{Ctrl-L, Ctrl-J}`.
+--   - `TEXT_MODE` assumes *text mode* that causes a newline
+--     to be written out according to the operating system's
+--     end-of-line convention. On *Unix* this is `\n` (`10`) and on
+--     *Windows* this is `\r\n` (`{13, 10}`, Ctrl-M Ctrl-J).
 --   - `UNIX_TEXT` ensures that lines are written out with *Unix* style
---                     line endings (Control+J).
+--     line endings (`\n`, `10`).
 --   - `DOS_TEXT` ensures that lines are written out with *Windows* style
---                     line endings `{Ctrl-L, Ctrl-J}`.
+--     line endings (`\r\n`, `{13, 10}`, Ctrl-M Ctrl-J).
 -- **Returns:**
 --     An **integer**, 1 on success, -1 on failure.
 --
@@ -1548,22 +1603,22 @@ end function
 -- writes formatted text to a file.
 --
 -- **Parameters:**
--- There are two ways to pass arguments to this function:
+-- There are two ways to pass arguments to this procedure:
 --
--- - Traditional way with first arg being a file handle.
--- 		## : integer, The file handle.
--- 		## : sequence, The format pattern.
---      ## : object, The data that will be formatted.
---      ` `data_not_string`: object, If not 0 then the `data## is not a string.
---        By default this is 0 meaning that `data` could be a single string.
+-- - **Alternative form (default, format pattern first):**
+--   - `fm` (`sequence`): Format pattern using `text:format()` syntax.
+--   - `data` (`object`, default `{}`): Data to format.
+--   - `fn` (`object`, default `1` / `STDOUT`): File handle, filename string,
+--     or `{filename, mode}` (`"w"` or `"a"`).
+--   - `data_not_string` (`object`, default `0`): If non-zero, `data` is not
+--     wrapped as a single string even when `t_display(data)` is true.
 --
--- - Alternative way with first argument being the format pattern.
--- 		## : sequence, Format pattern.
--- 		## : sequence, The data that will be formatted,
---      ## : object, The file to receive the formatted output. Default is
---      to the STDOUT device (console).
---      ` `data_not_string`: object, If not 0 then the `data## is not a string.
---        By default this is 0 meaning that `data` could be a single string.
+-- - **Traditional form (file handle first):**
+--   - `fm` (`integer`): Open file handle.
+--   - `data` (`sequence`): Format pattern.
+--   - `fn` (`object`): Data to format.
+--   - `data_not_string` (`object`, default `0`): If non-zero, `data` is not
+--     treated as a single string.
 --
 -- **Comments:**
 -- - With the traditional arguments, the first argument must be an integer file handle.

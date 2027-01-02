@@ -1,7 +1,12 @@
 --****
--- ## Pretty Printing
+-- # Pretty Printing
 --
+-- Format nested Euphoria objects with braces, indentation, line wrapping, and
+-- optional ASCII string rendering for human-readable output and debugging.
 --
+-- - **Namespace:** `pretty`
+-- - **Include:** `include std/pretty.e`
+-- - **Thread-Safety:** Thread-safe (uses isolated per-thread module globals)
 
 namespace pretty
 
@@ -171,26 +176,42 @@ procedure rPrint(object a)
 	end if
 end procedure
 
+--****
+-- ## Constants and Option Indices
+
 ifdef UNIX then
+	--** Default 10-element options sequence for `pretty_print()` and `pretty_sprint()` (`MAX_ASCII` is `126` on UNIX, `127` elsewhere).
 	public constant PRETTY_DEFAULT = {1, 2, 1, 78, "%d", "%.10g", 32, 126, 1000000000, 1}
 elsedef
+	--** Default 10-element options sequence for `pretty_print()` and `pretty_sprint()` (`MAX_ASCII` is `126` on UNIX, `127` elsewhere).
 	public constant PRETTY_DEFAULT = {1, 2, 1, 78, "%d", "%.10g", 32, 127, 1000000000, 1}
 end ifdef
 
+--** Option index constants for the 10-element `options` sequence passed to `pretty_print()` and `pretty_sprint()`.
 public enum
+	--** ASCII rendering mode (`0` = never, `1` = alongside ints, `2` = strings, `3` = strings & escaped chars).
 	DISPLAY_ASCII = 1,
+	--** Spaces to indent per nesting level (default `2`).
 	INDENT,
+	--** Starting column index for alignment (default `1`).
 	START_COLUMN,
+	--** Approximate column width for line wrapping (default `78`).
 	WRAP,
+	--** `sprintf()` format string for integers (default `"%d"`).
 	INT_FORMAT,
+	--** `sprintf()` format string for floating-point values (default `"%.10g"`).
 	FP_FORMAT,
+	--** Minimum byte value treated as printable ASCII (default `32`).
 	MIN_ASCII,
+	--** Maximum byte value treated as printable ASCII (default `126` on UNIX, `127` elsewhere).
 	MAX_ASCII,
+	--** Maximum number of output lines before truncating with `...` (default `1000000000`).
 	MAX_LINES,
+	--** Line break mode (`1` = break elements, `0` = single line, `-1` = break only to wrap).
 	LINE_BREAKS
 
 --****
--- ### Routines
+-- ## Routines
 
 procedure pretty( object x, sequence options )
 	if length(options) < length( PRETTY_DEFAULT ) then
@@ -219,121 +240,69 @@ procedure pretty( object x, sequence options )
 end procedure
 
 --**
--- prints an object to a file or device using braces `{ , , , }`, indentation, and multiple lines
--- to show the structure.
+-- Print a Euphoria object to a file or device with braces `{ ... }`, indentation,
+-- and optional ASCII/string display to show its nested structure.
 --
 -- **Parameters:**
--- - `fn`: an integer, the file or device number to write to
--- - `x`: the object to display or convert to printable form
--- - `options`: is an (up to) 10-element options sequence.
+-- - `fn` (`integer`): Open file or device number to write to (e.g. `1` for stdout).
+-- - `x` (`object`): Euphoria object to format and print.
+-- - `options` (`sequence`, default `PRETTY_DEFAULT`): Up to 10-element options
+--   sequence. Passing `{}` or a shorter sequence fills omitted trailing elements
+--   from `PRETTY_DEFAULT`.
 --
--- **Comments:**
+-- **Options (`options` indices via public enum):**
+-- - `DISPLAY_ASCII` (`1`): ASCII display mode:
+--   - `0` — never show ASCII characters
+--   - `1` — show ASCII characters alongside integers in printable range (default)
+--   - `2` — show as `"string"` when all elements are printable ASCII integers
+--   - `3` — show strings, and quoted chars (only) for printable ASCII and `\t`, `\r`, `\n`, `\\`
+-- - `INDENT` (`2`): Spaces to indent per nesting level (default `2`).
+-- - `START_COLUMN` (`3`): Starting cursor column (default `1`).
+-- - `WRAP` (`4`): Approximate column at which to wrap lines (default `78`).
+-- - `INT_FORMAT` (`5`): `sprintf()` format for integers (default `"%d"`).
+-- - `FP_FORMAT` (`6`): `sprintf()` format for floating-point values (default `"%.10g"`).
+-- - `MIN_ASCII` (`7`): Minimum printable ASCII value (default `32`).
+-- - `MAX_ASCII` (`8`): Maximum printable ASCII value (default `126` on UNIX, `127` elsewhere).
+-- - `MAX_LINES` (`9`): Maximum lines before truncating with `...` (default `1000000000`).
+-- - `LINE_BREAKS` (`10`): `1` = break between elements (default), `0` = no line breaks,
+--   `-1` = line breaks only when wrapping at `WRAP`.
 --
---  Pass `{}` in `options` to select the defaults, or set options as below:
--- - display ASCII characters:
---   - 0 — never
---   - 1 — alongside any integers in printable ASCII range (default)
---   - 2 —  display as "string" when all integers of a sequence
---             are in ASCII range
---   - 3 — show strings, and quoted characters (only) for any integers
---             in ASCII range as well as the characters: \t \r \n
--- - amount to indent for each level of sequence nesting — default: 2
--- - column we are starting at — default: 1
--- - approximate column to wrap at — default: 78
--- - format to use for integers — default: "%d"
--- - format to use for floating-point numbers — default: "%.10g"
--- - minimum value for printable ASCII — default 32
--- - maximum value for printable ASCII — default 127
--- - maximum number of lines to output
--- - line breaks between elements   — default 1 (0 = no line breaks, -1 = line breaks to wrap only)
+-- > [!NOTE]
+-- > Start printing in column 1 (after a newline) unless you pass the current
+-- > column in `options[START_COLUMN]` so closing braces align properly.
+-- > `PRETTY_DEFAULT` uses `MAX_ASCII = 126` on UNIX and `127` on Windows.
 --
--- If the length is less than ten, unspecified options at
--- the end of the sequence will keep the default values.
--- For example: `{0, 5}` will choose `"never display ASCII"`,
--- plus 5-character indentation, with defaults for everything else.
+-- > [!TIP]
+-- > You can customize `options` cleanly by copying `PRETTY_DEFAULT` and assigning
+-- > named indices (e.g., `opts[DISPLAY_ASCII] = 2`, `opts[LINE_BREAKS] = -1`).
+-- > To format into a string instead of writing to a file, use `pretty_sprint()`.
 --
--- The default options can be applied using the public constant `PRETTY_DEFAULT`, and the
--- elements may be accessed using the following public enum:
---
--- - `DISPLAY_ASCII`
--- - `INDENT`
--- - `START_COLUMN`
--- - `WRAP`
--- - `INT_FORMAT`
--- - `FP_FORMAT`
--- - `MIN_ASCII`
--- - `MAX_ASCII`
--- - `MAX_LINES`
--- - `LINE_BREAKS`
---
--- The display will start at the current cursor position. Normally you will want to call
--- `pretty_print` when the cursor is in column 1 (after printing a `\n` character).
--- If you want to start in a different column, you should call `position` and specify a value
--- for option `[3]`. This will ensure that the first and last braces in a sequence line up
--- vertically.
---
--- When specifying the format to use for integers and floating-point numbers, you can add
--- some decoration. For example: `"(%d)"` or `"$ %.2f"` .
---
--- **Example 1:**
+-- **Examples:**
 -- ```euphoria
+-- include std/pretty.e
+--
 -- pretty_print(1, "ABC", {})
+-- -- Output: {65'A',66'B',67'C'}
 --
--- {65'A',66'B',67'C'}
--- ```
---
--- **Example 2:**
--- ```euphoria
--- pretty_print(1, {{1,2,3}, {4,5,6}}, {})
---
--- {
---   {1,2,3},
---   {4,5,6}
--- }
--- ```
---
--- **Example 3:**
--- ```euphoria
 -- pretty_print(1, {"Euphoria", "Programming", "Language"}, {2})
+-- -- Output:
+-- -- {
+-- --   "Euphoria",
+-- --   "Programming",
+-- --   "Language"
+-- -- }
 --
--- {
---   "Euphoria",
---   "Programming",
---   "Language"
--- }
--- ```
---
--- **Example 4:**
--- ```euphoria
 -- puts(1, "word_list = ") -- moves cursor to column 13
 -- pretty_print(1,
 --     {{"Euphoria", 8, 5.3},
 --      {"Programming", 11, -2.9},
 --      {"Language", 8, 9.8}},
---      {2, 4, 13, 78, "%03d", "%.3f"}) -- first 6 of 8 options
---
--- word_list = {
---     {
---         "Euphoria",
---         008,
---         5.300
---     },
---     {
---         "Programming",
---         011,
---         -2.900
---     },
---     {
---         "Language",
---         008,
---         9.800
---     }
--- }
+--     {2, 4, 13, 78, "%03d", "%.3f"}) -- first 6 of 10 options
 -- ```
 --
 -- **See Also:**
--- `print`, `sprint`, `printf`, `sprintf`, `pretty_sprint`
---
+-- `pretty_sprint()`, `PRETTY_DEFAULT`, `DISPLAY_ASCII`, `LINE_BREAKS`,
+-- `print()`, `sprint()`, `printf()`, `sprintf()`
 public procedure pretty_print(integer fn, object x, sequence options = PRETTY_DEFAULT )
 	pretty_printing = 1
 	pretty_file = fn
@@ -342,22 +311,29 @@ public procedure pretty_print(integer fn, object x, sequence options = PRETTY_DE
 end procedure
 
 --**
--- formats an object using braces { , , , }, indentation, and multiple lines to show the structure.
+-- Format a Euphoria object into a human-readable string using braces `{ ... }`,
+-- indentation, and multiple lines.
+--
+-- Behaves identically to `pretty_print()` but returns the formatted string instead
+-- of writing to a file or device.
 --
 -- **Parameters:**
--- - `x`: the object to display
--- - `options`: is an (up to) 10-element options sequence: Pass {} to select the defaults, or
---     set options
+-- - `x` (`object`): Euphoria object to format.
+-- - `options` (`sequence`, default `PRETTY_DEFAULT`): Up to 10-element options
+--   sequence (see `pretty_print()` for index constants and defaults).
 --
 -- **Returns:**
--- 		A **sequence**, of printable characters, representing `x` in an human-readable form.
+-- `sequence` — Human-readable character sequence representing `x`.
 --
--- **Comments:**
+-- **Example:**
+-- ```euphoria
+-- include std/pretty.e
 --
---   This function formats objects the same as `pretty_print` but returns the sequence obtained instead of sending it to some file..
+-- sequence text = pretty_sprint({"alpha", 42}, {2})
+-- ```
 --
 -- **See Also:**
---   `pretty_print`, `sprint`
+-- `pretty_print()`, `PRETTY_DEFAULT`, `sprint()`, `sprintf()`
 public function pretty_sprint(object x, sequence options = PRETTY_DEFAULT )
 	pretty_printing = 0
 	pretty( x, options )

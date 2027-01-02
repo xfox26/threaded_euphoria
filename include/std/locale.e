@@ -1,6 +1,21 @@
 --****
--- ## Locale Routines
+-- # Locale and Translation
 --
+-- Message translation catalogs (`.lng` files and EDS databases) plus
+-- OS-locale formatting for currency, numbers, and dates.
+--
+-- - **Namespace:** `locale`
+-- - **Include:** `include std/locale.e`
+-- - **Thread-Safety:** Isolated per thread (language maps are thread-local);
+--   **`set()` mutates process-global C `setlocale()` state**
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!WARNING]
+-- > Calling `locale:set()` invokes C `setlocale()`, which modifies **process-global**
+-- > state shared by **all OS threads**. In multithreaded programs, configure the
+-- > locale once at startup before spawning workers — never call `set()`
+-- > concurrently from worker threads. Language maps returned by `lang_load()`
+-- > use `std/map.e` handles and must not be passed across threads.
 
 namespace locale
 
@@ -37,32 +52,31 @@ object def_lang = 0
 object lang_path = 0
 
 --****
--- ### Message Translation Functions
---
+-- ## Message Translation Functions
 
 --**
--- sets the language path.
+-- Set the directory searched for `.lng` translation files.
+--
+-- When the language path is unset (the default, `0`), `set()` does not load
+-- any language file automatically.
 --
 -- **Parameters:**
--- - `pp`: an object, either an actual path or an atom.
---
--- **Comments:**
--- 	When the language path is not set, and it is unset by default, `set` does not load any language file.
+-- - `pp` (`object`): Directory path string, or an atom (such as `0`) to clear.
 --
 -- **See Also:**
--- 		`set`
+-- `get_lang_path()`, `set()`, `lang_load()`
 public procedure set_lang_path(object pp)
 	lang_path = pp
 end procedure
 
 --**
--- gets the language path.
+-- Get the current directory searched for `.lng` translation files.
 --
 -- **Returns:**
--- 		An **object**, the current language path.
+-- `object` — Current language path string, or `0` if unset.
 --
 -- **See Also:**
--- 		`get_lang_path`
+-- `set_lang_path()`, `set()`, `lang_load()`
 public function get_lang_path()
 	return lang_path
 end function
@@ -84,28 +98,30 @@ end function
 -- or translations. Note that leading whitespace is ignored on all lines except
 -- continuation lines.
 --
--- - *Comments* are lines that begin with a `~`# character and extend to the end of the line.
+-- - *Comments* are lines that begin with a `#` character and extend to the end of the line.
 -- - *Empty Lines* are ignored.
--- - *Translations* have two forms.
+-- - *Translations* have two forms:
 --
--- {{{
+-- ```text
 -- keyword translation_text
--- }}}
--- In which the 'keyword' is a word that must not have any spaces in it.
--- {{{
+-- ```
+-- in which `keyword` is a word with no spaces, or:
+-- ```text
 -- keyphrase = translation_text
--- }}}
--- In which the 'keyphrase' is anything up to the first `'='` symbol.
+-- ```
+-- in which `keyphrase` is anything up to the first `'='` symbol.
 --
--- It is possible to have the translation text span multiple lines. You do this by
--- having `'&'` as the last character of the line. These are placed by newline characters
--- when loading.
+-- Translation text may span multiple lines by placing `'&'` as the last
+-- character of each continued line; continuations are joined with newlines.
 --
--- **Example 1:**
--- {{{
--- - Example translation file
--- #
+-- > [!NOTE]
+-- > The returned `{keylang, altlang}` pair holds `std/map.e` handles, which are
+-- > thread-local. Load catalogs inside each worker thread rather than passing
+-- > a language map through `thread_create()` or a channel.
 --
+-- **Example:**
+-- ```text
+-- # Example translation file
 --
 -- hello Hola
 -- world Mundo
@@ -116,11 +132,11 @@ end function
 -- translation text that spans &
 -- multiple lines.
 --
--- - End of example PO #2
--- }}}
+-- # End of example
+-- ```
 --
 -- **See Also:**
--- 		`translate`
+-- `translate()`, `set_def_lang()`, `set_lang_path()`, `trsprintf()`, `std/map.e`
 public function lang_load(sequence filename)
 	object lines
 	sequence line, key, msg
@@ -311,13 +327,13 @@ end function
 -- A **sequence**, the formatted result.
 --
 -- **Comments:**
--- This works very much like the `sprintf` function. The difference is that the `fmt` sequence
--- and sequences contained in the `data` parameter are `translate | translated` before
--- passing them to `sprintf`. If an item has no translation, it remains unchanged.
+-- This works very much like `sprintf()`, except that `fmt` and any sequence
+-- items in `data` are passed through `translate()` before formatting. Items
+-- with no translation remain unchanged.
 --
--- Further more, after the translation pass, if the result text begins with {{{"__"}}},
---  the {{{"__"}}} is removed.
--- This function can be used when you do not want an item to be translated.
+-- After the translation pass, if a result string begins with `"__"`, the
+-- leading `"__"` is stripped. Prefix an item with `"__"` to suppress
+-- translation for that value.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -464,28 +480,29 @@ end ifdef
 
 
 --****
--- ### Time and Number Translation
+-- ## Time and Number Translation
 
 --**
--- sets the computer locale, and possibly loads an appropriate translation file.
+-- Set the process C locale, and optionally load a matching `.lng` catalog if
+-- `set_lang_path()` has been configured.
 --
 -- **Parameters:**
--- - `new_locale`: a sequence representing a new locale.
+-- - `new_locale` (`sequence`): Locale identifier in the form `xx_YY` or
+--   `xx_YY.encoding` (e.g., `"en_US"`, `"fr_FR.utf8"`, `"pt_BR"`).
 --
 -- **Returns:**
--- 		An **integer**, either 0 on failure or 1 on success.
+-- `integer` — `1` on success, `0` on failure.
 --
--- **Comments:**
--- Locale strings have the following format: `xx_YY` or `xx_YY.xyz` .
--- The `xx` part refers to a culture, or main language or script. For instance, `"en"` refers to
--- English, `"de"` refers to German, and so on. For some languages, a script may be specified,
--- like `"mn_Cyrl_MN"` (Mongolian in cyrillic transcription).
+-- > [!WARNING]
+-- > `set()` calls C `setlocale()` on `LC_MONETARY`, `LC_NUMERIC`, and `LC_ALL`,
+-- > which mutates **process-global** state affecting **every OS thread** in the
+-- > process (including `sprintf("%f")`, `printf()`, `money()`, and `number()`).
+-- > Changing `LC_NUMERIC` to a comma-decimal locale can also break parsers that
+-- > expect `.` decimal points in other threads. Call `set()` once at startup
+-- > before launching worker threads.
 --
--- The `YY` part refers to a subculture, or variant, of the main language. For instance, `"fr_FR"`
--- refers to metropolitan France, while `"fr_BE"` refers to the variant spoken in Wallonie, the
--- French speaking region of Belgium.
---
--- The optional `.xyz` part specifies an encoding, like `.utf8` or `.1252` . This is required in some cases.
+-- **See Also:**
+-- `get()`, `set_lang_path()`, `std/localeconv.e`, `std/lcid.e`
 public function set(sequence new_locale)
 	atom lAddr_localename
 	atom ign
@@ -760,8 +777,13 @@ end function
 --                 locale text strings. The default is `"teksto"`.
 --
 -- **Returns:**
--- A string **sequence**, the text associated with the message number and locale.\\
--- The **integer** zero, if associated text can not be found for any reason.
+-- `sequence` — Text associated with `MsgNum` and the requested locale.
+-- `integer` — `0` if matching text cannot be found for any reason.
+--
+-- > [!NOTE]
+-- > This routine queries `std/eds.e` databases via the module's current open
+-- > database state, which is serialized/process-global. Do not call
+-- > concurrently from multiple threads without external synchronization.
 --
 -- **Comments:**
 -- - This first scans the database or databases linked to the locale codes supplied.

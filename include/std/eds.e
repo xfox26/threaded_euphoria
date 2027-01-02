@@ -1,6 +1,26 @@
 --****
--- ## Euphoria Database (EDS)
+-- # Euphoria Database (EDS)
 --
+-- Embedded key-value file database storing arbitrary Euphoria objects inside named
+-- tables with binary-searched unique keys and automatic compact serialization.
+--
+-- - **Namespace:** `eds`
+-- - **Include:** `include std/eds.e`
+-- - **Thread-Safety:** Serialized (global cursor/cache state; do **not** write concurrently)
+--
+-- > [!WARNING]
+-- > EDS is designed for **single-writer / serialized** access. Each OS thread gets
+-- > its own copy of `current_db`, `current_table_name`, and the in-memory key cache,
+-- > while raw file seeks/writes go directly to the `.edb` file. **Never** access the
+-- > same `.edb` file concurrently from multiple OS threads without external
+-- > synchronization (a `std/thread.e` mutex or a dedicated owner thread communicating
+-- > via channels). For multi-threaded or SQL workloads, consider **`eu-sqlite`** from
+-- > the Euphoria MT Bundle.
+--
+-- > [!IMPORTANT]
+-- > `DB_LOCK_SHARED` and `DB_LOCK_EXCLUSIVE` provide **OS process-level** file locking,
+-- > not inter-thread synchronization. On Windows, `DB_LOCK_SHARED` is silently upgraded
+-- > to `DB_LOCK_EXCLUSIVE`.
 
 namespace eds
 
@@ -82,7 +102,7 @@ include std/text.e
 -- four bytes just before the address.
 
 --****
--- ### Error Status Constants
+-- ## Error Status Constants
 
 public enum
 	--** Database is OK, not error has occurred.
@@ -100,7 +120,7 @@ public enum
 	$
 
 --****
--- ### Lock Type Constants
+-- ## Lock Type Constants
 
 public enum
 	--** Do not lock the file.
@@ -118,7 +138,7 @@ public enum
 	$
 
 --****
--- ### Error Code Constants
+-- ## Error Code Constants
 
 public enum
 	--** Missing 0 terminator
@@ -962,7 +982,7 @@ end procedure
 -- - The options are:
 --   - `LOCK_METHOD` : an integer specifying which type of access can be granted to the database.
 --                      This must be one of `DB_LOCK_NO`, `DB_LOCK_EXCLUSIVE`,
---                      `DB_LOCK_SHARDED` or `DB_LOCK_READ_ONLY`.
+--                      `DB_LOCK_SHARED` or `DB_LOCK_READ_ONLY`.
 --   - `INIT_TABLES` : an integer giving the initial number of tables to
 --                         reserve space for. The default is 5 and the minimum is 1.
 --   - `INIT_FREE` : an integer giving the initial amount of free space pointers to
@@ -1209,12 +1229,12 @@ end function
 -- opens an existing Euphoria database.
 --
 -- **Parameters:**
--- - `path`: a sequence, the path to the file containing the database
--- - `lock_method`: an integer specifying which sort of access can
---           be granted to the database. The types of lock that you can use are:
---      ` `DB_LOCK_NO## : (no lock) — The default
---      ` `DB_LOCK_SHARED## : (shared lock for read-only access)
---      ` `DB_LOCK_EXCLUSIVE## : (for read and write access).
+-- - `path` (`sequence`): Path to the `.edb` file (`.edb` appended if omitted).
+-- - `lock_method` (`integer`, default `DB_LOCK_NO`): File locking mode:
+--   - `DB_LOCK_NO`: No file lock (default).
+--   - `DB_LOCK_SHARED`: Shared read-only lock (Linux/Unix; treated as `DB_LOCK_EXCLUSIVE` on Windows).
+--   - `DB_LOCK_EXCLUSIVE`: Exclusive read/write lock.
+--   - `DB_LOCK_READ_ONLY`: Open read-only without locking.
 --
 -- **Returns:**
 -- 		An **integer**, status code, either `DB_OK` if creation successful or anything else on an error.
@@ -1458,10 +1478,12 @@ end function
 -- ### Managing Tables
 
 --**
--- **Parameters:**
--- - `name`: a sequence which defines the name of the new current table.
+-- Select `name` as the current table in the current database.
 --
--- 		On success, the table with name given by name becomes the current table.
+-- **Parameters:**
+-- - `name` (`sequence`): Name of the table to select.
+--
+-- On success, the table named `name` becomes the current table.
 --
 -- **Returns:**
 -- 		An **integer**, either `DB_OK` on success or `DB_OPEN_FAIL` otherwise.
@@ -2517,21 +2539,15 @@ end function
 -- 		An **integer**, either DB_OK on success or an error code on failure.
 --
 -- **Comments:**
--- The current database is copied to a new
--- file such that any blocks of unused space are eliminated. If successful,
--- the return value will be set to `DB_OK`, and the new compressed database
--- file will retain the same name. The current table will be undefined. As
--- a backup, the original, uncompressed file will be renamed with an extension
--- of `.t0 (or .t1, .t2, ..., .t99)`. In the highly unusual case that the
--- compression is unsuccessful, the database will be left unchanged, and no
--- backup will be made.
+-- Rewrites the current database into a new file without unused free-list blocks.
+-- On success, returns `DB_OK`, keeps the same database filename, and clears the
+-- current table selection (call `db_select_table()` again before record operations).
 --
--- When you delete items from a database, you create blocks of free space within
--- the database file. The system keeps track of these blocks and tries to use them
--- for storing new data that you insert. `db_compress` will copy the current
--- database without copying these free areas. The size of the database file may
--- therefore be reduced. If the backup filenames reach `.t99` you will have to
--- delete some of them.
+-- > [!WARNING]
+-- > `db_compress()` moves the original file to a temporary path created via
+-- > `filesys:temp_file()`, rebuilds the database under the original path, and
+-- > **invalidates all previously returned `recid` handles**. Do not call while
+-- > other processes or threads have the database open.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -2627,7 +2643,7 @@ end function
 --
 -- **Example 1:**
 -- ```euphoria
--- s = db_current_database()
+-- sequence s = db_current()
 -- ```
 --
 -- **See Also:**

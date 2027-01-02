@@ -1,6 +1,22 @@
 --****
--- ## Date and Time
+-- # Date and Time
 --
+-- Calendar date/time construction, formatting, parsing, interval arithmetic,
+-- and Unix timestamp conversion.
+--
+-- - **Namespace:** `datetime`
+-- - **Include:** `include std/datetime.e`
+-- - **Thread-Safety:** Thread-safe (pure calendar math; note `now_gmt()`
+--   calls C `gmtime()`, which uses a static buffer on some Unix libcs)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!IMPORTANT]
+-- > - `datetime` values use **full years** (e.g., `2027`) and **1-based**
+-- >   `month` (`1..12`) and `day` (`1..31`).
+-- > - Built-in `date()` returns **`year - 1900`** (use `1900 + d[1]` or call
+-- >   `from_date(date())` / `now()`).
+-- > - All arithmetic (`add()`, `subtract()`, `diff()`) is **naive** calendar
+-- >   math with no timezone or Daylight Saving Time (DST) adjustment.
 
 namespace datetime
 
@@ -277,10 +293,9 @@ public sequence day_abbrs = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 public sequence ampm = { "AM", "PM" }
 
 --****
--- ### Date and Time Type Accessors
+-- ## Date and Time Type Accessors
 --
--- These accessors can be used with the `datetime` type.
-
+-- These accessors index into a `datetime` sequence.
 public enum	
 --**
 -- Year (full year, i.e. 2010, 1922, )
@@ -313,11 +328,9 @@ public enum
 	SECOND
 
 --****
--- ### Intervals
+-- ## Intervals
 --
--- These constant enums are to be used with the `add` and `subtract` routines.
---
-
+-- Interval constants passed to `add()` and `subtract()`.
 public enum 
 --**
 -- Years
@@ -355,22 +368,16 @@ public enum
 -- ### Types
 
 --**
--- datetime type
+-- Calendar date and time type (`{year, month, day, hour, minute, second}`).
 --
 -- **Parameters:**
--- - `obj`: any object, so no crash takes place.
+-- - `o` (`object`): Value to validate as a `datetime`.
 --
--- **Comments:**
--- A datetime type consists of a sequence of length six in the form
--- `{year, month, day_of_month, hour, minute, second}`. Checks are made to guarantee
--- those values are in range.
---
--- datetime can be used to declare a variable as a datetime type, or used to check if a variable is a datetime type.
--- (See examples below.)
---
--- **Note:**
--- All elements must be integers except for
--- seconds which could either integer or atom values.
+-- > [!IMPORTANT]
+-- > `month` (`1..12`) and `day` (`1..31`) are **1-based**. `year` is the **full**
+-- > calendar year (unlike built-in `date()`, which stores `year - 1900`).
+-- > All elements must be integers except `second`, which may be an atom in
+-- > `[0, 60)`. `{0, 0, 0, h, m, s}` is allowed for time-only values.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -506,8 +513,12 @@ end type
 -- - day of the year — January 1st = 1
 --
 -- **Comments:**
--- The value returned for the year is actually the number of years since 1900 (not the last 2 digits of the year).
--- In the year 2000 this value was 100. In 2001 it was 101, and so on.
+-- > [!IMPORTANT]
+-- > The year element `d[1]` is the offset since **1900** (not the full year
+-- > and not the last 2 digits): compute `1900 + d[1]` for the full year (e.g.,
+-- > `127` means `2027`). Month, day of month, day of week (`1 = Sunday`), and
+-- > day of year are all **1-based**. Use `from_date(date())` or `now()` to get
+-- > a `datetime` with a full year.
 --
 -- **Example 1:**
 --
@@ -583,8 +594,13 @@ end function
 -- create a new datetime value that falls into the Greenwich Mean Time (GMT) timezone.
 --
 -- **Comments:**
--- This function will return a datetime that is GMT no matter what timezone the system
--- is running under.
+-- Returns the current UTC/GMT wall-clock time regardless of the local timezone.
+--
+-- > [!NOTE]
+-- > On Unix systems, `now_gmt()` calls C `gmtime()`, which returns a pointer to
+-- > a shared static `struct tm` buffer in some libc implementations. Guard
+-- > concurrent calls from multiple OS threads with a mutex if strict thread
+-- > safety is required.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -835,7 +851,7 @@ end function
 -- **Comments:**
 -- Pattern string can include the following specifiers:
 --
--- - `~%%` — a literal %
+-- - `%%` — a literal `%`
 -- - `%a` — locale's abbreviated weekday name (e.g., Sun)
 -- - `%A` — locale's full weekday name (e.g., Sunday)
 -- - `%b` — locale's abbreviated month name (e.g., Jan)
@@ -980,10 +996,10 @@ constant date_now = now()
 -- parses a datetime string according to the given format.
 --
 -- **Parameters:**
--- - `val`: string datetime value
--- - `fmt`: datetime format. Default is `"%Y-%m-%d %H:%M:%S"`
--- - `yysplit`: Set the maximum difference from the current year when parsing
---     a two digit year. Defaults to -80/+20.
+-- - `val` (`sequence`): Date/time string to parse.
+-- - `fmt` (`sequence`, default `"%Y-%m-%d %H:%M:%S"`): Format pattern.
+-- - `yylower` (`integer`, default `-80`): Lower-year offset from the current
+--   year when resolving 2-digit `%y` years (defaults to the `-80/+20` rule).
 --
 -- **Returns:**
 -- 	A **datetime**, value.
@@ -1015,20 +1031,23 @@ constant date_now = now()
 --   future events, thus it favors history rather than future. Some other applications may
 --   require a different rule, thus the `yylower` parameter can be supplied.
 --
---   Assuming today is 12/22/2010 here is an example of the -80/+20 rule:
---   || YY || Diff   || CCYY ||
---   | 18   | -92/+8  |  2018 |
---   | 95   | -15/+85 |  1995 |
---   | 33   | -77/+23 |  1933 |
---   | 29   | -81/+19 |  2029 |
+--   Assuming today is 12/22/2010, here is an example of the `-80/+20` rule:
 --
---   Another rule in use is the -50/+50 rule. Therefore, if you supply -50 to the `yylower`
---   to set the lower bounds, some examples may be (given that today is 12/22/2010):
---   || YY || Diff   || CCYY ||
---   | 18   | -92/+8  |  2018 |
---   | 95   | -15/+85 |  1995 |
---   | 33   | -77/+23 |  2033 |
---   | 29   | -81/+19 |  2029 |
+--   | YY | Diff    | CCYY |
+--   | :--- | :--- | :--- |
+--   | 18 | -92/+8  | 2018 |
+--   | 95 | -15/+85 | 1995 |
+--   | 33 | -77/+23 | 1933 |
+--   | 29 | -81/+19 | 2029 |
+--
+--   With `-50` as `yylower` (`-50/+50` rule, given today is 12/22/2010):
+--
+--   | YY | Diff    | CCYY |
+--   | :--- | :--- | :--- |
+--   | 18 | -92/+8  | 2018 |
+--   | 95 | -15/+85 | 1995 |
+--   | 33 | -77/+23 | 2033 |
+--   | 29 | -81/+19 | 2029 |
 --
 -- **Note:**
 -- - Since 4.0.1 — 2-digit year parsing and `yylower` parameter.
@@ -1177,6 +1196,13 @@ end function
 --   When adding `YEARS`, leap year is taken into account. Adding 4 `YEARS` to a date may result
 --   in a different day of month number due to leap year.
 --
+-- > [!WARNING]
+-- > `add()` performs **timezone- and DST-unaware** calendar math: every
+-- > `DAYS` interval is treated as exactly `86400` seconds. Adding `MONTHS`
+-- > increments the month field directly without clamping `DAY` (e.g., adding 1
+-- > month to January 31 yields `{YYYY, 2, 31, ...}`, which fails `datetime()`
+-- > validation!).
+--
 -- **Example 1:**
 -- ```euphoria
 -- d2 = add(d1, 35, SECONDS) -- add 35 seconds to d1
@@ -1266,30 +1292,35 @@ public function subtract(datetime dt, atom qty, integer interval)
 end function
 
 --**
--- computes the difference, in seconds, between two dates.
+-- Compute the difference, in seconds, between two datetimes (`dt2 - dt1`).
 --
 -- **Parameters:**
--- - `dt1`: the end datetime
--- - `dt2`: the start datetime
+-- - `dt1` (`datetime`): Start datetime.
+-- - `dt2` (`datetime`): End datetime.
 --
 -- **Returns:**
---   An **atom**, the number of seconds elapsed from `dt2` to `dt1`.
+-- `atom` — Number of seconds elapsed from `dt1` to `dt2` (positive when
+-- `dt2` is later than `dt1`, negative when `dt2` is earlier).
 --
--- **Comments:**
---   `dt2` is subtracted from `dt1`, therefore, you can come up with a negative
---   value.
+-- > [!WARNING]
+-- > `diff()` assumes naive timestamps in the **same** timezone with **no DST
+-- > transitions**. Subtracting local times across a spring-forward or
+-- > fall-back boundary will be off by 1 hour. Compare `now_gmt()` / UTC values
+-- > for unambiguous elapsed durations.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- d1 = now()
--- sleep(15)  -- sleep for 15 seconds
--- d2 = now()
+-- include std/datetime.e
 --
--- i = diff(d1, d2) -- i is 15
+-- datetime d1 = now()
+-- sleep(15) -- sleep for 15 seconds
+-- datetime d2 = now()
+--
+-- atom elapsed = diff(d1, d2) -- approximately 15
 -- ```
 --
 -- **See Also:**
---    `add`, `subtract`
+-- `add()`, `subtract()`, `to_unix()`, `now_gmt()`
 public function diff(datetime dt1, datetime dt2)
 	return datetimeToSeconds(dt2) - datetimeToSeconds(dt1)
 end function

@@ -1,7 +1,25 @@
 --****
--- ## Math
+-- # Math
 --
+-- Core arithmetic, rounding, trigonometry, logarithms, hyperbolic functions,
+-- bitwise operations, and floating-point helpers. Automatically re-exports
+-- `std/rand.e` and `std/mathcons.e`.
 --
+-- - **Namespace:** `math`
+-- - **Include:** `include std/math.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless routines; `std/rand.e` PRNG is per-thread)
+--
+-- > [!NOTE]
+-- > - **Floating-point precision:** 64-bit builds use C `long double` (`80-bit` x87
+-- >   extended precision on x86-64, or `binary128` on `linux-arm64`), while 32-bit
+-- >   builds use 64-bit IEEE-754 `double`.
+-- > - **Division semantics:** `/` always performs floating-point division (never
+-- >   integer division). Use `floor(a / b)` to round toward `-inf`, `trunc(a / b)`
+-- >   to round toward `0`, or `intdiv(a, b)` for magnitude ceiling with `a`'s sign.
+-- > - **Negative remainders:** `remainder(x, y)` keeps the sign of the **dividend (`x`)**
+-- >   (truncated division), whereas `mod(x, y)` keeps the sign of the **divisor (`y`)**
+-- >   (floored division).
+
 namespace math
 
 public include std/rand.e
@@ -24,8 +42,7 @@ end type
 
 
 --****
--- ### Sign and Comparisons
---
+-- ## Sign and Comparisons
 
 --**
 -- returns the absolute value of numbers.
@@ -312,13 +329,10 @@ public function ensure_in_list(object item, sequence list, integer default=1)
 end function
 
 --****
--- ### Roundings and Remainders
---
+-- ## Roundings and Remainders
 
---****
---   <built-in> function remainder(object dividend, object divisor)
---
--- computes the remainder of the division of two objects using truncated division.
+--**
+-- Compute the remainder of dividing `dividend` by `divisor` using truncated division.
 --
 -- **Parameters:**
 -- - `dividend`: any Euphoria object.
@@ -370,59 +384,43 @@ end function
 -- -- s is {0, 1, 1}
 -- ```
 -- **See Also:**
--- 		`mod`, `Relational operators`, `Operations on sequences`
+-- `mod()`, `floor()`, `trunc()`
+-- <built-in> function remainder(object dividend, object divisor)
 
 
 --**
--- computes the remainder of the division of two objects using floored division.
+-- Compute the remainder of dividing `x` by `y` using floored division.
 --
 -- **Parameters:**
--- - `dividend`: any Euphoria object.
--- - `divisor`: any Euphoria object.
+-- - `x` (`object`): Dividend (atom or sequence).
+-- - `y` (`object`): Divisor (atom or sequence).
 --
 -- **Returns:**
--- 	An **object**, the shape of which depends on `dividend`'s and
--- `divisor`'s. For two atoms, this is the remainder of dividing `dividend`
--- by `divisor`, with `divisor`'s sign.
+-- `object` — Same shape as operands. For two atoms, returns `x - y * floor(x / y)`,
+-- which is either `0` or has the **same sign as the divisor (`y`)** and smaller
+-- magnitude than `abs(y)`.
 --
 -- **Comments:**
--- - There is a integer `N` such that `dividend` = N * `divisor` + result.
--- - The result is non-negative and has lesser magnitude than `divisor`.
--- n needs not fit in an Euphoria integer.
--- - The result has the same sign as the dividend.
--- - The arguments to this function may be atoms or sequences. The rules for
--- `operations on sequences` apply, and determine the shape of the returned object.
--- - When both arguments have the same sign, mod() and `remainder`
--- return the same result.
--- - This differs from `remainder` in that when the operands' signs are different
--- this function rounds `dividend/divisior` away from zero whereas `remainder` rounds
--- towards zero.
+-- - When `x` and `y` have the same sign, `mod(x, y)` equals `remainder(x, y)`.
+-- - When `x` and `y` have opposite signs, `mod()` uses floored division (`floor(x / y)`),
+--   whereas `remainder()` uses truncated division (toward zero).
 --
--- **Example 1:**
+-- > [!TIP]
+-- > For wrapping indices or angles into `[0, N)` with positive `N`, use `mod(x, N)`.
+-- > For example, `mod(-1, 5)` is `4`, while `remainder(-1, 5)` is `-1`.
+--
+-- **Example:**
 -- ```euphoria
--- a = mod(9, 4)
--- -- a is 1
+-- include std/math.e
+--
+-- ? mod(9, 4)                                   -- 1
+-- ? mod({81, -3.5, -9, 5.5}, {8, -1.7, 2, -4})  -- {1, -0.1, 1, -2.5}
+-- ? mod({17, 12, 34}, 16)                       -- {1, 12, 2}
+-- ? mod(16, {2, 3, 5})                          -- {0, 1, 1}
 -- ```
 --
--- **Example 2:**
--- ```euphoria
--- s = mod({81, -3.5, -9, 5.5}, {8, -1.7, 2, -4})
--- -- s is {1,-0.1,1,-2.5}
--- ```
---
--- **Example 3:**
--- ```euphoria
--- s = mod({17, 12, 34}, 16)
--- -- s is {1, 12, 2}
--- ```
---
--- **Example 4:**
--- ```euphoria
--- s = mod(16, {2, 3, 5})
--- -- s is {0, 1, 1}
--- ```
 -- **See Also:**
--- 		`remainder`, `Relational operators`, `Operations on sequences`
+-- `remainder()`, `floor()`, `trunc()`
 public function mod(object x, object y)
 	if equal(sign(x), sign(y)) then
 		return remainder(x,y)
@@ -500,55 +498,56 @@ end function
 
 
 --**
--- returns an integral division of two objects.
+-- Compute `sign(a) * ceil(abs(a) / abs(b))` (integer quotient rounding **away from zero**).
 --
 -- **Parameters:**
--- - `divided`: any Euphoria object.
--- - `divisor`: any Euphoria object.
+-- - `a` (`object`): Dividend (atom or sequence).
+-- - `b` (`object`): Divisor (atom or sequence).
 --
 -- **Returns:**
--- 	An **object**, which will be a sequence if either `dividend` or `divisor`
--- is a sequence.
+-- `object` — Sequence if either operand is a sequence, otherwise an atom.
 --
--- **Comments:**
--- - This calculates how many non-empty sets when `dividend` is divided by `divisor`.
--- - The result's sign is the same as the `dividend`'s sign.
+-- > [!IMPORTANT]
+-- > Euphoria's `/` operator always performs floating-point division. Compare:
+-- > - `floor(a / b)` — rounds toward `-inf` (floored integer division)
+-- > - `trunc(a / b)` — rounds toward `0` (truncated C-style integer division)
+-- > - `intdiv(a, b)` — rounds magnitude **up** (away from zero) with `sign(a)`
+-- >   (e.g. `intdiv(101, 5)` is `21`, and `intdiv(-101, 5)` is `-21`).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- object Tokens = 101
--- object MaxPerEnvelope = 5
--- integer Envelopes = intdiv( Tokens, MaxPerEnvelope) --> 21
+-- include std/math.e
+--
+-- integer envelopes = intdiv(101, 5) -- 21
 -- ```
 --
+-- **See Also:**
+-- `floor()`, `ceil()`, `trunc()`, `mod()`, `remainder()`
 public function intdiv(object a, object b)	
 	return sign(a)*ceil(abs(a)/abs(b))
 end function
 
---****
--- <built-in> function floor(object value)
---
--- Rounds `value` down to the next integer less than or equal to `value`.
+--**
+-- Round `value` down to the greatest integer less than or equal to `value`.
 --
 -- **Parameters:**
--- - `value`: any Euphoria object; each atom in `value` will be acted upon.
---
--- **Comments:**
--- It does not simply truncate the fractional part, but actually rounds towards
--- negative infinity.
+-- - `value` (`object`): Any Euphoria object; each atom is rounded toward `-inf`.
 --
 -- **Returns:**
--- An **object**, the same shape as `value` but with each item guarenteed to be
--- an integer less than or equal to the corresponding item in `value`.
+-- `object` — Same shape as `value`, with each atom rounded toward negative infinity.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > For negative non-integers, `floor()` rounds **away from zero** (e.g. `floor(-1.6)` is `-2`).
+-- > Use `trunc()` to round toward zero instead.
+--
+-- **Example:**
 -- ```euphoria
--- y = floor({0.5, -1.6, 9.99, 100})
--- -- y is {0, -2, 9, 100}
+-- sequence y = floor({0.5, -1.6, 9.99, 100}) -- {0, -2, 9, 100}
 -- ```
 --
 -- **See Also:**
--- 		`ceil`, `round`
+-- `ceil()`, `round()`, `trunc()`, `mod()`
+-- <built-in> function floor(object value)
 
 --**
 -- computes the next integer equal or greater than the argument.
@@ -657,12 +656,10 @@ public function round(object a, object precision=1)
 end function
 
 --****
--- ### Trigonometry
+-- ## Trigonometry
 
---****
--- <built-in> function arctan(object tangent)
---
---   returns an angle with given tangent.
+--**
+-- Return the angle (in radians) whose tangent is `tangent`.
 --
 -- **Parameters:**
 -- - `tangent`: an object, each atom of which will be converted, no matter how deeply nested.
@@ -684,12 +681,11 @@ end function
 --   -- s is {0.785398, 1.10715, 1.24905}
 -- ```
 -- **See Also:**
--- 		`arcsin`, `arccos`, `tan`, `flatten`
+-- `arcsin()`, `arccos()`, `tan()`, `atan2()`, `sequence:flatten()`
+-- <built-in> function arctan(object tangent)
 
---****
--- <built-in> function tan(object angle)
---
---   returns the tangent of an angle, or a sequence of angles.
+--**
+-- Return the tangent of an angle (or sequence of angles) expressed in radians.
 --
 -- **Parameters:**
 -- - `angle`: an object, each atom of which will be converted, no matter how deeply nested.
@@ -712,12 +708,11 @@ end function
 --   -- t is 1.55741
 -- ```
 -- **See Also:**
--- 		`sin`, `cos`, `arctan`
+-- `sin()`, `cos()`, `arctan()`
+-- <built-in> function tan(object angle)
 
---****
---   <built-in> function cos(object angle)
---
--- returns the cosine of an angle expressed in radians.
+--**
+-- Return the cosine of an angle expressed in radians.
 --
 -- **Parameters:**
 -- - `angle`: an object, each atom of which will be converted, no matter how deeply nested.
@@ -737,12 +732,11 @@ end function
 -- ```
 --
 -- **See Also:**
--- 		`sin`, `tan`, `arccos`, `PI`, `deg2rad`
+-- `sin()`, `tan()`, `arccos()`, `mathcons:PI`, `deg2rad()`
+-- <built-in> function cos(object angle)
 
---****
--- <built-in> function sin(object angle)
---
--- returns the sine of an angle expressed in radians.
+--**
+-- Return the sine of an angle expressed in radians.
 --
 -- **Parameters:**
 -- - `angle`: an object, each atom in which will be acted upon.
@@ -764,7 +758,8 @@ end function
 -- ```
 --
 -- **See Also:**
--- 		`cos`, `arcsin`, `PI`, `deg2rad`
+-- `cos()`, `arcsin()`, `mathcons:PI`, `deg2rad()`
+-- <built-in> function sin(object angle)
 
 --**
 -- returns an angle given its cosine.
@@ -827,7 +822,7 @@ end function
 -- ```
 --
 -- **See Also:**
--- 		`arccos`, `arccos`, `sin`
+-- `arccos()`, `sin()`, `arctan()`
 public function arcsin(trig_range x)
 --  returns angle in radians
 	return 2 * arctan(x / (1.0 + sqrt(1.0 - x * x)))
@@ -920,13 +915,10 @@ public function deg2rad (object x)
 end function
 
 --****
--- ### Logarithms and Powers
---
+-- ## Logarithms and Powers
 
---****
--- <built-in> function log(object value)
---
--- returns the natural logarithm of a positive number.
+--**
+-- Return the natural logarithm (base `e`) of a positive number or sequence.
 --
 -- **Parameters:**
 -- - `value`: an object, any atom of which `log` acts upon.
@@ -950,8 +942,8 @@ end function
 -- -- a is 4.60517
 -- ```
 -- **See Also:**
--- 		`E`, `exp`, `log10`
---
+-- `mathcons:E`, `exp()`, `log10()`
+-- <built-in> function log(object value)
 
 --**
 -- returns the base 10 logarithm of a number.
@@ -1009,10 +1001,8 @@ public function exp(atom x)
 	return power( mathcons:E, x)
 end function
 
---****
--- <built-in> function power(object base, object exponent)
---
--- raises a base value to some power.
+--**
+-- Raise `base` to the power `exponent`.
 --
 -- **Parameters:**
 -- - `base`: an object, the value or values to raise to some power.
@@ -1062,12 +1052,11 @@ end function
 -- ```
 --
 -- **See Also:**
--- 		`log`, `Operations on sequences`
+-- `log()`, `sqrt()`, `exp()`
+-- <built-in> function power(object base, object exponent)
 
---****
--- <built-in> function sqrt(object value)
---
--- calculates the square root of a number.
+--**
+-- Calculate the positive square root of `value`.
 --
 -- **Parameters:**
 -- - `value`: an object, each atom in which will be acted upon.
@@ -1088,8 +1077,8 @@ end function
 -- ```
 --
 -- **See Also:**
--- 		`power`, `Operations on sequences`
---
+-- `power()`
+-- <built-in> function sqrt(object value)
 
 --**
 -- computes the nth Fibonacci Number.
@@ -1102,10 +1091,10 @@ end function
 -- - The Fibonacci Number specified by value.
 --
 -- **Comments:**
--- - Note that due to the limitations of the floating point implementation,
--- only 'i' values less than 76 are accurate on *Windows* platforms, and
--- 69 on other platforms (due to rounding differences in the native C
--- runtime libraries).
+-- - Because `fib()` uses Binet's closed-form formula with floating-point arithmetic,
+--   precision limits depend on the platform `eudouble` format (80-bit x87 `long double`
+--   on 64-bit x86-64 vs 64-bit IEEE-754 `double` on 32-bit platforms; exact up to ~`i = 69`–`76`
+--   depending on C runtime rounding).
 --
 -- **Example 1:**
 -- ```euphoria
@@ -1433,17 +1422,13 @@ public function or_all	(object a)
 end function
 
 --****
--- ### Bitwise Operations
+-- ## Bitwise Operations
 --
--- Arguments passed to bitwise operations are interpreted as sequences of bits and these sequences are operated on and the result is returned, which is another sequence of bits, is returned as a number.  The numbers passed when using ix86 and ARM archetecture must use no more than 32-bits and have no fraction part.  Numbers that use no more than 32-bits are numbers between -2_147_483_648 to 4_294_967_295.  Numbers that have a fraction part or are outside this range will not yield the results that a calculator that uses more bits would get.
+-- Arguments passed to bitwise operations are interpreted as 32-bit integers
+-- (`-2_147_483_648` to `4_294_967_295`) without fractional parts.
 --
---
-
---****
--- <built-in> function and_bits(object a, object b)
---
--- performs the bitwise AND operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are 1.
+--**
+-- Perform bitwise AND on corresponding bits in `a` and `b`.
 --
 -- **Parameters:**
 -- - `a`: one of the objects involved
@@ -1484,14 +1469,11 @@ end function
 -- ```
 --
 -- **See Also:**
---  `or_bits`, `xor_bits`, `not_bits`, `int_to_bits`
---
+-- `or_bits()`, `xor_bits()`, `not_bits()`, `convert:int_to_bits()`
+-- <built-in> function and_bits(object a, object b)
 
---****
--- <built-in> function xor_bits(object a, object b)
---
--- performs the bitwise XOR operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are different.
+--**
+-- Perform bitwise XOR on corresponding bits in `a` and `b`.
 --
 -- **Parameters:**
 -- - `a`: one of the objects involved
@@ -1515,13 +1497,11 @@ end function
 -- ```
 --
 -- **See Also:**
---     `and_bits`, `or_bits`, `not_bits`, `int_to_bits`
+-- `and_bits()`, `or_bits()`, `not_bits()`, `convert:int_to_bits()`
+-- <built-in> function xor_bits(object a, object b)
 
---****
--- <built-in> function or_bits(object a, object b)
---
--- performs the bitwise OR operation on corresponding bits in two objects. A bit in the
--- result will be 1 only if the corresponding bits in both arguments are both 0.
+--**
+-- Perform bitwise OR on corresponding bits in `a` and `b`.
 --
 -- **Parameters:**
 -- - `a`: one of the objects involved
@@ -1551,13 +1531,11 @@ end function
 -- ```
 --
 -- **See Also:**
---    `and_bits`, `xor_bits`, `not_bits`, `int_to_bits`
+-- `and_bits()`, `xor_bits()`, `not_bits()`, `convert:int_to_bits()`
+-- <built-in> function or_bits(object a, object b)
 
---****
--- <built-in> function not_bits(object a)
---
--- performs the bitwise NOT operation on each bit in an object. A bit in the result will be 1
--- when the corresponding bit in x1 is 0, and will be 0 when the corresponding bit in x1 is 1.
+--**
+-- Perform bitwise NOT on each bit of `a` (32-bit unsigned result).
 --
 -- **Parameters:**
 -- - `a`: the object to invert the bits of.
@@ -1583,7 +1561,8 @@ end function
 -- ```
 --
 -- **See Also:**
---   `and_bits`, `or_bits`, `xor_bits`, `int_to_bits`
+-- `and_bits()`, `or_bits()`, `xor_bits()`, `convert:int_to_bits()`
+-- <built-in> function not_bits(object a)
 
 --**
 -- moves the bits in the input value by the specified distance.
@@ -1733,8 +1712,7 @@ public function rotate_bits(object source_number, integer shift_distance)
 end function
 
 --****
--- Arithmetic
---
+-- ## Arithmetic
 
 --**
 -- Returns the greater common divisor of two atoms
@@ -1808,8 +1786,7 @@ end function
 
 
 --****
--- Floating Point
---
+-- ## Floating Point
 
 --**
 -- compares two (sets of) numbers based on approximate equality.
@@ -1919,6 +1896,12 @@ end function
 -- -- {10,0}
 -- ```
 --
+-- > [!NOTE]
+-- > Because this checks `not and_bits(p, p - 1)`, `powof2(0)` returns `1`.
+-- > For strict positive power-of-two checks, guard with `p > 0 and powof2(p)`.
+--
+-- **See Also:**
+-- `flags:which_bit()`, `and_bits()`
 public function powof2(object p)
 	return not (and_bits(p, p-1))
 end function

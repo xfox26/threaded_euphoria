@@ -1,7 +1,12 @@
 --****
--- ## Text Manipulation
+-- # Text Manipulation
 --
+-- String trimming, padding, case conversion, quoting, key-value parsing, word
+-- wrapping, and rich template formatting (`format()`).
 --
+-- - **Namespace:** `text`
+-- - **Include:** `include std/text.e`
+-- - **Thread-Safety:** Thread-safe (uses isolated per-thread encoding tables and buffers)
 
 namespace text
 
@@ -17,7 +22,7 @@ include std/sequence.e
 include std/serialize.e
 
 --****
--- ### Routines
+-- ## Routines
 
 --****
 -- <built-in> function sprintf(sequence format, object values)
@@ -117,9 +122,9 @@ end function
 --                    it returns the index of the leftmost item **not** in `what`.
 --
 -- **Returns:**
---   A **sequence**, if `ret_index` is zero, which is the trimmed version of `source`\\
---   A **integer**, if `ret_index` is not zero, which is index of the leftmost
---                  element in `source` that is not in `what`.
+-- - `sequence` if `ret_index` is zero: the trimmed version of `source`.
+-- - `integer` if `ret_index` is non-zero: the index of the leftmost element in
+--   `source` that is not in `what`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -164,9 +169,9 @@ end function
 --                    it returns the index of the rightmost item **not** in `what`.
 --
 -- **Returns:**
---   A **sequence**, if `ret_index` is zero, which is the trimmed version of `source`\\
---   A **integer**, if `ret_index` is not zero, which is index of the rightmost
---                  element in `source` that is not in `what`.
+-- - `sequence` if `ret_index` is zero: the trimmed version of `source`.
+-- - `integer` if `ret_index` is non-zero: the index of the rightmost element in
+--   `source` that is not in `what`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -213,8 +218,8 @@ end function
 --                    leftmost item and rightmost item **not** in `what`.
 --
 -- **Returns:**
---   A **sequence**, if `ret_index` is zero, which is the trimmed version of `source`\\
---   A **2-element sequence**, if `ret_index` is not zero, in the form `{left_index, right_index}` .
+-- - `sequence` if `ret_index` is zero: the trimmed version of `source`.
+-- - `sequence` (2-element) if `ret_index` is non-zero: `{left_index, right_index}`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -424,8 +429,7 @@ end procedure
 -- none
 --
 -- **Returns:**
--- A **sequence**, containing three items.\\
---   `{Encoding_Name, LowerCase_Set, UpperCase_Set}`
+-- `sequence` — Three-element sequence `{Encoding_Name, LowerCase_Set, UpperCase_Set}`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -504,8 +508,14 @@ end ifdef
 --   use the `set_encoding_properties` first.
 -- - `x` may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affect floating point
--- numbers in the range `65` to `90`.
+-- > [!WARNING]
+-- > **ASCII vs UTF-8:** On Linux/UNIX, `lower()` performs byte-level ASCII
+-- > conversion (`'A'..'Z'` only) — multibyte UTF-8 letters (like `É`, `Ç`, `Ñ`)
+-- > are left unchanged unless configured via `set_encoding_properties()` for a
+-- > single-byte encoding. On Windows, it calls `CharLowerBuffA` (active ANSI code
+-- > page, not UTF-8). Also, because Euphoria atoms have no separate char type,
+-- > numeric elements in the range `65..90` (including floats) are shifted by `+32`
+-- > when using ASCII mode.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -549,8 +559,13 @@ end function
 --   use the `set_encoding_properties` first.
 -- - `x` may be a sequence of any shape, all atoms of which will be acted upon.
 --
--- **WARNING**, When using ASCII encoding, this can also affects floating point
--- numbers in the range `97` to `122`.
+-- > [!WARNING]
+-- > **ASCII vs UTF-8:** On Linux/UNIX, `upper()` performs byte-level ASCII
+-- > conversion (`'a'..'z'` only) — multibyte UTF-8 letters (like `é`, `ç`, `ñ`)
+-- > are left unchanged unless configured via `set_encoding_properties()` for a
+-- > single-byte encoding. On Windows, it calls `CharUpperBuffA` (active ANSI code
+-- > page, not UTF-8). Also, numeric elements in the range `97..122` (including
+-- > floats) are shifted by `-32` when using ASCII mode.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -1185,7 +1200,7 @@ end function
 --              both the open and close quotes.
 --              The first string in each sub-sequence is the opening
 --              quote to look for, and the second string is the closing quote.
---              The default is {{{"\"", "\""}}} which means that the output is
+--              The default is `{{"\"", "\""}}` which means that the output is
 --              'quoted' if it is enclosed by double-quotation marks.
 -- - `esc`: A single escape character. If this is not negative (the default),
 --              then this is used to 'escape' any embedded occurrences of the
@@ -1285,46 +1300,28 @@ end function
 --
 -- | Qualifier | Usage |
 -- | --- | --- |
--- |  N         | ('N' is an integer) The index of the argument to use|
--- | {id}       | Uses the argument that begins with "id=" where "id" \\
---                is an identifier name.                              |
--- | %envvar%   | Uses the Environment Symbol 'envar' as an argument  |
--- |  w         | For string arguments, if capitalizes the first\\
---                letter in each word                                 |
--- |  u         | For string arguments, it converts it to upper case. |
--- |  l         | For string arguments, it converts it to lower case. |
--- |  <         | For numeric arguments, it left justifies it.        |
--- |  >         | For string arguments, it right justifies it.        |
--- |  c         | Centers the argument.                               |
--- |  z         | For numbers, it zero fills the left side.           |
--- |  :S        | ('S' is an integer) The maximum size of the\\
---                resulting field. Also, if 'S' begins with '0' the\\
---                field will be zero-filled if the argument is an integer|
--- |  .N        | ('N' is an integer) The number of digits after\\
---                 the  decimal point                                 |
--- |  +         | For positive numbers, show a leading plus sign      |
--- |  (         | For negative numbers, enclose them in parentheses   |
--- |  b         | For numbers, causes zero to be all blanks           |
--- |  s         | If the resulting field would otherwise be zero\\
---                length, this ensures that at least one space occurs\\
---                between this token's field                          |
--- |  t         | After token replacement, the resulting string up to this point is trimmed. |
--- |  X         | Outputs integer arguments using hexadecimal digits. |
--- |  B         | Outputs integer arguments using binary digits.      |
--- |  ?         | The corresponding argument is a set of two strings. This\\
---                uses the first string if the previous token's argument is\\
---                not the value 1 or a zero-length string, otherwise it\\
---                uses the second string.                             |
--- |  [         | Does not use any argument. Outputs a left-square-bracket symbol |
--- |  ,X        | Insert thousands separators. The <X> is the character\\
---                to use. If this is a dot "." then the decimal point\\
---                is rendered using a comma. Does not apply to zero-filled\\
---                fields.                         \\
---                N.B. if hex or binary output was specified, the \\
---                separators are every 4 digits otherwise they are \\
---                every three digits. |
--- |  T         | If the argument is a number it is output as a text character, \\
---                otherwise it is output as text string |
+-- | `{id}` | Uses the argument that begins with `"id="` where `"id"` is an identifier name. |
+-- | `%envvar%` | Uses the environment variable `envvar` as an argument. |
+-- | `w` | For string arguments, capitalizes the first letter in each word. |
+-- | `u` | For string arguments, converts to upper case. |
+-- | `l` | For string arguments, converts to lower case. |
+-- | `<` | Left-justifies the argument. |
+-- | `>` | Right-justifies the argument. |
+-- | `c` | Centers the argument. |
+-- | `z` | For numbers, zero-fills the left side. |
+-- | `:S` | (`S` is an integer) Field width; if `S` begins with `0`, zero-fills integers. |
+-- | `.N` | (`N` is an integer) Number of digits after the decimal point. |
+-- | `+` | For positive numbers, show a leading plus sign. |
+-- | `(` | For negative numbers, enclose in parentheses. |
+-- | `b` | For numbers, renders zero as blanks. |
+-- | `s` | Ensures at least one space if the resulting field would otherwise be empty. |
+-- | `t` | Trims the resulting output string up to this token. |
+-- | `X` | Outputs integer arguments in hexadecimal. |
+-- | `B` | Outputs integer arguments in binary. |
+-- | `?` | Chooses between two strings depending on whether the previous value is `1`/empty or not. |
+-- | `[` | Outputs a literal left square bracket `[` (consumes no argument). |
+-- | `,X` | Inserts thousands separators using `X` (if `.`, decimal point becomes `,`). |
+-- | `T` | Outputs a number as a text character, or a sequence as text string. |
 --
 -- Clearly, certain combinations of these qualifier codes do not make sense and in
 -- those situations, the rightmost clashing code is used and the others are ignored.
@@ -1410,6 +1407,34 @@ constant MAX_UCS4 =  0xFFFF_FFFF
 constant MAX_IFMT =  0x3FFF_FFFF
 constant MIN_IFMT = -0x4000_0000
 
+--**
+-- Format arguments into a string using bracketed placeholder tokens such as
+-- `[]`, `[1]`, `[2:6.2]`, `[{name}]`, and `[%ENV%]`.
+--
+-- **Parameters:**
+-- - `format_pattern` (`sequence`): Pattern string containing zero or more `[<Q>]` tokens.
+-- - `arg_list` (`object`, default `{}`): Argument or sequence of arguments substituted into tokens.
+--
+-- **Returns:**
+-- `sequence` — Formatted string with tokens replaced by corresponding arguments.
+--
+-- > [!IMPORTANT]
+-- > Placeholder syntax uses **1-based** indices (`[1]`, `[2]`), named `"key=value"`
+-- > lookups (`[{key}]`), or sequential auto-indexing (`[]`). Use `[[` to emit a
+-- > literal `[`. For C-style `%d`/`%s` formatting, use `sprintf()`.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/text.e
+--
+-- sequence s1 = format("Err-[2]: Cannot open '[1]'", {"work.dat", 32})
+-- -- "Err-32: Cannot open 'work.dat'"
+-- sequence s2 = format("Today is [{day}], [{date}]", {"date=10/Oct", "day=Wed"})
+-- -- "Today is Wed, 10/Oct"
+-- ```
+--
+-- **See Also:**
+-- `sprintf()`, `sprint()`, `pretty_sprint()`, `std/convert.e`
 public function format(sequence format_pattern, object arg_list = {})
 	sequence result
 	integer in_token

@@ -1,14 +1,27 @@
 --****
--- ## Searching
+-- # Searching
 --
+-- Equality comparison, single-element lookup, slice/substring matching, binary
+-- search, and associative lookup routines for sequences.
+--
+-- - **Namespace:** `search`
+-- - **Include:** `include std/search.e`
+-- - **Thread-Safety:** Thread-safe (pure stateless search routines)
+--
+-- > [!IMPORTANT]
+-- > **Classic Euphoria pitfall — `find()` vs `match()`:**
+-- > - `find(needle, haystack)` searches for `needle` as a **single element** of `haystack`.
+-- > - `match(needle, haystack)` searches for `needle` as a **contiguous slice / substring** of `haystack`.
+-- >
+-- > For example, `find("ab", "xaby")` returns **`0`** (because no single character
+-- > equals `"ab"`), whereas `match("ab", "xaby")` returns **`2`**!
 
 namespace search
 
 include std/types.e
 
 --****
--- ### Equality
---
+-- ## Equality
 
 --****
 --   <built-in> function compare(object compared, object reference)
@@ -88,8 +101,7 @@ include std/types.e
 --     `compare`
 
 --****
--- ### Finding
---
+-- ## Finding
 
 --****
 --     <built-in> function find(object needle, sequence haystack, integer start)
@@ -101,9 +113,15 @@ include std/types.e
 -- - `haystack`: a sequence, which is being looked up for `needle`
 -- - `start`: an integer, the position at which to start searching. Defaults to 1.
 --
--- **Returns:**
---     An **integer**, 0 if `needle` is not on `haystack`, else the smallest index of an
--- element of `haystack` that equals `needle`.
+--**Returns:**
+-- `integer` — `0` if `needle` is not an element of `haystack`, otherwise the
+-- smallest 1-based index of an element equal to `needle`.
+--
+-- > [!WARNING]
+-- > **Do not confuse `find()` with `match()`!** `find("cat", "concatenate")`
+-- > returns **`0`** because `"cat"` is a substring, not a single element of
+-- > `"concatenate"`. Use `match("cat", "concatenate")` to search for slices/substrings,
+-- > and `find("cat", {"dog", "cat"})` to search for whole elements.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -778,8 +796,7 @@ public function binary_search(object needle, sequence haystack, integer start_po
 end function
 
 --****
--- ### Matching
---
+-- ## Matching
 
 --****
 --     <built-in> function match(sequence needle, sequence haystack, integer start)
@@ -791,12 +808,16 @@ end function
 -- - `haystack`: a sequence, which is being looked up for `needle` as a sub-sequence
 -- - `start`: an integer, the point from which matching is attempted. Defaults to 1.
 --
--- **Returns:**
---     An **integer**, 0 if no slice of `haystack` is `needle`, else the smallest index at which such a slice starts.
+--**Returns:**
+-- `integer` — `0` if no slice of `haystack` equals `needle`, otherwise the
+-- smallest 1-based index where that slice begins.
 --
--- **Comments:**
---  If `needle` is an empty sequence, an error is raised and your program
---  will exit.
+-- > [!IMPORTANT]
+-- > **Do not confuse `match()` with `find()`!** `match()` looks for a
+-- > **contiguous slice/substring** and requires `needle` to be a non-empty
+-- > sequence. To locate a single element (atom or nested sequence) inside a
+-- > sequence, use `find()`. Passing an empty sequence `""` or `{}` to `match()`
+-- > raises a runtime error.
 --
 -- **Example 1:**
 -- ```euphoria

@@ -1,6 +1,24 @@
 --****
--- ## Types - Extended
+-- # Extended Types and Character Sets
 --
+-- Built-in primitive type documentation (`object`, `integer`, `atom`,
+-- `sequence`), boolean constants, customizable character-set predicates
+-- (`t_alpha`, `t_digit`, ...), and common container/string types.
+--
+-- - **Namespace:** `types`
+-- - **Include:** `include std/types.e`
+-- - **Thread-Safety:** Thread-safe (each worker thread holds an isolated copy of
+--   `Defined_Sets`, so `set_charsets()` does not race across threads)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!IMPORTANT]
+-- > Distinguish **built-in primitive types** (`object`, `integer`, `atom`,
+-- > `sequence`) from **`std/types.e` predicates**:
+-- > - Built-in primitives are always available without including `std/types.e`
+-- >   and define Euphoria's core value model.
+-- > - `std/types.e` predicates (`t_alpha()`, `t_digit()`, `string()`,
+-- >   `cstring()`, `t_integer32()`, etc.) are user-defined `type` routines
+-- >   enforced at runtime on assignment (unless `without type_check` is active).
 
 namespace types
 
@@ -47,22 +65,31 @@ public constant OBJ_SEQUENCE = 3
 --****
 -- <built-in> type integer(object x)
 --
--- tests the supplied argument `x` to see if it is an integer or not.
+-- Test whether `x` is a Euphoria integer.
+--
+-- **Parameters:**
+-- - `x` (`object`): Value to test.
 --
 -- **Returns:**
--- - An **integer**.
---   - 1 if `x` is an integer.
---   - 0 if `x` is not an integer.
+-- `integer` — `1` if `x` is an integer, otherwise `0`.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > The range of `integer` depends on the target pointer width:
+-- > - **32-bit builds (`EU32`):** 31-bit signed (`-1_073_741_824` to `1_073_741_823`).
+-- > - **64-bit builds (`EU64`):** 63-bit signed (`-4_611_686_018_427_387_904` to `4_611_686_018_427_387_903`).
+-- >
+-- > Use `t_integer32()` when you need a portable 31-bit signed range check
+-- > across both 32-bit and 64-bit builds.
+--
+-- **Example:**
 -- ```euphoria
--- ? integer(1) --> 1
--- ? integer(1.1) --> 0
--- ? integer("1") --> 0
+-- ? integer(1)   -- 1
+-- ? integer(1.1) -- 0
+-- ? integer("1") -- 0
 -- ```
 --
 -- **See Also:**
--- `sequence`, `object`, `atom`
+-- `atom`, `object`, `sequence`, `t_integer32()`
 
 --****
 -- <built-in> type atom(object x)
@@ -90,9 +117,7 @@ public constant OBJ_SEQUENCE = 3
 -- tests the supplied argument `x` to see if it is a sequence or not.
 --
 -- **Returns:**
--- - An **integer*,
---   - 1 if `x` is a sequence.
---   - 0 if `x` is not an sequence.
+-- `integer` — `1` if `x` is a sequence, otherwise `0`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -105,19 +130,19 @@ public constant OBJ_SEQUENCE = 3
 -- `integer`, `object`, `atom`
 
 --**
--- Boolean FALSE value
-
+-- Boolean `FALSE` value (`0`).
 public constant FALSE = (1=0)
 
 --**
--- Boolean TRUE value
-
+-- Boolean `TRUE` value (`1`).
 public constant TRUE = (1=1)
 
 --****
--- ### Predefined Character Sets
+-- ## Predefined Character Sets
 
-
+--**
+-- Identifiers for the built-in character sets used by `get_charsets()` and
+-- `set_charsets()`.
 public enum
 	CS_FIRST = 0,	
 	CS_Consonant,
@@ -142,26 +167,26 @@ public enum
 	CS_LAST
 
 --****
--- ### Support Functions
---
+-- ## Support Functions
 
 --**
--- determines whether one or more characters are in a given character set.
+-- Test whether one or more characters belong to a given character set.
 --
 -- **Parameters:**
--- - `test_data`: an object to test, either a character or a string
--- - `char_set`: a sequence, either a list of allowable characters, or a list of pairs representing allowable ranges.
+-- - `test_data` (`object`): Single character integer or string sequence to test.
+-- - `char_set` (`sequence`): Either a flat list of allowed characters or a list
+--   of `{low, high}` inclusive character-code range pairs.
 --
 -- **Returns:**
--- 		An **integer**, 1 if all characters are allowed, else 0.
+-- `integer` — `1` if all tested characters belong to `char_set`, otherwise `0`.
 --
 -- **Comments:**
+-- `char_set` is either a simple sequence of characters (such as `"qwertyuiop[]\\"`)
+-- or a sequence of `{low, high}` range pairs. For example, alphabetic is
+-- defined as `{{'a', 'z'}, {'A', 'Z'}}`.
 --
--- `pCharset` is either a simple sequence of characters (such as `"qwertyuiop[]\"`)
--- or a sequence of character pairs, which represent allowable ranges
--- of characters. For example  Alphabetic is defined as `{{'a','z'}, {'A', 'Z'}}`.
---
--- To add an isolated character to a character set which is defined using ranges, present it as a range of length 1, like in `{%,%}`.
+-- To add an isolated character to a range-based character set, present it as a
+-- length-2 range of identical bounds, such as `{'%', '%'}`.
 --
 -- **Example 1:**
 -- ```euphoria
@@ -1116,25 +1141,35 @@ public type ascii_string( object x )
 end type
 
 --**
--- tests for a string sequence.
+-- Test whether `x` is a byte string (sequence of integers in `0..255`).
+--
+-- **Parameters:**
+-- - `x` (`object`): Value to test.
 --
 -- **Returns:**
---  TRUE if argument is a sequence that only contains zero or more byte characters.
+-- `integer` — `1` if `x` is a sequence containing only integers in `0..255`,
+-- otherwise `0`.
 --
--- **Comments:**
--- A byte 'character' is defined as a integer in the range [0 to 255].
+-- > [!WARNING]
+-- > `string` **permits embedded NUL (`0`) bytes**. Do not pass arbitrary
+-- > `string` values to `printf("%s")`, `sprintf("%s")`, or C APIs that expect
+-- > NUL-terminated text — they truncate at the first `0` byte. Use `cstring`
+-- > when NUL-free byte sequences are required.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- string(-1)            -- FALSE (not a sequence)
--- string("abc'6")       -- TRUE (all single byte characters)
--- string({1, 2, "abc'6"}) -- FALSE (contains a sequence)
--- string({1, 2, 9.7})    -- FALSE (contains a non-integer)
--- string({1, 2, 'a'})    -- TRUE
--- string({1, 2, 'a', 0}) -- TRUE (even though it contains a null byte)
--- string({1, -2, 'a'})   -- FALSE (contains a negative integer)
--- string({})            -- TRUE
+-- string(-1)               -- FALSE (not a sequence)
+-- string("abc'6")          -- TRUE (all single byte characters)
+-- string({1, 2, "abc'6"})  -- FALSE (contains a sequence)
+-- string({1, 2, 9.7})      -- FALSE (contains a non-integer)
+-- string({1, 2, 'a'})      -- TRUE
+-- string({1, 2, 'a', 0})   -- TRUE (embedded NUL byte is allowed)
+-- string({1, -2, 'a'})     -- FALSE (contains a negative integer)
+-- string({})               -- TRUE
 -- ```
+--
+-- **See Also:**
+-- `ascii_string()`, `cstring()`, `t_bytearray()`, `t_text()`
 public type string( object x )
 	if not sequence(x) then
 		return 0
@@ -1209,14 +1244,22 @@ constant
 	MINSINT31 = -power(2,30)
 
 --**
--- tests for Euphoria integer.
+-- Test whether `o` fits in a 31-bit signed Euphoria integer
+-- (`-1_073_741_824` to `1_073_741_823`).
+--
+-- **Parameters:**
+-- - `o` (`object`): Value to test.
 --
 -- **Returns:**
--- TRUE if the argument is a valid 31-bit Euphoria integer.
+-- `integer` — `1` if `o` is a valid 31-bit signed integer, otherwise `0`.
 --
 -- **Comments:**
--- This function is the same as `integer(o)` on 32-bit Euphoria,
--- but is portable to 64-bit architectures.
+-- Equivalent to built-in `integer(o)` on 32-bit Euphoria (`EU32`), and
+-- explicitly range-checked on 64-bit Euphoria (`EU64`) where built-in `integer`
+-- is 63-bit signed.
+--
+-- **See Also:**
+-- `integer`, `atom`
 public type t_integer32( object o )
 	ifdef EU32 then
 		return integer( o )

@@ -1,0 +1,226 @@
+{
+  "schema_version": 1,
+  "project": "Euphoria MT",
+  "version": "1.0.0",
+  "base_url": "https://docs.euphoriamt.org/",
+  "repo_url": "https://github.com/xfox26/EuphoriaMT",
+  "pdf_filename": "euphoriamt-1.0.0-manual.pdf",
+  "sections": [
+    {
+      "id": "intro",
+      "title": "Introduction",
+      "pages": [
+        { "id": "welcome", "title": "Welcome to Euphoria MT", "source": "docs/intro/welcome.md", "pdf": true },
+        { "id": "installing", "title": "Installing Euphoria MT", "source": "docs/intro/installing.md", "pdf": true },
+        { "id": "using", "title": "Using Euphoria MT", "source": "docs/intro/using.md", "pdf": true },
+        { "id": "licensing", "title": "Licensing", "source": "docs/intro/licensing.md", "pdf": true },
+        { "id": "credits", "title": "Credits", "source": "docs/intro/credits.md", "pdf": false }
+      ]
+    },
+    {
+      "id": "language",
+      "title": "Language Reference",
+      "pages": [
+        { "id": "lang_def", "title": "Language Definition & Objects", "source": "docs/language/objects.md", "pdf": true },
+        { "id": "lang_decl", "title": "Declarations & Scope", "source": "docs/language/declarations.md", "pdf": true },
+        { "id": "lang_assignment", "title": "Assignment Statements", "source": "docs/language/assignments.md", "pdf": true },
+        { "id": "lang_branch", "title": "Branching Statements", "source": "docs/language/branching.md", "pdf": true },
+        { "id": "lang_loop", "title": "Loop Statements", "source": "docs/language/loops.md", "pdf": true },
+        { "id": "lang_flow", "title": "Flow Control Statements", "source": "docs/language/flow_control.md", "pdf": true },
+        { "id": "lang_short_circuit", "title": "Short-Circuit Evaluation", "source": "docs/language/short_circuit.md", "pdf": true },
+        { "id": "lang_toplevel", "title": "Top-Level Statements", "source": "docs/language/top_level.md", "pdf": true },
+        { "id": "syntax", "title": "Formal Syntax", "source": "docs/language/syntax.md", "pdf": true },
+        { "id": "internals", "title": "Runtime Internals", "source": "docs/language/internals.md", "pdf": true }
+      ]
+    },
+    {
+      "id": "guides",
+      "title": "Guides",
+      "pages": [
+        { "id": "threading", "title": "Native Multithreading", "source": "docs/guides/threading.md", "pdf": true, "featured": true },
+        { "id": "migration_from_oe4", "title": "Migrating from OpenEuphoria 4.x", "source": "docs/guides/migration_from_oe4.md", "pdf": true },
+        { "id": "tasking", "title": "Cooperative Multitasking", "source": "docs/guides/tasking.md", "pdf": true },
+        { "id": "translator", "title": "Euphoria to C Translator (euc)", "source": "docs/guides/translator.md", "pdf": true },
+        { "id": "debugging", "title": "Debugging & Tracing", "source": "docs/guides/debugging.md", "pdf": true },
+        { "id": "binding", "title": "Binding & Shrouding", "source": "docs/guides/binding.md", "pdf": true },
+        { "id": "dynamic", "title": "Dynamic Calls & C FFI", "source": "docs/guides/dynamic.md", "pdf": true },
+        { "id": "database", "title": "Euphoria Database System (EDS)", "source": "docs/guides/database.md", "pdf": true },
+        { "id": "preprocessor", "title": "Preprocessor", "source": "docs/guides/preprocessor.md", "pdf": true },
+        { "id": "performance", "title": "Performance Guide", "source": "docs/guides/performance.md", "pdf": true },
+        { "id": "platform", "title": "Platform Notes", "source": "docs/guides/platform.md", "pdf": true },
+        { "id": "troubleshooting", "title": "Troubleshooting", "source": "docs/guides/troubleshooting.md", "pdf": true }
+      ]
+    },
+    {
+      "id": "tools",
+      "title": "Included Tools",
+      "pages": [
+        { "id": "eumt_lsp", "title": "Language Server & IDE (eumt-lsp)", "source": "docs/tools/eumt_lsp.md", "pdf": true },
+        { "id": "eutest", "title": "Unit Testing (eutest)", "source": "docs/tools/eutest.md", "pdf": true },
+        { "id": "eucoverage", "title": "Code Coverage (eucoverage)", "source": "docs/tools/eucoverage.md", "pdf": true },
+        { "id": "eudis", "title": "Disassembler (eudis)", "source": "docs/tools/eudis.md", "pdf": true },
+        { "id": "eudist", "title": "Distribution Helper (eudist)", "source": "docs/tools/eudist.md", "pdf": true },
+        { "id": "docs_generator", "title": "Documentation Generator", "source": "docs/tools/docs_generator.md", "pdf": true }
+      ]
+    },
+    {
+      "id": "api",
+      "title": "API Reference",
+      "overview_id": "apiref",
+      "categories": [
+        {
+          "id": "concurrency",
+          "title": "Concurrency & Parallelism",
+          "modules": [
+            { "id": "std_thread", "title": "std/thread.e", "source": "include/std/thread.e", "include": "std/thread.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_parallel", "title": "std/parallel.e", "source": "include/std/parallel.e", "include": "std/parallel.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_try", "title": "std/try.e", "source": "include/std/try.e", "include": "std/try.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_syncmap", "title": "std/syncmap.e", "source": "include/std/syncmap.e", "include": "std/syncmap.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_process", "title": "std/process.e", "source": "include/std/process.e", "include": "std/process.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_task", "title": "std/task.e", "source": "include/std/task.e", "include": "std/task.e", "thread_safety": "isolated-per-thread", "pdf": true }
+          ]
+        },
+        {
+          "id": "system",
+          "title": "System & OS",
+          "modules": [
+            { "id": "std_cmdline", "title": "std/cmdline.e", "source": "include/std/cmdline.e", "include": "std/cmdline.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_console", "title": "std/console.e", "source": "include/std/console.e", "include": "std/console.e", "thread_safety": "serialized", "pdf": true },
+            { "id": "std_datetime", "title": "std/datetime.e", "source": "include/std/datetime.e", "include": "std/datetime.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_filesys", "title": "std/filesys.e", "source": "include/std/filesys.e", "include": "std/filesys.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_io", "title": "std/io.e", "source": "include/std/io.e", "include": "std/io.e", "thread_safety": "serialized", "pdf": true },
+            { "id": "std_os", "title": "std/os.e", "source": "include/std/os.e", "include": "std/os.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_pipeio", "title": "std/pipeio.e", "source": "include/std/pipeio.e", "include": "std/pipeio.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_pretty", "title": "std/pretty.e", "source": "include/std/pretty.e", "include": "std/pretty.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_types", "title": "std/types.e", "source": "include/std/types.e", "include": "std/types.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_utils", "title": "std/utils.e", "source": "include/std/utils.e", "include": "std/utils.e", "thread_safety": "thread-safe", "pdf": true }
+          ]
+        },
+        {
+          "id": "sequences",
+          "title": "Sequences & Parsing",
+          "modules": [
+            { "id": "std_sequence", "title": "std/sequence.e", "source": "include/std/sequence.e", "include": "std/sequence.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_search", "title": "std/search.e", "source": "include/std/search.e", "include": "std/search.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_sort", "title": "std/sort.e", "source": "include/std/sort.e", "include": "std/sort.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_convert", "title": "std/convert.e", "source": "include/std/convert.e", "include": "std/convert.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_get", "title": "std/get.e", "source": "include/std/get.e", "include": "std/get.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_serialize", "title": "std/serialize.e", "source": "include/std/serialize.e", "include": "std/serialize.e", "thread_safety": "thread-safe", "pdf": true }
+          ]
+        },
+        {
+          "id": "strings",
+          "title": "Strings, Regex & Locale",
+          "modules": [
+            { "id": "std_text", "title": "std/text.e", "source": "include/std/text.e", "include": "std/text.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_regex", "title": "std/regex.e", "source": "include/std/regex.e", "include": "std/regex.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_wildcard", "title": "std/wildcard.e", "source": "include/std/wildcard.e", "include": "std/wildcard.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_base64", "title": "std/base64.e", "source": "include/std/base64.e", "include": "std/base64.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_locale", "title": "std/locale.e", "source": "include/std/locale.e", "include": "std/locale.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_localeconv", "title": "std/localeconv.e", "source": "include/std/localeconv.e", "include": "std/localeconv.e", "thread_safety": "isolated-per-thread", "pdf": true }
+          ]
+        },
+        {
+          "id": "math",
+          "title": "Math, Statistics & Random",
+          "modules": [
+            { "id": "std_math", "title": "std/math.e", "source": "include/std/math.e", "include": "std/math.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_mathcons", "title": "std/mathcons.e", "source": "include/std/mathcons.e", "include": "std/mathcons.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_fenv", "title": "std/fenv.e", "source": "include/std/fenv.e", "include": "std/fenv.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_rand", "title": "std/rand.e", "source": "include/std/rand.e", "include": "std/rand.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_stats", "title": "std/stats.e", "source": "include/std/stats.e", "include": "std/stats.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_primes", "title": "std/primes.e", "source": "include/std/primes.e", "include": "std/primes.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_scinot", "title": "std/scinot.e", "source": "include/std/scinot.e", "include": "std/scinot.e", "thread_safety": "thread-safe", "pdf": true }
+          ]
+        },
+        {
+          "id": "data",
+          "title": "Data Structures & Storage",
+          "modules": [
+            { "id": "std_map", "title": "std/map.e", "source": "include/std/map.e", "include": "std/map.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_stack", "title": "std/stack.e", "source": "include/std/stack.e", "include": "std/stack.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_eds", "title": "std/eds.e", "source": "include/std/eds.e", "include": "std/eds.e", "thread_safety": "serialized", "pdf": true },
+            { "id": "std_hash", "title": "std/hash.e", "source": "include/std/hash.e", "include": "std/hash.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_flags", "title": "std/flags.e", "source": "include/std/flags.e", "include": "std/flags.e", "thread_safety": "thread-safe", "pdf": true }
+          ]
+        },
+        {
+          "id": "network",
+          "title": "Networking",
+          "modules": [
+            { "id": "std_net_socket", "title": "std/net/socket.e", "source": "include/std/net/socket.e", "include": "std/net/socket.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_net_http", "title": "std/net/http.e", "source": "include/std/net/http.e", "include": "std/net/http.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_net_dns", "title": "std/net/dns.e", "source": "include/std/net/dns.e", "include": "std/net/dns.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_net_url", "title": "std/net/url.e", "source": "include/std/net/url.e", "include": "std/net/url.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_net_common", "title": "std/net/common.e", "source": "include/std/net/common.e", "include": "std/net/common.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_socket", "title": "std/socket.e (deprecated)", "source": "include/std/socket.e", "include": "std/socket.e", "thread_safety": "deprecated", "pdf": true }
+          ]
+        },
+        {
+          "id": "lowlevel",
+          "title": "Low-Level, Memory & FFI",
+          "modules": [
+            { "id": "std_dll", "title": "std/dll.e", "source": "include/std/dll.e", "include": "std/dll.e", "thread_safety": "serialized", "pdf": true },
+            { "id": "std_machine", "title": "std/machine.e", "source": "include/std/machine.e", "include": "std/machine.e", "thread_safety": "serialized", "pdf": true },
+            { "id": "std_memconst", "title": "std/memconst.e", "source": "include/std/memconst.e", "include": "std/memconst.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "std_eumem", "title": "std/eumem.e", "source": "include/std/eumem.e", "include": "std/eumem.e", "thread_safety": "isolated-per-thread", "pdf": true },
+            { "id": "std_error", "title": "std/error.e", "source": "include/std/error.e", "include": "std/error.e", "thread_safety": "thread-safe", "pdf": true }
+          ]
+        },
+        {
+          "id": "graphics",
+          "title": "Graphics & Console Art",
+          "modules": [
+            { "id": "std_graphics", "title": "std/graphics.e", "source": "include/std/graphics.e", "include": "std/graphics.e", "thread_safety": "single-thread", "pdf": false },
+            { "id": "std_graphcst", "title": "std/graphcst.e", "source": "include/std/graphcst.e", "include": "std/graphcst.e", "thread_safety": "thread-safe", "pdf": false },
+            { "id": "std_image", "title": "std/image.e", "source": "include/std/image.e", "include": "std/image.e", "thread_safety": "single-thread", "pdf": false }
+          ]
+        },
+        {
+          "id": "euphoria",
+          "title": "Euphoria Tooling & Testing",
+          "modules": [
+            { "id": "std_unittest", "title": "std/unittest.e", "source": "include/std/unittest.e", "include": "std/unittest.e", "thread_safety": "single-thread", "pdf": true },
+            { "id": "euphoria_info", "title": "euphoria/info.e", "source": "include/euphoria/info.e", "include": "euphoria/info.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "euphoria_keywords", "title": "euphoria/keywords.e", "source": "include/euphoria/keywords.e", "include": "euphoria/keywords.e", "thread_safety": "thread-safe", "pdf": true },
+            { "id": "euphoria_syncolor", "title": "euphoria/syncolor.e", "source": "include/euphoria/syncolor.e", "include": "euphoria/syncolor.e", "thread_safety": "isolated-per-thread", "pdf": false },
+            { "id": "euphoria_tokenize", "title": "euphoria/tokenize.e", "source": "include/euphoria/tokenize.e", "include": "euphoria/tokenize.e", "thread_safety": "isolated-per-thread", "pdf": false },
+            { "id": "euphoria_debug_debug", "title": "euphoria/debug/debug.e", "source": "include/euphoria/debug/debug.e", "include": "euphoria/debug/debug.e", "thread_safety": "single-thread", "pdf": false }
+          ]
+        },
+        {
+          "id": "win32",
+          "title": "Windows Helpers",
+          "modules": [
+            { "id": "std_win32_msgbox", "title": "std/win32/msgbox.e", "source": "include/std/win32/msgbox.e", "include": "std/win32/msgbox.e", "thread_safety": "single-thread", "pdf": false },
+            { "id": "std_win32_sounds", "title": "std/win32/sounds.e", "source": "include/std/win32/sounds.e", "include": "std/win32/sounds.e", "thread_safety": "single-thread", "pdf": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "demos",
+      "title": "Demos",
+      "overview_id": "demos",
+      "featured_dirs": [
+        { "title": "Multithreading Demos (Progressive)", "dir": "demo/threads" }
+      ],
+      "other_dirs": [
+        { "title": "Core Language Demos", "dir": "demo" },
+        { "title": "Networking Demos", "dir": "demo/net" },
+        { "title": "POSIX C FFI Demos", "dir": "demo/unix" },
+        { "title": "Windows GUI Demos", "dir": "demo/win32" },
+        { "title": "Benchmarks", "dir": "demo/bench" }
+      ]
+    },
+    {
+      "id": "releases",
+      "title": "Release Notes",
+      "overview_id": "relnotes",
+      "current": [
+        { "id": "release_mt_1_0_0", "title": "Euphoria MT 1.0.0", "source": "docs/release/mt_1.0.0.md", "pdf": true }
+      ],
+      "history_dir": "docs/release"
+    }
+  ]
+}

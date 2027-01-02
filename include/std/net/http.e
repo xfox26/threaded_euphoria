@@ -1,18 +1,22 @@
 --****
--- ## HTTP Client (Basic, Plaintext Only)
+-- # HTTP Client (Plaintext Only)
 --
--- **WARNING — NOT RECOMMENDED FOR PRODUCTION OR HTTPS:**
--- This module provides a minimal, pure-Euphoria **HTTP/1.1 plaintext-only**
--- client (no TLS/HTTPS, no HTTP/2, no cookie jar, no gzip/brotli
--- decompression, no connection pooling) intended solely for simple localhost,
--- LAN, or dependency-free **Pure** builds.
+-- Minimal, pure-Euphoria **HTTP/1.1 plaintext-only** client for simple
+-- localhost, LAN, or dependency-free **Pure** builds.
 --
--- For production code and real-world HTTP/HTTPS/HTTP2 workloads, **use
--- `EULibCurl`** (`include ext/eulibcurl/...`, pre-installed in the official
--- Euphoria MT **Bundle** flavor):
--- https://github.com/xfox26/EULibCurl
+-- - **Namespace:** `http`
+-- - **Include:** `include std/net/http.e`
+-- - **Thread-Safety:** Thread-safe (proxy settings stored in thread-local globals; uses `dns:host_by_name()` which is mutex-serialized)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
 --
---
+-- > [!WARNING]
+-- > **Not recommended for production or HTTPS:** This module supports plaintext
+-- > HTTP/1.1 only — **no TLS/HTTPS**, no HTTP/2, no cookie jar, no gzip/brotli
+-- > decompression, and no connection pooling. For real-world HTTP/HTTPS/HTTP2
+-- > clients, use **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`,
+-- > pre-installed in the official Euphoria MT **Bundle** flavor). For
+-- > production HTTP servers/frameworks, use **`eu-web`** from the official
+-- > Bundle ecosystem.
 
 namespace http
 
@@ -41,33 +45,45 @@ enum R_HOST, R_PORT, R_PATH, R_REQUEST
 constant FR_SIZE = 4
 
 --****
--- ### Error Codes
---
+-- ## Error Codes
 
+--**
+-- Negative error codes returned by `http_get()` and `http_post()`.
 public enum by -1
+	--** URL could not be parsed by `url:parse()`.
 	ERR_MALFORMED_URL = -1,
+	--** URL scheme is not `"http"` (HTTPS is not supported).
 	ERR_INVALID_PROTOCOL,
+	--** Request payload is not a non-empty sequence.
 	ERR_INVALID_DATA,
+	--** Invalid form encoding tag or malformed chunked transfer body.
 	ERR_INVALID_DATA_ENCODING,
+	--** Hostname lookup failed via `dns:host_by_name()`.
 	ERR_HOST_LOOKUP_FAILED,
+	--** Failed to create socket or connect to remote host/proxy.
 	ERR_CONNECT_FAILED,
+	--** Failed to send the complete HTTP request.
 	ERR_SEND_FAILED,
+	--** Timed out or failed while receiving HTTP response headers.
 	ERR_RECEIVE_FAILED
 
 --****
--- ### Constants
---
+-- ## Constants
 
+--**
+-- Request body encoding modes for `http_post()`.
 public enum
+	--** `application/x-www-form-urlencoded` encoding.
 	FORM_URLENCODED,
+	--** `multipart/form-data` encoding (for file uploads and mixed fields).
 	MULTIPART_FORM_DATA
 
+--**
+-- Per-part content transfer encoding modes for `MULTIPART_FORM_DATA` file parts.
 public enum
---**
--- No encoding is necessary
+	--** No encoding is applied.
 	ENCODE_NONE = 0,
---**
--- Use Base64 encoding
+	--** Encode part payload as Base64 (76-character lines).
 	ENCODE_BASE64
 
 constant ENCODING_STRINGS = {
@@ -418,7 +434,7 @@ function execute_request(sequence host, integer port, sequence request, integer 
 end function
 
 --****
--- ### Configuration Routines
+-- ## Configuration Routines
 --
 
 --@nodoc@
@@ -444,45 +460,57 @@ sequence proxy_ip = {}
 integer proxy_port = 0
 
 --**
--- Configure the HTTP client to route requests through an HTTP proxy server.
+-- Configure an HTTP proxy server for requests on the calling thread.
+--
 -- Pass `"", 0` to disable proxy usage.
 --
 -- **Parameters:**
--- - `ip` - IP address or hostname of the proxy server
--- - `port` - TCP port of the proxy server (`0` disables the proxy)
+-- - `ip` (`sequence`): IP address or hostname of the proxy server.
+-- - `port` (`integer`): TCP port of the proxy server (`0` disables the proxy).
+--
+-- > [!NOTE]
+-- > `proxy_ip` and `proxy_port` are module-level globals, so under
+-- > `std/thread.e` changes apply only to the calling OS thread (and future
+-- > workers spawned from it after the call).
+--
+-- **See Also:**
+-- `http_get()`, `http_post()`
 public procedure set_proxy_server(sequence ip, integer port)
 	proxy_ip = ip
 	proxy_port = port
 end procedure
 
 --****
--- ### Get / Post Routines
---
--- Note: For production code or any HTTPS / HTTP/2 request, use `EULibCurl`
--- (`https://github.com/xfox26/EULibCurl`).
---
+-- ## Get / Post Routines
 
 --**
--- Post data to a plaintext HTTP resource.
+-- Send a plaintext HTTP/1.1 `POST` request.
 --
 -- **Parameters:**
--- - `req_url` - URL to send the POST request to (`http://` only)
--- - `data` - Form data (key/value pairs, pre-encoded string, or
---     `{ MULTIPART_FORM_DATA, fields }`)
--- - `headers` - Additional `{ name, value }` headers (optional)
--- - `follow_redirects` - Maximum `303` redirects to follow (default `10`)
--- - `timeout` - Maximum seconds to wait for a response (default `15`)
+-- - `req_url` (`sequence`): Target URL (`http://` only).
+-- - `data` (`object`): Non-empty form payload: a sequence of `{key, value}` pairs,
+--   a pre-encoded string, or `{ MULTIPART_FORM_DATA, fields }` (where file parts
+--   are `{name, content, filename, content_type, encode_mode}`).
+-- - `headers` (`object`, default `0`): Optional sequence of `{name, value}` header pairs.
+-- - `follow_redirects` (`natural`, default `10`): Maximum `303` redirects to follow.
+-- - `timeout` (`natural`, default `15`): Maximum wall-clock seconds to wait for the response.
 --
 -- **Returns:**
---   A negative **integer** error code on failure, or a 2-element **sequence**
---   `{ headers, body }`.
+-- `object` — A negative `ERR_*` integer on failure, or a 2-element sequence
+-- `{ headers, body }` where `headers[1]` is the split status line (e.g.
+-- `{"HTTP/1.1", "200", "OK"}`) and subsequent entries are lowercased
+-- `{name, value}` pairs.
 --
--- **Comments:**
---   For HTTPS, HTTP/2, cookies, compression, or production workloads, use
---   **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`).
+-- > [!WARNING]
+-- > Plaintext HTTP/1.1 only — `https://` URLs return `ERR_INVALID_PROTOCOL`.
+-- > Name resolution currently calls legacy `dns:host_by_name()` (IPv4 only).
+-- > Only HTTP `303` redirects are followed for `POST`, relative `Location`
+-- > headers must start with `/`, and redirects always use `http://`.
+-- > For HTTPS, HTTP/2, cookies, compression, or production workloads, use
+-- > **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`).
 --
 -- **See Also:**
---   `http_get`
+-- `http_get()`, `set_proxy_server()`, `FORM_URLENCODED`, `MULTIPART_FORM_DATA`, `ENCODE_BASE64`, `std/net/url.e`, `std/net/socket.e`
 public function http_post(sequence req_url, object data, object headers = 0,
 		natural follow_redirects = 10, natural timeout = 15)
 
@@ -544,24 +572,32 @@ public function http_post(sequence req_url, object data, object headers = 0,
 end function
 
 --**
--- Get a plaintext HTTP resource.
+-- Send a plaintext HTTP/1.1 `GET` request.
 --
 -- **Parameters:**
--- - `req_url` - URL to fetch (`http://` only)
--- - `headers` - Additional `{ name, value }` headers (optional)
--- - `follow_redirects` - Maximum redirects to follow (default `10`)
--- - `timeout` - Maximum seconds to wait for a response (default `15`)
+-- - `req_url` (`sequence`): Target URL (`http://` only).
+-- - `headers` (`object`, default `0`): Optional sequence of `{name, value}` header pairs.
+-- - `follow_redirects` (`natural`, default `10`): Maximum redirects to follow
+--   (`301`, `302`, `303`, `307`, `308`).
+-- - `timeout` (`natural`, default `15`): Maximum wall-clock seconds to wait for the response.
 --
 -- **Returns:**
---   A negative **integer** error code on failure, or a 2-element **sequence**
---   `{ headers, body }`.
+-- `object` — A negative `ERR_*` integer on failure, or a 2-element sequence
+-- `{ headers, body }` where `headers[1]` is the split status line (e.g.
+-- `{"HTTP/1.1", "200", "OK"}`) and subsequent entries are lowercased
+-- `{name, value}` pairs.
 --
--- **Comments:**
---   Plaintext HTTP/1.1 only. For HTTPS, HTTP/2, cookies, compression, or
---   production workloads, use **`EULibCurl`**
---   (`https://github.com/xfox26/EULibCurl`).
+-- > [!WARNING]
+-- > Plaintext HTTP/1.1 only — `https://` URLs return `ERR_INVALID_PROTOCOL`.
+-- > Name resolution currently calls legacy `dns:host_by_name()` (IPv4 only).
+-- > Relative `Location` redirects must start with `/`, and redirects to
+-- > `https://` fail with `ERR_INVALID_PROTOCOL`. `timeout` applies per request
+-- > attempt (not cumulatively across redirects) and resets only when headers
+-- > and body finish or `select()` returns no readable data.
+-- > For HTTPS, HTTP/2, cookies, compression, or production workloads, use
+-- > **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- include std/console.e
 -- include std/net/http.e
@@ -577,7 +613,7 @@ end function
 -- ```
 --
 -- **See Also:**
---   `http_post`
+-- `http_post()`, `set_proxy_server()`, `std/net/url.e`, `std/net/socket.e`
 public function http_get(sequence req_url, object headers = 0, natural follow_redirects = 10,
 		natural timeout = 15)
 	object request = 0

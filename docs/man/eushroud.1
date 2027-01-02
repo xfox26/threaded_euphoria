@@ -1,65 +1,66 @@
 .\"                                      Hey, EMACS: -*- nroff -*-
-.\" First parameter, NAME, should be all caps
-.\" Second parameter, SECTION, should be 1-8, maybe w/ subsection
-.\" other parameters are allowed: see man(7), man(1)
-.TH EUBIND 1 "January 8, 2008"
-.\" Please adjust this date whenever revising the manpage.
-.\"
-.\" Some roff macros, for reference:
-.\" .nh        disable hyphenation
-.\" .hy        enable hyphenation
-.\" .ad l      left justify
-.\" .ad b      justify to both left and right margins
-.\" .nf        disable filling
-.\" .fi        enable filling
-.\" .br        insert line break
-.\" .sp <n>    insert n+1 empty lines
-.\" for manpage-specific macros, see man(7)
+.TH EUSHROUD 1 "January 2027" "Euphoria MT 1.0.0" "Euphoria MT Manual"
 .SH NAME
-bind \- Creates standalone euphoria executables
+eushroud \- Shroud Euphoria MT programs into compact IL bytecode
 .SH SYNOPSIS
-.B shroud
-.RB [\| \-i
-.IR path ]
+.B eushroud
 .RB [\| \-c
-.IR conf-file ]
+.IR config-file ]
 .RB [\| \-d
 .IR word ]
-.RI " files" ...
-.br
+.RB [\| \-full_debug ]
+.RB [\| \-i
+.IR dir ]
+.RB [\| \-list ]
+.RB [\| \-out
+.IR shrouded_file ]
+.RB [\| \-quiet ]
+.I filename.ex
 .SH DESCRIPTION
-This manual page documents briefly the
-.B bind
-command.  bind is used for creating standalone executables from euphoria 
-programs.  The code is parsed and converted to euphoria IL code, and combined
-with the compiled backend.  The result is a file that can be run on its own,
-without the euphoria interpreter.
-.PP
+.B eushroud
+compiles a Euphoria MT program and its included files into a single compact
+Intermediate Language
+.RB ( .il )
+file, stripping unused routines and variables. Run shrouded files using
+.BR eub (1).
 .SH OPTIONS
 .TP
-.B \-i path
-Specifies an additional include path to the interpreter.
+.B \-c \fIconfig-file\fR
+Load an
+.I eu.cfg
+configuration file.
 .TP
-.B \-c path-to-eu.cfg
-Specifies a configuration file to be read in to specify additional
-include paths for the interpreter.
-.TP
-.B -d tag 
-Defines a tag as being set. Tags are processed by 
+.B \-d \fIword\fR
+Define a symbol tested by
 .B ifdef
 blocks.
-.\" TeX users may be more comfortable with the \fB<whatever>\fP and
-.\" \fI<whatever>\fP escape sequences to invode bold face and italics, 
-.\" respectively.
+.TP
+.B \-full_debug
+Include variable names and line-number information for full
+.I ex.err
+crash dumps.
+.TP
+.B \-i \fIdir\fR
+Add an include search directory.
+.TP
+.B \-list
+Write removed routines and constants to
+.IR deleted.txt .
+.TP
+.B \-out \fIshrouded_file\fR
+Write output to
+.IR shrouded_file .
+.TP
+.B \-quiet
+Suppress normal messages and statistics (errors only).
 .SH SEE ALSO
+.BR eub (1),
+.BR eubind (1),
 .BR eui (1),
-.BR euc (1),
-.BR shroud (1)
-.BR eub (1)
-.br
-The programs are documented fully
-in /usr/share/euphoria/html
-.SH AUTHOR
-euphoria was written by Robert Craig <rds@rapideuphoria.com>.
+.BR euc (1)
 .PP
-This manual page was written by Matt Lewis <matthewwalkerlewis@gmail.com>.
+Full documentation:
+.I https://docs.euphoriamt.org
+.SH AUTHOR
+Euphoria MT 1.0.0 is maintained by Douglas Pereira and contributors
+(descended from OpenEuphoria, originally created by Robert Craig).

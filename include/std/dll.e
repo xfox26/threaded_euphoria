@@ -1,7 +1,27 @@
 --****
--- ## Dynamic Linking to External Code
+-- # Dynamic Linking to External Code
 --
+-- Foreign Function Interface (FFI) for loading shared libraries (`.so`, `.dll`,
+-- `.dylib`), binding C symbols and machine-code routines, and exposing Euphoria
+-- functions as native C callbacks (`call_back()`).
 --
+-- - **Namespace:** `dll`
+-- - **Include:** `include std/dll.e`
+-- - **Thread-Safety:** Serialized (coordinate calls into non-reentrant C libraries with `std/thread.e` mutexes; foreign C threads invoking `call_back()` auto-attach cleanly)
+-- - **Platforms:** Linux (x86, x64, ARMv7, ARM64), Windows (x86, x64), macOS, BSD
+--
+-- > [!WARNING]
+-- > **32-bit `C_SIZE_T` on Windows x64:** `C_SIZE_T` is currently defined as
+-- > `C_ULONG`, which is **32-bit** on Windows x64 (LLP64). Passing or receiving
+-- > a 64-bit `size_t` with `C_SIZE_T` on Windows x64 truncates the upper 32 bits!
+-- > Use `C_POINTER` (or `C_ULONGLONG`) under `ifdef BITS64` for 64-bit `size_t`.
+--
+-- > [!WARNING]
+-- > **32-bit Windows `cdecl` `'+'` prefix:** On 32-bit Windows, Euphoria defaults
+-- > to `stdcall`. Prefix `routine_name` with `'+'` (e.g. `"+printf"`) in
+-- > `define_c_func()` / `define_c_proc()`, and pass `{'+', rid}` to `call_back()`,
+-- > for `cdecl` functions. (On 64-bit Windows and Unix ABIs there is a single
+-- > calling convention.)
 
 namespace dll
 
@@ -10,15 +30,17 @@ include std/machine.e
 include std/types.e
 
 --****
--- ### C Type Constants
--- These C type constants are used when defining external C functions in a shared
--- library file.
+-- ## C Type Constants
 --
--- **Example 1:**
---   See `define_c_proc`
+-- C type constants passed to `define_c_func()` and `define_c_proc()` to
+-- describe external parameter and return types.
+--
+-- > [!WARNING]
+-- > On **Windows x64** (`BITS64`), `C_LONG`, `C_ULONG`, and `C_SIZE_T` are
+-- > **32-bit**! Use `C_POINTER` (or `C_ULONGLONG`) for 64-bit `size_t` values.
 --
 -- **See Also:**
---   `define_c_proc`, `define_c_func`, `define_c_var`
+-- `define_c_proc()`, `define_c_func()`, `define_c_var()`, `sizeof()`
 
 with define NO_CHANDLE
 
@@ -47,7 +69,7 @@ public constant
 	C_LONG    = #01000008,
 	--** unsigned long 32-bits except on 64-bit *Unix*, where it is 64-bits
 	C_ULONG   = #02000008,
-	--** size_t unsigned long 32-bits except on 64-bit *Unix*, where it is 64-bits
+	--** `size_t`: alias of `C_ULONG` (32-bit on Windows x64; use `C_POINTER` under `ifdef BITS64` for 64-bit `size_t`).
 	C_SIZE_T  = C_ULONG,
 	--** any valid pointer
 	C_POINTER = #03000001,
@@ -62,6 +84,8 @@ public constant
 	C_LONG_PTR = C_LONG
 elsedef
 public constant
+--**
+-- Signed integer the same width as a pointer (`C_LONG` on 32-bit, `C_LONGLONG` on 64-bit).
 	C_LONG_PTR = C_LONGLONG
 end ifdef
 public constant
@@ -76,34 +100,41 @@ public constant
 	$
 	
 --****
--- ### External Euphoria Type Constants
--- These are used for arguments to and the return value from a Euphoria shared
--- library file (`.dll`, `.so`, or `.dylib`).
-
-public constant
-	--** integer
-	E_INTEGER = #06000004,
-	--** atom
-	E_ATOM    = #07000004,
-	--** sequence
-	E_SEQUENCE= #08000004,
-	--** object
-	E_OBJECT  = #09000004
-
---****
--- <built-in> function sizeof( atom data_type )
+-- ## External Euphoria Type Constants
 --
--- **Parameters:**
--- - `data_type` A C data type constant
---
--- Returns the size, in bytes of the specified data type.
-
---****
--- ### Constants
+-- Used for arguments to and return values from Euphoria shared libraries
+-- (`.dll`, `.so`, or `.dylib`) built with `euc -dll`.
 
 --**
--- C's NULL pointer
+-- Euphoria type constants for `euc -dll` shared libraries.
+public constant
+	--** Euphoria `integer`
+	E_INTEGER = #06000004,
+	--** Euphoria `atom`
+	E_ATOM    = #07000004,
+	--** Euphoria `sequence`
+	E_SEQUENCE= #08000004,
+	--** Euphoria `object`
+	E_OBJECT  = #09000004
 
+--**
+-- Return the size, in bytes, of a C data type constant.
+--
+-- **Parameters:**
+-- - `data_type` (`atom`): A `C_*` type constant (e.g. `C_INT`, `C_POINTER`, `C_DOUBLE`).
+--
+-- **Returns:**
+-- `integer` — Size in bytes on the current platform/architecture.
+--
+-- **See Also:**
+-- `C_POINTER`, `C_LONG`, `C_SIZE_T`, `ADDRESS_LENGTH`
+-- <built-in> function sizeof( atom data_type )
+
+--****
+-- ## Constants
+
+--**
+-- C `NULL` pointer value (`0`).
 public constant NULL = 0
 
 constant M_OPEN_DLL  = 50,
@@ -111,63 +142,42 @@ constant M_OPEN_DLL  = 50,
 		 M_DEFINE_VAR = 56
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- opens a *Windows* dynamic link library (`.dll`) file, or a *Unix* shared library
--- (`.so`) file.
+-- Open a Windows dynamic link library (`.dll`) or Unix shared library (`.so` / `.dylib`).
 --
 -- **Parameters:**
--- - `file_name`: a sequence, the name of the shared library to open or a sequence of filename's
---     to try to open.
+-- - `file_name` (`sequence`): Either a single library path/name, or a sequence
+--   of candidate filenames to try in order (the first that loads is returned).
+--   Pass `""` or `{}` to open the current process symbol namespace.
 --
 -- **Returns:**
---   An **atom**, actually a 32-bit address. 0 is returned if the `.dll` can not be found.
+-- `atom` — Opaque library handle/address (store in an `atom`, never `integer`),
+-- or `0` if the library could not be found or loaded.
 --
 -- **Errors:**
---   The length of `file_name` (or any filename contained therein) should not exceed
---   1_024 characters.
+-- Individual filenames should not exceed `1_024` characters.
 --
--- **Comments:**
---   `file_name` can be a relative or an absolute file name. Most operating systems will use
---   the normal search path for locating non-relative files.
+-- **Notes:**
+-- - Pass the returned handle to `define_c_proc()`, `define_c_func()`, or
+--   `define_c_var()`.
+-- - Opening the same library multiple times returns the same handle without
+--   loading duplicate copies.
+-- - Loaded libraries are released automatically when the process exits.
 --
---   `file_name` can be a list of file names to try. On different Linux platforms especially,
---   the filename will not always be the same. For instance, you may wish to try opening
---   `libmylib.so, libmylib.so.1, libmylib.so.1.0, libmylib.so.1.0.0.` If given a sequence of
---   file names to try, the first successful library loaded will be returned. If no library
---   could be loaded then zero will be returned after exhausting the entire list of file names.
---
---   The value returned by `open_dll` can be passed to `define_c_proc`, `define_c_func`,
---   or `define_c_var`.
---
---   You can open the same `.dll` or `.so` file multiple times. No extra memory is used and you will
---   get the same number returned each time.
---
---   Euphoria will close the `.dll` or `.so` for you automatically at the end of execution.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- atom user32
--- user32 = open_dll("user32.dll")
--- if user32 = 0 then
---    puts(1, "Couldn't open user32.dll!\n")
--- end if
--- ```
+-- include std/dll.e
 --
--- **Example 2:**
--- ```euphoria
--- atom mysql_lib
--- mysql_lib = open_dll({"libmysqlclient.so", "libmysqlclient.so.15",
---                      "libmysqlclient.so.15.0"})
--- if mysql_lib = 0 then
---   puts(1, "Couldn't find the mysql client library\n")
+-- atom libc = open_dll({"libc.so.6", "libc.so", "libc.dylib"})
+-- if libc = 0 then
+--     puts(2, "Couldn't open libc!\n")
 -- end if
 -- ```
 --
 -- **See Also:**
---     `define_c_func`, `define_c_proc`, `define_c_var`, `c_func`, `c_proc`
+-- `define_c_func()`, `define_c_proc()`, `define_c_var()`, `c_func()`, `c_proc()`
 public function open_dll(sequence file_name)
 	if length(file_name) > 0 and types:string(file_name) then
 		return machine_func(M_OPEN_DLL, file_name)
@@ -186,101 +196,67 @@ public function open_dll(sequence file_name)
 end function
 
 --**
--- gets the address of a symbol in a shared library or in RAM.
+-- Look up the memory address of an exported variable or symbol in a shared library.
 --
 -- **Parameters:**
--- - `lib`: an atom, the address of a *Unix* `.so` or *Windows* `.dll`, as returned by `open_dll`.
--- - `variable_name`: a sequence, the name of a public C variable defined within the library.
+-- - `lib` (`atom`): Handle returned by `open_dll()`.
+-- - `variable_name` (`sequence`): Exported C symbol name.
 --
 -- **Returns:**
---   An **atom**, the memory address of `variable_name`.
+-- `atom` — Memory address of `variable_name`, or `0` if not found.
 --
--- **Comments:**
---   Once you have the address of a C variable, and you know its type, you can use `peek`
---   and `poke` to read or write the value of the variable. You can in the same way obtain
---   the address of a C function and pass it to any external routine that requires a callback address.
---
--- **Example 1:**
--- see `.../euphoria/demo/linux/mylib.ex`
+-- Once you know the address and C layout, read or write it using `peek()` /
+-- `poke()` (or typed variants in `std/machine.e`).
 --
 -- **See Also:**
---     `c_proc`, `define_c_func`, `c_func`, `open_dll`
+-- `open_dll()`, `define_c_func()`, `define_c_proc()`, `std/machine.e`
 public function define_c_var(atom lib, sequence variable_name)
 	return machine_func(M_DEFINE_VAR, {lib, variable_name})
 end function
 
 --**
--- defines the characteristics of either a C function, or a machine-code routine that you
--- wish to call as a procedure from your Euphoria program.
+-- Bind an external C function or machine-code routine to call as a procedure via `c_proc()`.
 --
 -- **Parameters:**
--- - `lib`: an object, either an entry point returned as an atom by `open_dll`, or `""` to denote a routine the RAM address is known.
--- - `routine_name`: an object, either the name of a procedure in a shared object or the machine address of the procedure.
--- - `argtypes`: a sequence of type constants.
+-- - `lib` (`object`): Library handle from `open_dll()`, `0` (global process
+--   symbol lookup such as `RTLD_DEFAULT` on Unix), or `""` / `{}` for a raw
+--   machine-code address.
+-- - `routine_name` (`object`): Symbol name string in `lib`, or executable RAM
+--   address (or `{'+', address}` for `cdecl` machine code on 32-bit Windows).
+-- - `arg_types` (`sequence`): Sequence of `C_*` (or `E_*`) type constants.
 --
 -- **Returns:**
--- 		A small **integer**, known as a routine id, will be returned.
+-- `integer` — C routine ID for `c_proc()`, or `-1` if the symbol could not be found.
 --
 -- **Errors:**
--- The length of `name` should not exceed 1_024 characters.
+-- `routine_name` should not exceed `1_024` characters. Passing a non-executable
+-- address under `SAFE` mode crashes immediately.
 --
--- **Comments:**
--- 		Use the returned routine id as the first argument to `c_proc` when
--- you wish to call the routine from Euphoria.
+-- > [!WARNING]
+-- > On **32-bit Windows**, Euphoria assumes `stdcall` by default. Prefix symbol
+-- > names with `'+'` (e.g. `"+free"`) or pass `{'+', address}` for `cdecl`
+-- > routines.
 --
--- 	A returned value of `-1` indicates that the procedure could not be found or linked to.
+-- > [!WARNING]
+-- > On **Windows x64**, `C_SIZE_T` is 32-bit (`C_ULONG`); use `C_POINTER` under
+-- > `ifdef BITS64` for 64-bit `size_t` parameters.
 --
--- On *Windows* you can add
--- a `'+'` character as a prefix to the procedure name. This tells Euphoria that the function
--- uses the cdecl calling convention. By default, Euphoria assumes that C routines accept
--- the stdcall convention.
+-- > [!NOTE]
+-- > C structs cannot be passed by value directly; pass a pointer to allocated
+-- > memory (`C_POINTER`). Any return value from the C function is ignored when
+-- > bound with `define_c_proc()`.
 --
--- When defining a machine code routine, `lib` must be the empty sequence, `""` or `{}`, and `routine_name`
--- indicates the address of the machine code routine. You can poke the bytes of machine code
--- into a block of memory reserved using `allocate`. On *Windows* the machine code routine is
--- normally expected to follow the stdcall calling convention, but if you wish to use the
--- cdecl convention instead you can code `{'+', address}` instead of address.
---
--- `argtypes` is made of type constants, which describe the C types of arguments to the procedure. They may be used to define machine code parameters as well.
---
--- The C function that you define could be one created by the Euphoria To C Translator, in
--- which case you can pass Euphoria data to it, and receive Euphoria data back. A list of
--- Euphoria types is shown above.
---
---     You can pass any C integer type or pointer type. You can also pass a Euphoria atom as
---     a C double or float.
---
---     Parameter types which use 4 bytes or less are all passed the same way, so it is not
---     necessary to be exact.
---
---     Currently, there is no way to pass a C structure by value. You can only pass a pointer
--- to a structure. However, you can pass a 64 bit integer by pretending to pass two C_LONG instead.
--- When calling the routine, pass low doubleword first, then high doubleword.
---
---     The C function can return a value but it will be ignored. If you want to use the value
---     returned by the C function, you must instead define it with `define_c_func` and call it
---     with `c_func`.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- atom user32
--- integer ShowWindow
---
--- -- open user32.dll - it contains the ShowWindow C function
--- user32 = open_dll("user32.dll")
---
--- -- It has 2 parameters that are both C int.
--- ShowWindow = define_c_proc(user32, "ShowWindow", {C_INT, C_INT})
--- -- If ShowWindow used the cdecl convention,
--- -- we would have coded "+ShowWindow" here
---
+-- atom user32 = open_dll("user32.dll")
+-- integer ShowWindow = define_c_proc(user32, "ShowWindow", {C_POINTER, C_INT})
 -- if ShowWindow = -1 then
---     puts(1, "ShowWindow not found!\n")
+--     puts(2, "ShowWindow not found!\n")
 -- end if
 -- ```
 --
 -- **See Also:**
---     `c_proc`, `define_c_func`, `c_func`, `open_dll`
+-- `c_proc()`, `define_c_func()`, `c_func()`, `open_dll()`, `C_SIZE_T`, `C_POINTER`
 public function define_c_proc(object lib, object routine_name, 
 							  sequence arg_types)
 	if atom(routine_name) and not machine:safe_address(routine_name, 1, machine:A_EXECUTE) then
@@ -290,93 +266,54 @@ public function define_c_proc(object lib, object routine_name,
 end function
 
 --**
--- defines the characteristics of either a C function, or a machine-code routine that returns
--- a value.
+-- Bind an external C function or machine-code routine that returns a value via `c_func()`.
 --
 -- **Parameters:**
--- - `lib`: an object, either an entry point returned as an atom by `open_dll`, or `""` to denote a routine the RAM address is known.
--- - `routine_name`: an object, either the name of a procedure in a shared object or the machine address of the procedure.
--- - `argtypes`: a sequence of type constants.
--- - `return_type`: an atom, indicating what type the function will return.
+-- - `lib` (`object`): Library handle from `open_dll()`, `0` (global process
+--   symbol lookup such as `RTLD_DEFAULT` on Unix), or `""` / `{}` for a raw
+--   machine-code address.
+-- - `routine_name` (`object`): Symbol name string in `lib`, or executable RAM
+--   address (or `{'+', address}` for `cdecl` machine code on 32-bit Windows).
+-- - `arg_types` (`sequence`): Sequence of `C_*` (or `E_*`) type constants.
+-- - `return_type` (`atom`): `C_*` (or `E_*`) return type constant.
 --
 -- **Returns:**
--- 		A small **integer**, known as a routine id, will be returned.
+-- `integer` — C routine ID for `c_func()`, or `-1` if the symbol could not be found.
 --
 -- **Errors:**
--- The length of `name` should not exceed 1_024 characters.
+-- `routine_name` should not exceed `1_024` characters. Passing a non-executable
+-- address under `SAFE` mode crashes immediately.
 --
--- **Comments:**
--- 		Use the returned routine id as the first argument to `c_proc` when
--- you wish to call the routine from Euphoria.
+-- > [!WARNING]
+-- > On **32-bit Windows**, Euphoria assumes `stdcall` by default. Prefix symbol
+-- > names with `'+'` (e.g. `"+strlen"`) or pass `{'+', address}` for `cdecl`
+-- > routines.
 --
--- 	A returned value of `-1` indicates that the procedure could not be found or linked to.
+-- > [!WARNING]
+-- > On **Windows x64**, `C_SIZE_T` is 32-bit (`C_ULONG`); use `C_POINTER` under
+-- > `ifdef BITS64` for 64-bit `size_t` parameters or return values.
 --
--- On *Windows* you can add a
--- `'+'` character as a prefix to the function name. This indicates to Euphoria that the
--- function uses the cdecl calling convention. By default, Euphoria assumes that C routines
--- accept the stdcall convention.
+-- > [!NOTE]
+-- > When testing `pthread_create()` via FFI under ThreadSanitizer (TSan) on
+-- > Linux, resolve it via `define_c_func(0, "pthread_create", ...)` so TSan's
+-- > interceptor tracks the spawned foreign thread.
 --
--- When defining a machine code routine, `x1` must be the empty sequence ( `""` or `{}`), and `x2`
--- indicates the address of the machine code routine. You can poke the bytes of machine code
--- into a block of memory reserved using `allocate`. On *Windows* the machine code routine is
--- normally expected to follow the stdcall calling convention, but if you wish to use the
--- cdecl convention instead, you can code `{'+', address}` instead of address for `x2`.
+-- C structs cannot be passed or returned by value directly; pass/return a
+-- `C_POINTER` to allocated memory. For Euphoria shared libraries built with
+-- `euc -dll`, use `E_INTEGER`, `E_ATOM`, `E_SEQUENCE`, or `E_OBJECT`.
 --
--- The C function that you define could be one created by the Euphoria To C Translator, in
--- which case you can pass Euphoria data to it, and receive Euphoria data back. A list of
--- Euphoria types is contained in `dll.e`:
---
--- - E_INTEGER = #06000004
--- - E_ATOM    = #07000004
--- - E_SEQUENCE= #08000004
--- - E_OBJECT  = #09000004
---
--- You can pass or return any C integer type or pointer type. You can also pass a Euphoria
--- atom as a C double or float, and get a C double or float returned to you as a Euphoria atom.
---
--- Parameter types which use 4 bytes or less are all passed the same way, so it is not
--- necessary to be exact when choosing a 4-byte parameter type. However the distinction
--- between signed and unsigned may be important when you specify the return type of a function.
---
--- Currently, there is no way to pass a C structure by value or get a C structure as a return
--- result. You can only pass a pointer to a structure and get a pointer to a structure as a
--- result. However, you can pass a 64 bit integer as two `C_LONG` instead. On calling the routine, pass low doubleword first, then high doubleword.
---
--- If you are not interested in using the value returned by the C function, you should
--- instead define it with `define_c_proc` and call it with `c_proc`.
---
--- If you use euiw to call a cdecl C routine that returns a floating-point value, it might not
--- work. This is because the Watcom C compiler (used to build `euiw`) has a non-standard way of
--- handling cdecl floating-point return values.
---
--- Passing floating-point values to a machine code routine will be faster if you use
--- `c_func` rather than `call` to call the routine, since you will not have to use
--- `atom_to_float64` and `poke` to get the floating-point values into memory.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- atom user32
--- integer LoadIcon
---
--- -- open user32.dll - it contains the LoadIconA C function
--- user32 = open_dll("user32.dll")
---
--- -- It takes a C pointer and a C int as parameters.
--- -- It returns a C int as a result.
--- LoadIcon = define_c_func(user32, "LoadIconA",
---                          {C_POINTER, C_INT}, C_INT)
--- -- We use "LoadIconA" here because we know that LoadIconA
--- -- needs the stdcall convention, as do
--- -- all standard .dll routines in the WINDOWS API.
--- -- To specify the cdecl convention, we would have used "+LoadIconA".
---
+-- atom user32 = open_dll("user32.dll")
+-- integer LoadIcon = define_c_func(user32, "LoadIconA",
+--                                  {C_POINTER, C_POINTER}, C_POINTER)
 -- if LoadIcon = -1 then
---     puts(1, "LoadIconA could not be found!\n")
+--     puts(2, "LoadIconA could not be found!\n")
 -- end if
 -- ```
 --
 -- **See Also:**
---     `demo\callmach.ex`, `c_func`, `define_c_proc`, `c_proc`, `open_dll`
+-- `c_func()`, `define_c_proc()`, `c_proc()`, `open_dll()`, `C_SIZE_T`, `C_POINTER`, `demo/callmach.ex`
 public function define_c_func(object lib, object routine_name,
 							  sequence arg_types, atom return_type)
 	  if atom(routine_name) and not machine:safe_address(routine_name, 1, machine:A_EXECUTE) then
@@ -385,151 +322,97 @@ public function define_c_func(object lib, object routine_name,
 	  return machine_func(M_DEFINE_C, {lib, routine_name, arg_types, return_type})
 end function
 
---****
--- <built-in> function c_func(integer rid, sequence args={})
---
--- calls a C function, machine code function, translated Euphoria function, or compiled Euphoria function by routine id.
+--**
+-- Call an external C, machine-code, or Euphoria DLL function by routine ID.
 --
 -- **Parameters:**
--- - `rid`: an integer, the routine_id of the external function being called.
--- - `args`: a sequence, the list of parameters to pass to the function
+-- - `rid` (`integer`): C routine ID returned by `define_c_func()` (**not** `routine_id()`).
+-- - `args` (`sequence`, default `{}`): Argument list matching the bound prototype.
 --
 -- **Returns:**
--- 	An **object**, whose type and meaning was defined on calling `define_c_func`.
+-- `object` — Return value converted according to the `return_type` passed to `define_c_func()`.
 --
 -- **Errors:**
--- If `rid` is not a valid routine id, or the arguments do not match the prototype of
--- the routine being called, an error occurs.
+-- Passing an invalid `rid` or mismatched arguments triggers a runtime error (or
+-- native crash in C).
 --
--- **Comments:**
--- `rid` must have been returned by `define_c_func`, **not** by `routine_id`. The
--- type checks are different, and you would get a machine level exception in the best case.
+-- Fractional values passed for integer C parameters are truncated toward zero
+-- (e.g. `5.9` → `5`, `-5.9` → `-5`).
 --
--- If the function does not take any arguments then `args` should be `{}`.
---
--- If you pass an argument value which contains a fractional part, where the C function expects
--- a C integer type, the argument will be rounded towards zero. For example: `5.9` will be passed as `5` and `-5.9` will be passed as `-5`.
---
--- The function could be part of a `.dll` or `.so` created by the Euphoria To C Translator. In this case,
--- a Euphoria atom or sequence could be returned. C and machine code functions can only return
--- integers, or more generally, atoms (IEEE floating-point numbers).
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  atom user32, hwnd, ps, hdc
--- integer BeginPaint
---
--- -- open user32.dll - it contains the BeginPaint C function
--- user32 = open_dll("user32.dll")
---
--- -- the C function BeginPaint takes a C int argument and
--- -- a C pointer, and returns a C int as a result:
--- BeginPaint = define_c_func(user32, "BeginPaint",
---                            {C_INT, C_POINTER}, C_INT)
---
--- -- call BeginPaint, passing hwnd and ps as the arguments,
--- -- hdc is assigned the result:
--- hdc = c_func(BeginPaint, {hwnd, ps})
+-- atom user32 = open_dll("user32.dll")
+-- integer BeginPaint = define_c_func(user32, "BeginPaint",
+--                                    {C_POINTER, C_POINTER}, C_POINTER)
+-- atom hdc = c_func(BeginPaint, {hwnd, ps})
 -- ```
 --
 -- **See Also:**
---
--- `c_proc`, `define_c_proc`, `open_dll`, `Platform-Specific Issues`
---
+-- `c_proc()`, `define_c_func()`, `define_c_proc()`, `open_dll()`
+-- <built-in> function c_func(integer rid, sequence args={})
 
---****
--- <built-in> procedure c_proc(integer rid, sequence args={})
---
--- calls a C void function, machine code function, translated Euphoria procedure, or compiled Euphoria procedure by routine id.
+--**
+-- Call an external C, machine-code, or Euphoria DLL void procedure by routine ID.
 --
 -- **Parameters:**
--- - `rid`: an integer, the routine_id of the external function being called.
--- - `args`: a sequence, the list of parameters to pass to the function
+-- - `rid` (`integer`): C routine ID returned by `define_c_proc()` (**not** `routine_id()`).
+-- - `args` (`sequence`, default `{}`): Argument list matching the bound prototype.
 --
 -- **Errors:**
--- If `rid` is not a valid routine id, or the arguments do not match the prototype of
--- the routine being called, an error occurs.
+-- Passing an invalid `rid` or mismatched arguments triggers a runtime error (or
+-- native crash in C).
 --
--- **Comments:**
--- `rid` must have been returned by `define_c_proc`, **not** by `routine_id`. The
--- type checks are different, and you would get a machine level exception in the best case.
+-- Fractional values passed for integer C parameters are truncated toward zero.
 --
--- If the procedure does not take any arguments then `args` should be `{}`.
---
--- If you pass an argument value which contains a fractional part, where the C void function expects
--- a C integer type, the argument will be rounded towards zero. For example: `5.9` will be passed as `5` and `-5.9` will be passed as `-5`.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- atom user32, hwnd, rect
--- integer GetClientRect
---
--- -- open user32.dll - it contains the GetClientRect C function
--- user32 = open_dll("user32.dll")
---
--- -- GetClientRect is a VOID C function that takes a C int
--- -- and a C pointer as its arguments:
--- GetClientRect = define_c_proc(user32, "GetClientRect",
---                               {C_INT, C_POINTER})
---
--- -- pass hwnd and rect as the arguments
+-- atom user32 = open_dll("user32.dll")
+-- integer GetClientRect = define_c_proc(user32, "GetClientRect",
+--                                       {C_POINTER, C_POINTER})
 -- c_proc(GetClientRect, {hwnd, rect})
 -- ```
 --
 -- **See Also:**
--- `c_func`, `define_c_func`, `open_dll`, `Platform-Specific Issues`
---
+-- `c_func()`, `define_c_proc()`, `define_c_func()`, `open_dll()`
+-- <built-in> procedure c_proc(integer rid, sequence args={})
 
 constant M_CALL_BACK = 52
 
 --**
--- gets a machine address for an Euphoria procedure.
+-- Create a native C function-pointer callback that invokes a Euphoria routine.
 --
 -- **Parameters:**
--- - `id`: an object, either the id returned by `routine_id` (for the function or procedure), or a pair `{'+', id}`.
+-- - `id` (`object`): Either a `routine_id()` value, or `{'+', id}` on 32-bit
+--   Windows to request the `cdecl` calling convention.
 --
 -- **Returns:**
---   An **atom**, the address of the machine code of the routine. It can be
---   used by *Windows*, an external C routine in a *Windows* `.dll`,  or *Unix*
---   shared library (`.so`), as a 32-bit "call-back" address for calling your
---   Euphoria routine.
+-- `atom` — Executable native function pointer (32-bit or 64-bit, matching the
+-- host architecture) suitable for passing to C APIs (e.g. `qsort`, Win32 window
+-- procedures, signal handlers, or C library worker threads).
 --
--- **Errors:**
---   The length of `name` should not exceed 1_024 characters.
+-- > [!WARNING]
+-- > **32-bit Windows `cdecl` callbacks:** Default callbacks use `stdcall`. Pass
+-- > `{'+', rid}` when a 32-bit Windows C API expects a `cdecl` callback. On Unix
+-- > and 64-bit Windows, pass the plain `rid` integer.
 --
--- **Comments:**
---   By default, your routine will work with the stdcall convention. On
---   *Windows* you can specify its id as `{'+', id}`, in which case it will
---   work with the cdecl calling convention instead. On *Unix*
---   platforms, you should only use simple IDs, as there is just one standard
---   cdecl calling convention.
+-- > [!NOTE]
+-- > **Foreign C-thread auto-attach:** Whenever `call_back()` registers a
+-- > callback, Euphoria MT refreshes a baseline snapshot of module globals. If an
+-- > external C thread (not created by `std/thread.e`) invokes that callback,
+-- > the runtime automatically attaches a thread-local Euphoria state (TLS, heap,
+-- > and isolated globals) so the callback executes safely without races.
 --
---   You can set up as many call-back functions as you like, but they must all be Euphoria
---   functions (or types) with `0` to `9` arguments. If your routine has nothing to return
---   (it should really be a procedure), just return `0` (say), and the calling C routine can
---   ignore the result.
+-- > [!NOTE]
+-- > **ARMv7 & ARM64 native trampolines:** Euphoria MT 1.0.0 uses dedicated
+-- > native machine-code trampolines on `linux-arm` (92-byte ARMv7 AAPCS) and
+-- > `linux-arm64` (88-byte AArch64), supporting full 0..9-argument forwarding.
 --
---   When your routine is called, the argument values will all be 32-bit unsigned (positive)
---   values. You should declare each parameter of your routine as atom, unless you want to
---   impose tighter checking. Your routine must return a 32-bit integer value.
---
---   You can also use a call-back address to specify a Euphoria routine as an exception
---   handler in the Linux or FreeBSD `signal` function. For example, you might want to catch
---   the SIGTERM signal, and do a graceful shutdown. Some Web hosts send a SIGTERM to a CGI
---   process that has used too much CPU time.
---
---   A call-back routine that uses the cdecl convention and returns a floating-point result,
---   might not work with euiw. This is because the Watcom C compiler (used to build `euiw`) has
---   a non-standard way of handling cdecl floating-point return values.
---
--- **Example 1:**
---   See: `.../euphoria/demo/win32/window.exw`
---
--- **Example 2:**
---  See: `.../euphoria/demo/linux/qsort.ex`
+-- Callbacks must be Euphoria functions (or types) accepting `0` to `9`
+-- arguments. Declare parameters as `atom` unless tighter checks are intended.
+-- If the C caller expects `void`, return `0`.
 --
 -- **See Also:**
---     `routine_id`
+-- `routine_id()`, `define_c_func()`, `define_c_proc()`, `std/thread.e`
 public function call_back(object id)
 		return machine_func(M_CALL_BACK, id)
 end function

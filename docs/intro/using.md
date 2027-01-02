@@ -1,569 +1,176 @@
-# Example Programs
+# Using Euphoria MT
 
-## Hello, World
+This page covers running programs, editing code with `eumt-lsp` or `edx`, packaging executables, and the complete command-line reference for `eui`, `euc`, and `eub`.
 
-The *mandatory* 'Hello World' program is a one-liner in Euphoria.
+## Quick Start
+
+### Hello, World
+
 ```euphoria
-puts(1, "Hello, World\n")
+puts(1, "Hello, World!\n")
 ```
 
-The built-in routine `puts` does the job of displaying text on a screen. It
-requires two arguments. The first argument, `1`,  directs the output to
-STDOUT or the console. The second argument, is a string of text that will be
-output.
+Run it directly with the interpreter:
 
-The result is:
-{{{
-Hello, World
-}}}
-
-## Sorting
-
-The following is an example of a more useful Euphoria program.
-
-```euphoria
-include std/console.e
-sequence original_list
-
-function merge_sort(sequence x)
--- put x into ascending order using a recursive merge sort
-    integer n, mid
-    sequence merged, a, b
-
-    n = length(x)
-    if n = 0 or n = 1 then
-        return x  -- trivial case
-    end if
-
-    mid = floor(n/2)
-    a = merge_sort(x[1..mid])       -- sort first half of x
-    b = merge_sort(x[mid+1..n])     -- sort second half of x
-
-    -- merge the two sorted halves into one
-    merged = {}
-    while length(a) > 0 and length(b) > 0 do
-        if compare(a[1], b[1]) < 0 then
-            merged = append(merged, a[1])
-            a = a[2..length(a)]
-        else
-            merged = append(merged, b[1])
-            b = b[2..length(b)]
-        end if
-    end while
-    return merged & a & b  -- merged data plus leftovers
-end function
-
-procedure print_sorted_list()
--- generate sorted_list from original_list
-    sequence sorted_list
-
-    original_list = {19, 10, 23, 41, 84, 55, 98, 67, 76, 32}
-    sorted_list = merge_sort(original_list)
-    for i = 1 to length(sorted_list) do
-    	display("Number [] was at position [:2], now at [:2]",
-    	        {sorted_list[i], find(sorted_list[i], original_list), i}
-    	    )
-    end for
-end procedure
-
-print_sorted_list()     -- this command starts the program
+```bash
+eui hello.ex
 ```
 
-The above example contains a number of statements that are processed in order.
-- **`include std/console.e`:** This tells Euphoria that this application needs
-access to the public symbols declared in the file
-'std/console.e'. This is referred to as a *library*
-file. In our case here, the application will be using
-the `display` routine from `console.e`.
+Output:
 
-- **`sequence original_list`:** This declares a variable that is not public but is
-accessible from anywhere in this file. The datatype
-for the variable is a `sequence`, which is a
-variable-length "array," and whose symbol name is
-`original_list`.
-
-- **`function merge_sort(sequence x) ... end function`:** This declares and defines
-a function routine. Functions return values when called.
-This function must be passed a single parameter when
-called — a sequence.
-
-- **`procedure print_sorted_list() ... end procedure`:** This declares and defines
-a procedure routine. Procedures never return values when called.
-This procedure must not be passed any parameters when
-called.
-
-- **`print_sorted_list`:** This calls the routine called `print_sorted_list`.
-
-The output from the program will be:
-{{{
-Number 10 was at position  2, now at  1
-Number 19 was at position  1, now at  2
-Number 23 was at position  3, now at  3
-Number 32 was at position 10, now at  4
-Number 41 was at position  4, now at  5
-Number 55 was at position  6, now at  6
-Number 67 was at position  8, now at  7
-Number 76 was at position  9, now at  8
-Number 84 was at position  5, now at  9
-Number 98 was at position  7, now at 10
-}}}
-
-Note that `merge_sort` will just as easily sort any list of data items:
-```euphoria
-{1.5, -9, 1e6, 100}
-{"oranges", "apples", "bananas"}
+```text
+Hello, World!
 ```
 
-This example is stored as `euphoria\tutorial\example.ex`. This is not the
-fastest way to sort in Euphoria. Go to the `euphoria\demo` directory and type
+### Try a Multithreading Demo
 
-```euphoria
-eui allsorts
+Run any of the progressive multithreading demos in `demo/threads/`:
+
+```bash
+eui demo/threads/01_hello_threads.ex
+eui demo/threads/03_channels_pipeline.ex
 ```
 
-to compare timings on several different sorting algorithms for increasing
-numbers of objects.
+### Common Things to Explore
 
-For a quick tutorial example of Euphoria programming, see
-`euphoria\demo\bench\filesort.ex`.
+- **Run demos:** Execute examples under `demo/` (including `demo/threads/`, `demo/net/`, and `demo/bench/`).
+- **Trace execution:** Add `with trace` and `trace(1)` at the top of a script to step through code interactively. See [Debugging & Tracing](../guides/debugging.md).
+- **Write a one-liner file:** A Euphoria program can be as short as `? 2 + 2`.
+- **Visit the ecosystem:** Check [euphoriamt.org](https://euphoriamt.org), [docs.euphoriamt.org](https://docs.euphoriamt.org), and [archive.euphoriamt.org](https://archive.euphoriamt.org). Report bugs on [GitHub Issues](https://github.com/xfox26/EuphoriaMT/issues).
 
-## What to Do?
+## Running Programs
 
-Now that you have installed Euphoria, here are some things you can try:
+Invoke the interpreter followed by your source file and optional program arguments:
 
-### Run the Demo Programs
-
-Run each of the demo programs in the `demo` directory. You just type
-`eui <program name>`.
-An example of running the demos in a console
-{{{
-eui buzz
-}}}
-
-You can also double-click on a `.ex` or `.exw` file from *Windows* as file
-associations have been setup during the installation process.
-
-### Edit Sample Files
-
-You can use any plain text editor for writing Euphoria source-code.
-
-Code-editors provide a syntax highlighter. The wiki lists many editors suitable for Euphoria. Check
-See [euphoriamt.org](https://euphoriamt.org) and [docs.euphoriamt.org](https://docs.euphoriamt.org) for editor integrations (including `eumt-lsp`).
-
-You can examine the source-code for the demonstration editor `edx` to see how editors and highlighters work.
-Notice the use of colors. You can adjust these colors along with the cursor size and many other
-"user-modifiable" parameters by editing constant declarations in `edx.ex`. Use
-*Esc q* to quit the editor or *Esc h* for help.
-
-### Benchmark
-
-Create some new benchmark tests. See `demo\bench`. Do you get the same speed ratios as we
-did in comparison with other popular languages? Report your findings on
-[GitHub Issues](https://github.com/xfox26/EuphoriaMT/issues).
-
-### Read the Manual
-
-Read the manual in `html\index.html` by double-clicking it.
-If you have a specific question, type at the console:
-
-{{{
-guru word
-}}}
-
-The `guru` program will search all the `.doc` files, example programs, and other files,
-and will present you with a *sorted* list of the most relevant chunks of text that might
-answer your enquiry.
-
-### Visit the EuForum
-[Euphoria MT](https://euphoriamt.org) &middot; [Archive](https://archive.euphoriamt.org)
-
-### Trace a Demo
-
-Try running a Euphoria program with `tracing` turned on. Add:
-
-```euphoria
-with trace
-trace(1)
+```bash
+eui [switches] myprog.ex [program args...]
 ```
 
-at the beginning of any Euphoria source file.
+| Executable | Purpose |
+| :--- | :--- |
+| `eui` | General console interpreter on Linux and Windows. |
+| `euiw` | Console-less Windows interpreter for GUI applications. |
 
-### Run the Tutorial Programs
+Read program arguments inside Euphoria using `command_line()`.
 
-Run some of the tutorial programs in `euphoria\tutorial`.
+By convention:
 
-(Read `euphoria\tutorial\tutorial.txt` for more information on the available tutorial files.)
+- `.ex` — console programs
+- `.exw` — GUI programs (not limited to Windows)
+- `.e` — include/library files
 
-### Modify the Demo and Tutorial Programs
+Standard input and output redirection work as expected:
 
-Try modifying some of the demo and tutorial programs.
-
-First some *simple* modifications (takes less than a minute):
-
-#### Simple
-
-What if there were 100 C~+~+ ships in **Language Wars** (`demo\langwar\lw.ex`)? What if `sb.ex` had to move 1000
-balls instead of 125? Change some parameters in `polygon.ex`. Can you get prettier
-pictures to appear? Add some funny phrases to `buzz.ex`.
-
-#### Harder
-
-Then, some slightly harder ones (takes a few minutes):
-
-Define a new function of x and y in `plot3d.ex`.
-
-#### Challenging
-
-Then a challenging one (takes an hour or more):
-
-Set up your own customized database by defining the
-fields in `mydata.ex`.
-
-#### Major
-
-Then a major project (several days or weeks):
-
-Write a *smarter* 3D TicTacToe algorithm.
-
-### Write Your Own
-
-Try writing your own program in Euphoria. A program can be as simple as:
-
-```euphoria
-? 2+2
-```
-
-**Remember that after any error you can simply type:** `edx` to jump into the editor at the
-offending file and line.
-
-Once you get used to it, you'll be developing programs *much* faster in Euphoria than you
-could in Perl, Java, C/C~+~+ or any other language that we are aware of.
-
-# Creating Euphoria Programs
-
-Euphoria programs can be written with *any* plain text editor. As a
-convenience, Euphoria comes with `edx`, an editor written in Euphoria, that
-is handy for editing and executing Euphoria programs. Take a look at
-`\euphoria\demo` and `euphoria\tutorial` to see many example programs.
-
-## Running a Program
-
-To run a Euphoria program, you type the name of the interpreter (`eui`) followed by the
-filename of the program you want to run. For example:
-
-```euphoria
-eui example.ex
-```
-
-What you just typed is known as the *command-line*.
-
-Depending on the platform you are using the interpreter could be called:
-
-|| Executable || Purpose                                        ||
-| `eui`     | General interpreter on *Windows* and *Unix* variants |
-| `euiw`    | Console-less *Windows* interpreter                 |
-
-The command-line may contain extra information beside the interpreter and filename.
-You can add what are called `arguments` to the command-line that are then passed to your program
-to customize its behavior. These arguments are read within your program
-by the built-in function `command_line`.
-
-Optionally, you may also use `command line switches` that are typed between
-the interpreter name and the program name. Command line switches customize how the interpreter itself behaves.
-
-Unlike many other compilers and interpreters, there is no obligation for any
-special command-line options for `eui` or `euiw`. Only the
-name of you Euphoria file is expected, and if you do not supply it, Euphoria
-will display all the command line options available.
-
-Euphoria doesn't care about your choice of file extensions. By
-convention, however, console-based applications have an extension of `.ex`,
-GUI-based applications have an extension of `.exw` and include files have an
-extension of `.e`. Note that a GUI application is not necessarily a
-*Windows* program. A GUI application can exist on Linux,
-OS X, FreeBSD, and so on.
-
-You can redirect standard input and standard output when you run a Euphoria program, for example:
-
-```euphoria
+```bash
 eui filesort.ex < raw.txt > sorted.txt
 ```
-or simply,
-```euphoria
-eui filesort < raw.txt > sorted.txt
-```
 
-For frequently-used programs under *Windows*, you might want to make a
-small `.bat` (batch) file, perhaps called `myprog.bat`, containing two
-statements like:
-```euphoria
-@echo off
-eui myprog.ex %1 %2 %3 %4 %5 %6 %7 %8 %9
-```
-The first statement turns off echoing of commands to the screen. The second
-runs `eui myprog.ex` with up to 9 command-line arguments. See
-`command_line` for an example of how to read these arguments. Having
-a .bat file will save you the minor inconvenience of typing `eui`
-all the time; for example you can just type:
-```euphoria
-myprog
-```
-instead of:
-```euphoria
-eui myprog
-```
+### Unix Shebang Scripts
 
-Under modern *Unix* variants, you can use `#!/usr/bin/env eui` as the
-first line of your script file. On older *Unix* variants, you may need to
-use the full path to `eui`, `#!/usr/local/bin/eui`.
+On Linux and other Unix-like systems, add a shebang line (with LF `\n` endings, not CRLF `\r\n`):
 
-If your program is called `foo.ex`:
 ```euphoria
 #!/usr/bin/env eui
 
-procedure foo()
-   ? 2+2
+procedure main()
+    ? 2 + 2
 end procedure
 
-foo()
+main()
 ```
 
-Then if you make your file executable:
+Make the script executable and run it directly:
 
-```euphoria
+```bash
 chmod +x foo.ex
+./foo.ex
 ```
 
-You can just type:
+For shrouded `.il` bytecode files, invoke `eub` instead of `eui`.
 
-```euphoria
-foo.ex
+### Running Under Windows
+
+> [!WARNING]
+> **Windows `/` path pitfall:** On Windows, `eui.exe` and `euc.exe` treat any argument starting with `/` as a **command-line switch**, not a file path. When invoking Windows binaries from WSL2 or Git Bash, always pass relative paths (for example, `cd /tmp && ./eui.exe -batch foo.ex`) instead of Linux absolute paths like `/tmp/foo.ex`.
+
+> [!IMPORTANT]
+> **Always pass `-batch` in automation:** Without `-batch`, Windows Euphoria pauses with a `"press any key and window will close ..."` prompt on errors, hanging CI jobs and non-interactive scripts. Always invoke `eui.exe -batch` / `euc.exe -batch` (and redirect stdin from `NUL` or `/dev/null`).
+
+## Editing Programs
+
+Any plain-text editor works for Euphoria source code, and two first-party options are available:
+
+- **`eumt-lsp` (recommended for modern IDEs):** Full Language Server Protocol support with hover docs, completion, signature help, go-to-definition, and real-time diagnostics powered by `eui -test --json` and `eui --dump-builtins`. See the [Language Server & IDE (`eumt-lsp`) guide](../tools/eumt_lsp.md).
+- **`edx` (built-in terminal editor):** A lightweight, syntax-colored editor written in Euphoria. Run `edx filename.ex`, or run `edx` with no arguments right after a failure to jump directly to the error file and line recorded in `ex.err`. Press `Esc` for menus (`Esc q` quits, `Esc h` opens help).
+
+## Distributing Programs
+
+Euphoria MT offers four distribution options:
+
+1. **Interpreted:** Ship `eui` along with your `.ex`/`.e` source files.
+2. **Shrouded:** Run `eushroud` to compile your program and all includes into a single `.il` bytecode file executed by `eub`.
+3. **Bound:** Run `eubind` to attach your shrouded `.il` program directly to the `eub` (or `eubw`) backend, producing a standalone executable. See [Binding & Shrouding](../guides/binding.md).
+4. **Translated & Compiled:** Run `euc` to translate Euphoria source into C and compile a fast standalone native executable or shared library (`.so` / `.dll`) with GCC / MinGW-w64. See [Euphoria to C Translator (`euc`)](../guides/translator.md).
+
+## Command-Line Switches
+
+Switches are case-insensitive (`-i` and `-I` are equivalent). Place them **before** the source filename.
+
+In the table below, scope indicates which tool accepts the switch: `all` (`eui`, `euc`, `eubind`/`eushroud`), `interpreter` (`eui`), or `translator` (`euc`).
+
+| Switch | Scope | Description |
+| :--- | :--- | :--- |
+| `-batch` | all | Suppresses the "Press Enter" pause on errors/warnings and exits with status `1` on error, `0` on success. Equivalent to `with batch`. |
+| `-c config_file` | all | Loads an additional `eu.cfg` configuration file. Relative `-i`, `-c`, `-eudir`, `-lib`, and `-lib-pic` paths inside it resolve relative to that config file's directory. |
+| `-com dir` | translator | Overrides the directory containing `include/euphoria.h` for the C compiler (normally auto-detected). |
+| `-con` | translator | Windows only: builds a console application instead of the default windowed GUI application. |
+| `-copyright` | all | Displays the copyright banner. |
+| `-d word` | all | Defines a symbol for parse-time `ifdef` checks. Equivalent to `with define word`. |
+| `-debug` | translator | Enables debug symbols/checks in translated C code. |
+| `--debugger lib` | interpreter | Loads an external debugger shared library (`.dll` / `.so`) instead of the built-in debugger. |
+| `-dll`, `-so` | translator | Compiles translated code into a shared library (`.dll`, `.so`, or `.dylib`). |
+| `-dump-builtins`, `--dump-builtins` | all | Prints a deterministic JSON manifest to `STDOUT` (`keywords`, `contextual_keywords`, `types`, `builtins` with arity/defaults, and `stdlib_concurrency` symbols) and exits `0`. Used by `eumt-lsp`, IDEs, and highlighters. |
+| `-eudir dir` | all | Overrides the `EUDIR` environment variable if used. |
+| `-gcc path` / `-cc-prefix prefix` | translator | Selects a specific GCC binary or cross-compiler prefix. |
+| `-h`, `--help`, `-?` | all | Displays the list of command-line switches. |
+| `-i include_path` | all | Adds an extra include search directory. Inside an `eu.cfg` file, relative `-i` paths resolve relative to that `eu.cfg` file's directory. |
+| `-json`, `--json` | all | Emits compile-time errors, warnings, and interpreted runtime errors as UTF-8 JSON Lines (`severity`, `kind`, `code`, `file`, `line`, `column`, `message`, `stack`) on `STDERR`. Preserves `ex.err` unless combined with `-test` or `-no-exerr`. |
+| `-lib file` | translator | Specifies the static runtime library (`eu.a`) for executables. |
+| `-lib-pic file` | translator | Specifies the position-independent runtime library (`euso.a`) for shared libraries (`-dll` / `-so`). |
+| `-no-exerr`, `--no-exerr` | all | Suppresses creation of `ex.err` on both compile-time and runtime errors. |
+| `-plat word` | translator | Target platform for translation (`LINUX`, `WINDOWS`, `FREEBSD`, `NETBSD`, `OPENBSD`, `OSX`). |
+| `-strict` | all | Enables all warnings, overriding source-level `with`/`without warning` directives (except `without warning strict`). |
+| `-test` | all | Parses and validates code only, printing errors/warnings to `STDERR` without creating `ex.err`. Suppresses "Press Enter"; exits `0` on success, `1` on error. Combine with `--json` for CI and LSP checks. |
+| `-trace-lines n` | all | Maximum lines written to `ctrace.out` under `trace(3)` (default: `500`). |
+| `-version`, `-v` | all | Displays the Euphoria MT version string. |
+| `-w name` | all | Resets or adds (`+name`) enabled warnings. See [Top-Level Statements](../language/top_level.md#with--without-warning). |
+| `-wf file_name` | all | Writes warnings to `file_name` instead of `STDERR` (created only if warnings occur). |
+| `-x name` | all | Disables specific warnings (opposite of `-w`). |
+
+> [!TIP]
+> **IDE & CI diagnostics:** Run `eui -test --json myprog.ex` for zero-side-effect, machine-readable syntax checking without generating an `ex.err` file.
+
+Scalar (non-repeatable) switches such as `-con`, `-arch`, and `-gcc` follow **last-occurrence-wins** semantics: flags on the command line override defaults from `eu.cfg`, and repeating a scalar flag uses its last value.
+
+## Diagnostic Environment Variables
+
+Both the interpreter (`eui`) and translated executables (`euc`) honor these environment variables at runtime:
+
+| Variable | Effect |
+| :--- | :--- |
+| `EX_ERR_JSON=1` | Enables UTF-8 JSON Lines diagnostics on `STDERR` (equivalent to `--json`). |
+| `EX_NO_EXERR=1` | Suppresses writing `ex.err` on errors (equivalent to `--no-exerr`). |
+
+```bash
+EX_ERR_JSON=1 EX_NO_EXERR=1 eui -batch myprog.ex
 ```
 
-to run your program. You could even shorten the name to simply "foo". Euphoria
-ignores the first line when it starts with **#!**.  Be careful though that
-your first line ends with the *Unix*-style `\n`, and not the
-*Windows*-style `\r\n`, or the unix shell might get confused. If your
-file is shrouded, you must give the path to `eub`, not `eui`.
+## Include File Search Order
 
-You can also run `bind` to combine your Euphoria program
-with the `eui` interpreter, to make a stand-alone executable file. With a
-stand-alone executable, you *can* redirect standard input and output. Binding
-is discussed further in `Distributing a Program` and `Shrouding and Binding`.
+When resolving a relative `include` path, Euphoria MT searches in this order:
 
-Using the `Euphoria To C Translator`, you can also make a stand-alone
-executable file, and it will normally run much faster than a bound program.
-
-## Running Under Windows
-
-You can run Euphoria programs directly from the *Windows* environment, or
-from a console shell that you have opened from *Windows*. By "associating"
-`.ex` files with `eui.exe` and `.exw`
-files with `euiw.exe`. You will then be able to double click a Euphoria source
-file to run it. The installer will perform this operation for you, if you wish.
-
-# Editing A Program
-
-You can use any text editor to edit a Euphoria program. However, Euphoria comes
-with its own special editor that is written entirely in Euphoria. Type: `edx`
-followed by the complete name of the file you wish to edit. You can use this
-editor to edit any kind of text file. When you edit a Euphoria file, some extra
-features, such as color syntax highlighting and auto-completion of certain
-statements, are available to make your job easier.
-
-Whenever you run a Euphoria program and get an error message during
-compilation or execution, you can simply type `edx` with no file name and you
-will be automatically positioned in the file containing the error, at the
-correct line and column, and with the error message displayed at the top of the
-screen.
-
-Under *Windows* you can associate `edx.bat` with various kinds of text files
-that you want to edit. Color syntax highlighting is provided for `.ex`,
-`.exw`, `.exd`, `.e` and `.pro` (`Profiling "profile files"`).
-
-Most keys that you type are inserted into the file at the cursor position. Hit
-the `Esc` key once to get a menu bar of special commands. The arrow keys, and
-the `Insert/Delete/Home/End/PageUp/PageDown` keys are also active. Under
-//Linux/FreeBSD// some keys may not be available, and alternate keys are
-provided. See `Edx Demonstration Code Editor` for a complete description of
-the editing commands.
-
-!! Check links for this
-
-If you need to understand or modify any detail of the editor's operation, you
-can edit the file `edx.ex` in `euphoria\bin` (be sure to make a backup copy
-so you don't lose your ability to edit).  If the name `edx` conflicts with
-some other command on your system, simply rename the file
-`euphoria\bin\edx.bat` to something else. Because this editor is written in
-Euphoria, it is remarkably concise and easy to understand. The same
-functionality implemented in a language like C, would take far more lines of
-code.
-
-`edx` is a simple text-mode editor that runs on all platforms and is
-distributed with Euphoria. There is a list of other editors at the
-[Euphoria MT web site](https://euphoriamt.org), many of which include extra
-features such as syntax highlighting.
-
-# Distributing A Program
-
-Euphoria provides you with 4 distinct ways of distributing a program.
-
-- Interpreted
-- Binding
-- Shrouding
-- Translate/Compile
-
-The Interpreted method requires you to simply ship your users the Euphoria interpreter along with your
-Euphoria program source files, including any Euphoria includes that may be necessary
-from the `euphoria/include` directory. If the Euphoria source files and the
-interpreter are placed together in one directory, then your user can run your
-program by typing `eui` followed by the path of your main executable source
-file. You might also provide a small `.bat` file so people will not actually
-have to type the interpreter name. This way assumes that you are willing to
-share your Euphoria source code with your users.
-
-Binding and Shrouding are two additional ways of distributing your program. You can `shroud` your
-program, or you can `bind` your program.
-
-**Shrouding** combines all of the
-Euphoria source code that your program needs to create a single `.il` file.
-
-**Binding** combines your shrouded program with the Euphoria backend
-(`eub` or `eubw` on Windows) to create a single, stand-alone executable file.
-
-For example, if your program is called "`myprog.ex`" you can create
-"`myprog.exe`," which will run identically to the interpreted version. For more information about shrouding and binding,
-see `Shrouding and Binding`.
-
-Finally, with the `Euphoria To C Translator`, you can translate your
-Euphoria program into C and then compile it with a C compiler to get an
-executable program.
-
-# Command Line Switches
-
-You can launch Euphoria with some extra command line switches in order to add
-or change configuration elements. When running a GUI, there is always some way
-to open a prompt and enter any text with options, arguments and whatever the
-program being launched may need for proper, expected operation. Under
-*Windows*,
-this is achieved by clicking the `Start` button and selecting `Run...`, or hitting
-`Windows-R`.
-
-Command line switches may be changed or added, one at a time.
-
-In the table below, `(all)` indicates that the given switch applies to the Interpreter,
-Translator and Binder. Use of `(interpreter)`, `(translator)` and/or `(binder)`
-indicates that the referenced switch applies only to that execution mode.
-
-- **`-BATCH` (all):** Executes the program but if any error occurs, the "Press Enter" prompt is
-  not presented. The exit code will be set to 1 on error, 0 on success. This
-  option can also be set via the `with_batch "with batch"` directive.
-
-; `-COM dir` (translator)
-; Specifies the include directory for the C compiler once EUPHORIA code is translated.
-; This should be set such that dir/include/euphoria.h exists.
-; Normally, *dir* is detected. So, you don't not normally need to specify the location.
-
-- **`-COPYRIGHT` (all):** Displays the copyright banner for euphoria.
-
-- **`-C config_file` (all):** Specifies either a file name or the path for where the default file called
-  eu.cfg exists. The configuration file which holds a set of additional
-  command line switches. See Also `Configuration file format`
-
-- **`-CON` (translator):** Windows only.  Specifies that the translated program should be a console
-  application.  The default is to build a windowed application.
-
-- **`-D word` (all):** Defines a word as being set. Words are processed by the `ifdef statement`.
-  Words can also be defined via the `with / without define` directive.
-
-- **`-DEBUG` (translator):** Enable debug mode for the generated code.
-
-- **`--DEBUGGER external-debugger` (interpreter):** An external debugger translated into a .DLL or .so library to be used instead
-  of the built-in debugger.
-
-- **`-DLL, -SO` (translator):** Compiles and links the translated euphoria code into a DLL, SO or DYLIB
-(depending on the platform).
-
-- **`-DUMP-BUILTINS, --DUMP-BUILTINS` (all):** Prints a deterministic JSON manifest to `STDOUT` containing the runtime's
-  `keywords`, `contextual_keywords` (`as`, `namespace`), `types`,
-  `builtins` (with `kind`, `arity`, `min_args`, `max_args`, and
-  `default_arg_indices`), and `stdlib_concurrency` symbols, then exits with
-  status 0. Intended for IDEs, LSP servers, and syntax highlighters.
-
-- **`-EUDIR dir` (all):** This overrides the environment variable EUDIR.
-
-- **`-H, --HELP, -?` (all):** Displays the list of available command line options.
-
-- **`-I include_path` (all):** Specifies an extra include path.
-
-- **`-JSON, --JSON` (all):** Outputs compile-time errors, warnings, and interpreted runtime errors as
-  UTF-8 JSON Lines (one object per line with `severity`, `kind`, `code`,
-  `file`, `line`, `column`, `message`, and `stack`) on `STDERR`.
-  Human-readable `ex.err` output is preserved unless suppressed with `-TEST`
-  or `-NO-EXERR`. Can also be enabled via the `EX_ERR_JSON=1` environment
-  variable (including for translated `euc` executables).
-
-- **`-LIB file` (translator):** Specifies the run-time library to use when translating euphoria programs.
-
-- **`-LIB-PIC file` (translator):** Specifies the run-time library to use when translating euphoria programs as
-  shared objects.  The library should be built using the -fPIC (position independent
-  code) flag.  This is meant to be used in a eu.cfg file to be able to specify both
-  a non-PIC (using the -lib option) and a PIC option in the same eu.cfg file.
-
-- **`-NO-EXERR, --NO-EXERR` (all):** Suppresses creation of the `ex.err` diagnostics file on both compile-time
-  and run-time errors. Can also be enabled via the `EX_NO_EXERR=1`
-  environment variable (including for translated `euc` executables).
-
-- **`-PLAT word` (translator):** Specify the target platform for translation.  This allows euphoria code to
-  be translated for any supported platform from any other supported platform.
-  Supported platforms: FREEBSD, LINUX, NETBSD, OPENBSD, OSX, WINDOWS
-
-- **`-STRICT` (all):** This turns on all warnings, overriding any with/without warning statement
-  found in the source. This option can also be set via the
-  `with/without warning` directive.
-
-- **`-TEST` (all):** Parses the code only and issues any warnings or errors to `STDERR` (without
-  creating an `ex.err` file in the current directory). On error the exit code
-  will be 1, otherwise 0. The normal "Press Enter" prompt is suppressed, and
-  combining `-TEST` with `--JSON` provides machine-readable diagnostics for
-  editors, IDEs, and LSP servers.
-
-- **`-TRACE-LINES n` (all):** Changes the number of lines that will be used in ctrace.out for lines traced
-  under `trace(3)`.  The default is 500.
-
-- **`-VERSION` (all):** Displays the version of euphoria that is running.
-
-- **`-W warning_name` (all):** Resets, or adds to, the current list of warnings that may be emitted. The list
-of known names is to be found in the subsection `with/without warning`. A
-name should appear without quotes.
-  If the `warning_name` begins with a plus symbol '`+`', this warning is
-  added to the current
-  set of warnings checked for, otherwise the first usage resets the list
-  to the warning being introduced, and each subsequent `-W` warning_name adds
-  to the list.
-
-- **`-WF file_name` (all):** Sets the file where the warnings should go instead of the standard error.
-Warnings are written to that file regardless of whether or not there are errors
-in the source. If there are no warnings, the `-wf` file is not created. If the
-`-wf` file cannot be created, a suitable message
- is displayed on STDERR and written to `ex.err`.
-
-- **`-X`;:** Resets, or adds to, the list of warnings that will not be issued. This is
-opposite of the `-W` switch.
-
-The case of the switches is ignored, so `-I` and `-i` are equivalent.
-Scalar (non-repeatable) switches such as `-con`, `-arch`, and `-gcc` follow
-last-occurrence-wins semantics: command-line flags cleanly override defaults from
-`eu.cfg`, and repeating the same scalar flag on the command line uses the last value.
-
-## Further Notes
-
-- Included files are searched for in all included paths, in the following order:
-## The current path
-` Paths specified in a `-I## command line switch, which can also come from any
-   configuration files found.
-` Paths listed in the `EUINC## environment variable, in the order in which
-they appear
-` Paths listed in the `EUDIR## environment variable, in the order in which
-they appear
-## The interpreter's path
+1. The directory containing the current source file.
+2. The directory containing the main entry-point file.
+3. Paths added with `-i` (from the command line and `eu.cfg` files, with relative `-i` paths inside `eu.cfg` resolved relative to that `eu.cfg` file's directory).
+4. Paths listed in the `EUINC` environment variable (if set).
+5. `<eu_root>/include` (resolved automatically relative to the executable, or via `EUDIR` if overridden).

@@ -1,8 +1,16 @@
 --****
--- ## Errors and Warnings
+-- # Errors and Warnings
 --
+-- Runtime error reporting, crash diagnostics, warning redirection, and process
+-- termination routines.
 --
--- ### Routines
+-- - **Namespace:** `error`
+-- - **Include:** `include std/error.e`
+-- - **Thread-Safety:** Thread-safe (under `std/thread.e`, `crash()` honors the active crash policy; `std/try.e` captures crashes per thread)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
+
+--****
+-- ## Routines
 
 namespace error
 
@@ -14,21 +22,33 @@ constant
 	M_WARNING_FILE = 72
 
 --**
--- crashes the running program and displays a formatted error message.
+-- Raise a formatted runtime crash error.
 --
 -- **Parameters:**
--- - `fmt`: a sequence representing the message text. It may have format specifiers in it
--- - `data`: an object, defaulted to `{}`.
+-- - `fmt` (`sequence`): Format string using `printf()` specifiers.
+-- - `data` (`object`, default `{}`): Format arguments passed to `sprintf()`.
 --
--- **Comments:**
--- Formatting is the same as with `printf`.
+-- **Returns:**
+-- Does not return normally when uncaught.
 --
--- 		The actual message being shown, both on standard error and in `ex.err` (or whatever
--- 		file last passed to `crash_file`), is `sprintf(fmt, data)`.
--- 		The program terminates as for any runtime error.
+-- > [!IMPORTANT]
+-- > In single-threaded code (or outside a `try` frame), `crash()` writes
+-- > `sprintf(fmt, data)` to stderr and `ex.err` (or the file set by
+-- > `crash_file()`) and terminates the process with a non-zero exit code.
+-- >
+-- > Under `std/thread.e`:
+-- > - With `THREAD_CRASH_ISOLATE` (default), a worker crash is captured cleanly
+-- >   and returned via `thread_join()` without aborting the entire process.
+-- > - With `THREAD_CRASH_ABORT`, any worker runtime error terminates the entire
+-- >   process immediately.
+-- >
+-- > Under `std/try.e`, `crash()` can be caught inside `try` blocks (requires
+-- > `THREAD_CRASH_ISOLATE` on worker threads).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/error.e
+--
 -- if PI = 3 then
 --     crash("The structure of universe just changed -- reload solar_system.ex")
 -- end if
@@ -38,12 +58,12 @@ constant
 -- ```euphoria
 -- if token = end_of_file then
 --     crash("Test file #%d is bad, text read so far is %s\n",
---                                                   {file_number, read_so_far})
+--           {file_number, read_so_far})
 -- end if
 -- ```
 --
 -- **See Also:**
--- 		`crash_file`, `crash_message`, `printf`
+-- `crash_file()`, `crash_message()`, `crash_routine()`, `abort()`, `printf()`, `std/thread.e`, `std/try.e`, `THREAD_CRASH_ISOLATE`, `THREAD_CRASH_ABORT`
 public procedure crash(sequence fmt, object data={})
 	object msg
 	msg = sprintf(fmt, data)
@@ -51,73 +71,63 @@ public procedure crash(sequence fmt, object data={})
 end procedure
 
 --**
--- specifies a final message to be displayed to your user, in the event
--- that Euphoria has to shut down your program due to an error.
+-- Specify a custom final message displayed when Euphoria terminates due to a runtime error.
 --
 -- **Parameters:**
--- - `msg`: a sequence to display. It must only contain printable characters.
+-- - `msg` (`sequence`): Printable message text to display.
 --
--- **Comments:**
---     There can be as many calls to `crash_message` as needed in a program. Whatever was defined
---     last will be used in case of a runtime error.
+-- Each call replaces the previous message. The last configured message is shown
+-- if a runtime error forces the program to shut down.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- crash_message("The password you entered must have at least 8 characters.")
 -- pwd_key = input_text[1..8]
--- -- if ##input_text## is too short,
--- -- user will get a more meaningful message than
--- -- "index out of bounds".
+-- -- If input_text is too short, the user sees the custom message
+-- -- instead of "index out of bounds".
 -- ```
 --
 -- **See Also:**
---     `crash`, `crash_file`
+-- `crash()`, `crash_file()`, `crash_routine()`, `abort()`
 public procedure crash_message(sequence msg)
 	machine_proc(M_CRASH_MESSAGE, msg)
 end procedure
 
 --**
--- specifies a file path name in place of `"ex.err"` where you want
--- any diagnostic information to be written.
+-- Specify the diagnostic output file path used instead of `"ex.err"` on runtime errors.
 --
 -- **Parameters:**
--- - `file_path`: a sequence, the new error and traceback file path.
+-- - `file_path` (`sequence`): File path for the error message and traceback.
 --
--- **Comments:**
--- 		There can be as many calls to `crash_file` as needed. Whatever was defined last will be used
---      in case of an error at runtime, whether it was triggered by `crash` or not.
+-- Each call overrides the previous path. The last configured path is used
+-- whether the error was triggered by `crash()` or another runtime fault.
 --
 -- **See Also:**
--- 		`crash`, `crash_message`
+-- `crash()`, `crash_message()`, `crash_routine()`
 public procedure crash_file(sequence file_path)
 	machine_proc(M_CRASH_FILE, file_path)
 end procedure
 
---****
--- <built-in> procedure abort(atom error)
---
--- aborts execution of the program.
+--**
+-- Abort execution of the entire process immediately with exit status `error`.
 --
 -- **Parameters:**
--- - `error`: an integer, the exit code to return.
+-- - `error` (`atom`): Exit code (expected in `0..255`; non-integers are rounded down).
+--   `0` indicates success; non-zero indicates failure.
 --
--- **Comments:**
--- `error` is expected to lie in the `0..255` range. Zero is usually interpreted as the sign of a successful completion.
+-- > [!CAUTION]
+-- > `abort()` terminates the whole process immediately, bypassing `crash_routine()`
+-- > handlers and `std/try.e` frames, and stopping all active worker threads.
+-- > Use `crash()` when you want errors to be caught by `std/try.e` or isolated
+-- > by `THREAD_CRASH_ISOLATE`.
 --
--- Other values can indicate various kinds of errors. *Windows* batch (`.bat`) programs can read
--- this value using the errorlevel feature. Non integer values are rounded down.
--- A Euphoria program can read this value using `system_exec`.
+-- When a program finishes normally without calling `abort()`, Euphoria exits
+-- with status `0`. An uncaught compile-time or runtime error exits with status `1`.
 --
--- `abort` is useful when a program is many levels deep in subroutine calls, and execution must end immediately,
--- perhaps due to a severe error that has been detected.
---
--- If you do not use `abort` then the interpreter will normally return an exit status code of zero.
--- If your program fails with a Euphoria-detected compile-time or run-time error then a code of one is returned.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- if x = 0 then
---     puts(ERR, "can't divide by 0 !!!\n")
+--     puts(2, "can't divide by 0!\n")
 --     abort(1)
 -- else
 --     z = y / x
@@ -125,66 +135,43 @@ end procedure
 -- ```
 --
 -- **See Also:**
---  `crash_message`, `system_exec`
+-- `crash()`, `crash_message()`, `system_exec()`
+-- <built-in> procedure abort(atom error)
 
 --**
--- specifies a file path where to output warnings.
+-- Specify a file path for compiler/runtime warning output (or suppress warnings).
 --
 -- **Parameters:**
--- - `file_path`: an object indicating where to dump any warning that were produced.
+-- - `file_path` (`object`):
+--   - A `sequence` path: write warnings to that file instead of stderr.
+--   - Any `atom >= 0`: restore default output to stderr.
+--   - Any `atom < 0`: suppress both warning generation and output.
 --
--- **Comments:**
---   By default, warnings are displayed on the standard error, and require pressing the
---   Enter key to keep going. Redirecting to a file enables skipping the latter step and having
---   a console window open, while retaining ability to inspect the warnings in case any was issued.
---
---   Any atom `>= 0` causes standard error to be used, thus reverting to default behaviour.
---
---   Any atom `< 0` suppresses both warning generation and output. Use this latter in extreme cases
---   only.
---
---   On an error, some output to the console is performed anyway, so that whatever warning file
---   was specified is ignored then.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- warning_file("warnings.lst")
--- -- some code
+-- -- Warnings now go to warnings.lst without pausing.
 -- warning_file(0)
--- -- changed opinion: warnings will go to standard error as usual
+-- -- Restored to stderr.
 -- ```
 --
 -- **See Also:**
---   `On/off options|without warning`, `warning`
+-- `warning()`
 public procedure warning_file(object file_path)
 	machine_proc(M_WARNING_FILE, file_path)
 end procedure
 
---****
--- <built-in> procedure warning(sequence message)
---
--- causes the specified warning message to be displayed as a regular warning.
+--**
+-- Emit a custom warning message (`custom_warning` level) at parse/compile time.
 --
 -- **Parameters:**
--- - `message`: a double quoted literal string, the text to display.
+-- - `message` (`sequence`): Double-quoted string literal to display. Using a
+--   dynamic expression produces a blank warning text.
 --
--- **Comments:**
+-- Can be disabled with the `without warning` directive or redirected using
+-- `warning_file()`.
 --
--- Writing a library has specific requirements, since the code you write will be mainly used
--- inside code you did not write. It may be desirable then to influence, from inside the library,
--- that code you did not write.
---
--- This is what `warning`, in a limited way, does. It enables to generate custom warnings in
--- code that will include yours. Of course, you can also generate warnings in your own code, for
--- instance as a kind of memo. The `On/off options|without warning` top level statement disables such warnings.
---
--- The warning is issued with the `custom_warning` level. This level is enabled by default,
--- but can be turned off any time.
---
--- Using any kind of expression in `message` will result in a blank warning text.
---
--- **Example 1:**
---
+-- **Example:**
 -- ```euphoria
 -- -- mylib.e
 -- procedure foo(integer n)
@@ -192,57 +179,51 @@ end procedure
 --     ? n
 -- end procedure
 --
--- -- some_app.exw
+-- -- some_app.ex
 -- include mylib.e
 -- foo(123)
 -- ```
 --
--- will result, when `some_app.exw` is run `with warning`, in the following text being
--- displayed in the console (terminal) window
--- {{{
+-- Output when run with warnings enabled:
+-- ```text
 -- 123
 -- Warning: ( custom_warning ):
 --     The foo() procedure is obsolete, use bar() instead.
 --
 -- Press Enter...
--- }}}
+-- ```
 --
 -- **See Also:**
---   `warning_file` `On/off options|without warning`
+-- `warning_file()`
+-- <built-in> procedure warning(sequence message)
 
 --**
--- specifies a function to be called when an error takes place at run time.
+-- Register a callback function to run when a fatal runtime error occurs.
 --
 -- **Parameters:**
--- - `func`: an integer, the routine_id of the function to link in.
+-- - `func` (`integer`): `routine_id` of a 1-argument function (defaulted
+--   parameters are not supported).
 --
--- **Comments:**
---   The supplied function must have only one argument, which should be integer or more general.
---   Defaulted parameters in crash routines are not supported yet.
+-- Euphoria executes registered crash routines in LIFO order (last registered
+-- runs first). Each handler currently receives `0`. Returning a non-zero value
+-- stops the remaining handlers in the chain. Registered handlers cannot be
+-- removed or inspected.
 --
---   Euphoria maintains a linked list of routines to execute upon a crash. `crash_routine` adds
---   a new function to the list. The routines defined first are executed last. You cannot unlink
---   a routine once it is linked, nor inspect the crash routine chain.
+-- > [!NOTE]
+-- > Crash routines cannot resume execution at the failing statement; they are
+-- > intended for cleanup, logging, or reading the generated crash file.
 --
---   Currently, the crash routines are pass zero. Future versions may attempt to convey more
---   information to them. If a crash routine returns anything else than zero, the remaining
---   routines in the chain are skipped.
---
---   Crash routines are not fully fledged exception handlers, and they cannot resume execution at
---   current or next statement. However, they can read the generated crash file, and might
---   perform any action, including restarting the program.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- function report_error(integer dummy)
--- 	  mylib:email("maintainer@remote_site.org", "ex.err")
---    return 0 and dummy
+--     -- Inspect ex.err or log diagnostic details
+--     return 0 and dummy
 -- end function
 -- crash_routine(routine_id("report_error"))
 -- ```
 --
 -- **See Also:**
--- 	`crash_file`, `routine_id`, `Debugging and Profiling`
+-- `crash()`, `crash_file()`, `crash_message()`, `routine_id()`, `std/try.e`
 public procedure crash_routine(integer func)
 	machine_proc(M_CRASH_ROUTINE, func)
 end procedure

@@ -1,263 +1,249 @@
 .\"                                      Hey, EMACS: -*- nroff -*-
-.\" First parameter, NAME, should be all caps
-.\" Second parameter, SECTION, should be 1-8, maybe w/ subsection
-.\" other parameters are allowed: see man(7), man(1)
-.TH ECU 1 "January 6, 2008"
-.\" Please adjust this date whenever revising the manpage.
-.\"
-.\" Some roff macros, for reference:
-.\" .nh        disable hyphenation
-.\" .hy        enable hyphenation
-.\" .ad l      left justify
-.\" .ad b      justify to both left and right margins
-.\" .nf        disable filling
-.\" .fi        enable filling
-.\" .br        insert line break
-.\" .sp <n>    insert n+1 empty lines
-.\" for manpage-specific macros, see man(7)
+.TH EUC 1 "January 2027" "Euphoria MT 1.0.0" "Euphoria MT Manual"
 .SH NAME
-euc \- Euphoria to C Translator \- Translates Euphoria programs to C.
+euc \- Euphoria MT to C Translator
 .SH SYNOPSIS
 .B euc
-.RB [\| \-batch]
+.RB [\| \-arch
+.IR name ]
+.RB [\| \-batch ]
+.RB [\| \-build-dir
+.IR dir ]
 .RB [\| \-c
-.IR filename ]
+.IR file ]
 .RB [\| \-cc-prefix
 .IR prefix ]
-.RB [\| \-d 
-.IR word]
-.RB [\| \-eudir
-.IR dir\
+.RB [\| \-cflags
+.IR flags ]
+.RB [\| \-com
+.IR dir ]
+.RB [\| \-con ]
+.RB [\| \-copyright ]
+.RB [\| \-d
+.IR word ]
+.RB [\| \-debug ]
+.RB [\| \-dll \||\| \-so ]
+.RB [\| \-dump-builtins ]
+.RB [\| \-extra-cflags
+.IR flags ]
+.RB [\| \-extra-lflags
+.IR flags ]
+.RB [\| \-force-build ]
+.RB [\| \-gcc ]
 .RB [\| \-i
 .IR path ]
-.RB [\| \-l
-.IR local]
-.RB [\| \-ldb 
-.IR localdb]
-.RB [\| \-p
-.IR file_ext:command]
-.RB [\| \-strict]
-.RB [\| \-test]
-.RB [\| \-version]
-.RB [\| \-w
-.IR name]
-.RB [\| \-wf
-.IR filename]
-.RB [\| \-x
-.IR name]
-.RB [\| \-silent]
-.RB [\| \-verbose]
-.RB [\| \-wat]
-.RB [\| \-gcc]
-.RB [\| \-clfags
-.IR flags]
-.RB [\| \-lflags
-.IR flags]
-.RB [\| \-com
-.IR dir]
-.RB [\| \-con]
-.RB [\| \-so \||\| \-dll \|]
-.RB [\| \-plat
-.IR platform]
-.RB [\| \-lib
-.IR filename]
-.RB [\| \-lib-pic
-.IR filename]
-.RB [\| \-debug]
-.RB [\| \-maxsize
-.IR size]
+.RB [\| \-json ]
 .RB [\| \-keep ]
-.RB [\| \-stack
+.RB [\| \-lflags
+.IR flags ]
+.RB [\| \-lib
+.IR file ]
+.RB [\| \-lib-pic
+.IR file ]
+.RB [\| \-makefile ]
+.RB [\| \-makefile-partial ]
+.RB [\| \-maxsize
 .IR n ]
-.RB [\| \-makefile]
-.RB [\| \-makefile-full]
-.RB [\| \-emake]
-.RB [\| \-nobuild]
-.RB [\| \-force-build]
-.RB [\| \-builddir
-.IR dir]
+.RB [\| \-no-exerr ]
+.RB [\| \-nobuild ]
 .RB [\| \-o
-.IR filename]
-.RB euphoria-program
-.br
+.IR file ]
+.RB [\| \-p
+.IR file_ext:command ]
+.RB [\| \-pf ]
+.RB [\| \-plat
+.IR platform ]
+.RB [\| \-rc-file
+.IR file.rc ]
+.RB [\| \-silent ]
+.RB [\| \-stack
+.IR bytes ]
+.RB [\| \-strict ]
+.RB [\| \-test ]
+.RB [\| \-v \||\| \-version ]
+.RB [\| \-verbose ]
+.RB [\| \-w
+.IR name ]
+.RB [\| \-wf
+.IR file ]
+.RB [\| \-x
+.IR name ]
+.I euphoria-program
 .SH DESCRIPTION
-This manual page documents briefly the
 .B euc
-command.
+translates Euphoria MT programs into C source code and compiles them with
+GCC (Linux) or MinGW-w64 GCC targeting MSVCRT (Windows) into standalone native
+executables or shared libraries with full native multithreading support.
 .PP
-.\" TeX users may be more comfortable with the \fB<whatever>\fP and
-.\" \fI<whatever>\fP escape sequences to invode bold face and italics, 
-.\" respectively.
-The euphoria to C translator converts euphoria source code into C source
-that can be compiled into native code.  The resulting executable doesn't
-need the euphoria interpreter (eui) to run.  After translation, an executable
-script named emake will be created in the current directory.  It contains
-the commands required to compile and link the resulting C source files.  
-Either stand alone executables or shared libraries can be built.  The 
-shared libraries can be used by any other program, and can also be used
-to pass native euphoria objects from a euphoria program that uses the
-library.
+Note: Prebuilt Windows
+.I bin/eu.a
+archives target
+.BR MSVCRT ,
+not
+.BR UCRT .
+Use an MSVCRT MinGW-w64 toolchain on Windows.
 .SH OPTIONS
-Common options
+.SS Common Options
 .TP
 .B \-batch
-Executes the program but if any error occurs, the "Press Enter" prompt is
-not presented. The exit code will be set to 1 on error, 0 on success.
+Disable interactive "Press Enter" prompt on error (always use in automated CI
+and Windows runs).
 .TP
-.B \-c path-to-eu.cfg
-Specifies a configuration file to be read in to specify additional
-include paths for the interpreter.
-.TP
-.B \-cc-prefix prefix
-Specifies the prefix for the compiler and other binary tools.  This
-is most commonly required for cross compilers.
+.B \-c \fIpath-to-eu.cfg\fR
+Load configuration file. Relative
+.B \-i
+paths resolve relative to the config file location.
 .TP
 .B \-copyright
-Display all copyright notices.
+Display copyright notices.
 .TP
-.B -d word
-Defines a word as being set. Words are processed by 
+.B \-d \fIword\fR
+Define a symbol tested by
 .B ifdef
 blocks.
 .TP
-.B \-i dir
-Specifies an additional include path to the interpreter.
+.B \-dump-builtins \fR(or \fB\-\-dump-builtins\fR)
+Output deterministic JSON metadata of keywords, types, and built-ins.
 .TP
-.B \-l local
-Defines a locatization qualifier.
+.B \-i \fIdir\fR
+Add an include search path.
 .TP
-.B \-ldb localdb
-Defines the base name for localization databases.
+.B \-json \fR(or \fB\-\-json\fR)
+Emit structured UTF-8 JSON Lines diagnostics on STDERR.
 .TP
-.B \-p file_ext:command
-Setup a pre-processor
+.B \-no-exerr \fR(or \fB\-\-no-exerr\fR)
+Suppress writing
+.I ex.err
+on error.
+.TP
+.B \-p \fIfile_ext:command[:options]\fR
+Register a user-defined pre-processor.
 .TP
 .B \-pf
 Force pre-processing regardless of cache state.
 .TP
 .B \-strict
-This turns on all warnings, overriding any with/without warning statement
-found in the source.
+Enable all warnings, overriding
+.B with/without warning
+statements.
 .TP
 .B \-test
-Parses the code only and issues any warnings or errors to ##STDOUT##. On
-error the exit code will be 1, otherwise 0. If an error was found, the 
-normal "Press Enter" prompt will not be presented when using the ##-TEST##
-parameter which enables many editors/IDEs to test the syntax of your
-Euphoria source in real time.
+Parse and validate syntax only without generating C code.
 .TP
-.B \-version
-Display the version number.
+.B \-v, \-version
+Display the Euphoria MT version number.
 .TP
-.B \-w warning_name
-Resets, or adds to, the current list of wrnings that may be emitted. The list of known 
-names is to be found in the detailed documentation subsection describing 
-.B with\ warning. 
-A name should appear without quotes. The first 
-.B -w
-switch resets the list to the  warning being introduced, and each subsequent 
-.B \-w
-switch adds to the list.
+.B \-w \fIname\fR / \-x \fIname\fR / \-wf \fIfile\fR
+Enable, suppress, or redirect warnings.
+.SS Translator Options
 .TP
-.B \-wf
-Sets the file where the warnings should go instead of the standard error.
+.B \-arch \fIname\fR
+Target architecture:
+.BR X86 ,
+.BR X86_64 ,
+.BR ARM ,
+or
+.BR ARM64 .
+Command-line values override/deduplicate
+.I eu.cfg
+defaults.
 .TP
-.B \-x
-Resets, or adds to, the list of warnings that will 
-.B not 
-be issued. This is symetric of the 
-.B \-w
-switch.
-
+.B \-build-dir \fIdir\fR
+Write generated C files and objects into
+.IR dir .
 .TP
-Translator Options:
+.B \-cc-prefix \fIprefix\fR
+Prefix for cross-compiler tools (e.g.,
+.I x86_64-w64-mingw32-
+or
+.IR aarch64-linux-gnu- ).
 .TP
-.B \-arch name
-Specify the target architecture: X86, X86_64, ARM
+.B \-cflags \fIflags\fR / \-extra-cflags \fIflags\fR
+Replace or append C compiler flags.
 .TP
-.B \-builddir dir
-Generate/compile all file in the specified build directory
+.B \-com \fIdir\fR
+Directory containing
+.IR include/euphoria.h .
 .TP
-.B \-cflags flags
-Flags to pass to the compiler (overrides internal compiler flags)
-.TP
-.B \-com dir
-Sets the compiler directory
-.TP
-.B \-con Create a console application (Windows only)
+.B \-con
+Create a console application instead of a GUI application (Windows only).
+Idempotent with
+.I eu.cfg
+defaults.
 .TP
 .B \-debug
-Enabe debug mode for generated code.  The resulting executable can be used with a debugger.
+Emit debug symbols and runtime diagnostics for
+.BR gdb / lldb .
 .TP
-.B \-dll
-Translates code to build a shared library.
-.Tp
-.B \emake
-Generate an emake/emake.bat file to build the project.
+.B \-dll, \-so
+Build a shared dynamically loaded library
+.RB ( .dll / .so ).
+.TP
+.B \-force-build
+Rebuild even if outputs appear up to date.
 .TP
 .B \-gcc
-Set the compiler to GCC
+Select the GCC / MinGW-w64 GCC compiler backend (default).
 .TP
 .B \-keep
-The emake script will not delete translated C source files
-after it completes.
+Retain generated C and object files after linking.
 .TP
-.B \-lflags flags
-Flags to pass to the linker (overrides internal linker flags)
-.Tp
-.B \-force-build
-Force building, even if file is up-to-date.
+.B \-lflags \fIflags\fR / \-extra-lflags \fIflags\fR
+Replace or append linker flags.
 .TP
-.B \-lib filename
-Specify the euphoria runtime library to use for linking.
+.B \-lib \fIfile\fR
+Specify a custom Euphoria runtime archive.
 .TP
-.B \-lib-pic filename
-Specify the euphoria runtime library to use for linking shared objects.  This library should
-have been built using the -fPIC (position independent code) flag.  This option is
-meant to be used in configuration files along with -lib to be able to specify a non PIC
-and a PIC flag for the translator to use depending on the type of output requested.  This
-option overrides any value passed in the -lib option when building a shared object.
+.B \-lib-pic \fIfile\fR
+Specify a PIC runtime archive for shared libraries
+.RB ( euso.a ).
 .TP
 .B \-makefile
-Generate a project Makefile that can be integrated into a larger project.
+Emit a GNU Makefile instead of compiling directly.
 .TP
-.B \-makefile-full
-Generate a Makefile that can be used to build your application.
+.B \-makefile-partial
+Emit a partial Makefile fragment for integration into another project.
 .TP
-.B \-maxsize size
-Set the numbe rof C statements per generated file before splitting.
-.Tp
+.B \-maxsize \fIn\fR
+Maximum number of C statements per generated C file before splitting.
+.TP
 .B \-nobuild
-Do not build the project nor write a build file.
+Generate C files without compiling or writing a build file.
 .TP
-.B \-o filename
-Set the output filename
+.B \-o \fIfile\fR
+Set output executable or shared library filename.
 .TP
-.B \-plat platform
-Set the platform for the translated code.  Valid options are: WINDOWS, LINUX, FREEBSD, OSX, OPENBSD, NETBSD
+.B \-plat \fIplatform\fR
+Target platform:
+.BR WINDOWS ,
+.BR LINUX ,
+.BR FREEBSD ,
+.BR OSX ,
+.BR OPENBSD ,
+or
+.BR NETBSD .
 .TP
-.B \-silent 
-Do not Display status messages
+.B \-rc-file \fIfile.rc\fR
+Compile and link a Windows resource file (icon, version info, manifest).
 .TP
-.B \-so
-Create a shared library.
+.B \-silent
+Suppress status messages.
 .TP
-.B \-stack n
-Change the amount of stack size reserved for your translated program.
+.B \-stack \fIbytes\fR
+Reserve stack size.
+.TP
 .B \-verbose
-Verbose output.
-.B \wat
-Set the compiler to Watcom
-
+Print detailed build output.
 .SH SEE ALSO
 .BR eui (1),
 .BR eub (1),
-.BR bind (1),
-.BR shroud (1).
-.br
-The programs are documented fully
-in /usr/share/euphoria/html
-.SH AUTHOR
-euphoria was written by Robert Craig <rds@rapideuphoria.com>.
+.BR eubind (1),
+.BR eushroud (1),
+.BR eudis (1),
+.BR eudist (1)
 .PP
-This manual page was written by Matt Lewis <matthewwalkerlewis@gmail.com>.
+Full documentation:
+.I https://docs.euphoriamt.org
+.SH AUTHOR
+Euphoria MT 1.0.0 is maintained by Douglas Pereira and contributors
+(descended from OpenEuphoria, originally created by Robert Craig).

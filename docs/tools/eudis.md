@@ -1,65 +1,56 @@
-# EuDis, Disassembling Euphoria Code
+# Disassembler (`eudis`)
 
 ## Introduction
 
-In the Euphoria source directory is a program named `dis.ex`, which can be
-used for parsing Euphoria code and outputting detailed disassembly
-of the intermediate language (i.e., byte code) used by Euphoria, as well
-as the symbol table.  The purpose of this tool is for low level debugging,
-especially for developing Euphoria itself, or for understanding why
-certain code performs the way it does.
+**`eudis`** (`source/dis.ex`) parses a Euphoria program using the real
+frontend and writes a human-readable disassembly of the Intermediate Language
+(IL) bytecode and symbol table. It is primarily useful for runtime development,
+compiler diagnostics, and understanding how Euphoria MT compiles specific
+constructs.
 
-It uses the actual Euphoria front end to parse your code.  When Euphoria
-is installed, there should be a shell script or batch file (depending on
-your operating system) called `eudis` or `eudis.bat`, respectively, that can
-be used to analyze your code:
+```bash
+eudis myapp.ex
+# saved to [/path/to/myapp.ex.dis]
+```
 
-{{{
-$ eudis myapp.ex
-saved to [/path/to/myapp.ex.dis]
-}}}
+By default, `eudis` generates five companion files alongside `myapp.ex`:
 
-When run, `eudis` will say where its output was saved.  The file name,
-including extension, is used as the base for its output.  By default,
-it outputs four files:
+| Suffix | Contents |
+| :--- | :--- |
+| `.dis` | Main IL disassembly (raw and symbolic instructions) |
+| `.sym` | Full symbol table dump |
+| `.hash` | Symbol hashing statistics |
+| `.line` | Line table mapping (populated when tracing is enabled) |
+| `.fwd` | Forward-reference counts by symbol and file |
 
-- `.dis` The main disassembly file.  This shows the IL code representation
-  both raw and symbolically.
-- `.sym` The symbol table.  This shows details for the entire symbol table
-  for your code.
-- `.hash` Details about symbol hashing.
-- `.line` Line table information.  Unless tracing is enabled, this will be
-  blank.
-- `.fwd` Counts, by name, of the number of forward references by symbol,
-  along with the number of references by file.
+---
 
-## HTML Output
+## HTML Dependency Output
 
-`eudis` can output html documentation of your program somewhat similar to the
-output from Doxygen.  This documentation is different than `eudoc`.  It is
-meant to document the structure of your program, and to help developers
-understand code dependencies.  It can generate graphs showing how files include
-each other, as well as which routines call which others.  Note that generating
-graphs requires that you have [Graphviz](http://www.graphviz.org) installed.
-Note that generating call graphs can be quite time consuming for a large
-program.
+`eudis --html` generates Doxygen-like HTML structure pages showing include
+graphs and routine call graphs (into `eudox/` by default, overridable with
+`--dir`). Graph rendering requires [Graphviz](https://graphviz.org/) and can be
+slow on large codebases; disable graphs with `-g` or `--no-dep`.
 
-By default, `eudis` will create a subdirectory in the current directory called
-`eudox`.  This may be changed using the `--dir` option.
+---
 
-### Command Line Switches
+## Command-Line Switches
 
-You can use the standard `-i` and `-c` switches with `eudis`.  There are
-additional options:
+In addition to standard `-i` and `-c` flags:
 
-- `-b` parse the code as though it were being bound
-- `--dir <dir>` Specify the output directory for the html files
-- `-f` include a particular file in the html output
-- `--file-list` output the list of files included in the `.dis` file at the
-top of the listing
-- `-g` suppress call graphs in html output
-- `--html` generate html documentation of your program
-- `--no-dep` Suppress dependencies.  Will not generate file and routine
-dependency graphs.
-- `--std` show standard library information, by default this is not shown
-- `-t` parse the code as though it were being translated
+| Option | Description |
+| :--- | :--- |
+| `-b` | Parse as if binding (`eubind`) |
+| `-t` | Parse as if translating (`euc`) |
+| `--dir <dir>` | Output directory for HTML files (default: `eudox`) |
+| `-f` | Include a specific file in HTML output |
+| `--file-list` | Include the list of parsed files inside `.dis` |
+| `-g` | Suppress call graphs in HTML output |
+| `--html` | Emit HTML dependency documentation |
+| `--no-dep` | Suppress file and routine dependency graphs |
+| `--std` | Include standard library symbols (hidden by default) |
+
+## See Also
+
+- [Shrouding and Binding](../guides/binding.md)
+- [Runtime Internals](../language/internals.md)

@@ -1,20 +1,31 @@
-# EuDist, Distributing Programs
+# Distribution Helper (`eudist`)
 
 ## Introduction
 
-EuDist is a tool that makes distributing your program easier.
-It is designed to gather all of the Euphoria files that your program
-uses and put them into a directory.  This can also be useful for
-sending example code for bug reports.
+**`eudist`** gathers a Euphoria program and every include file it depends on
+into a single clean directory — handy for distributing source bundles or
+packaging minimal reproductions for bug reports.
 
-## Command Line Switches
+```bash
+eudist -d dist_out myapp.ex
+```
 
-You can use the standard `-i` and `-c` switches with `eudist`.  There are
-additional options:
+---
 
-- `—clear` Clear the output directory before copying files
-- `-d <dir>` Specify the output directory for the files
-- `-e <file>` `—exclude-file <file>` Exclude a file from being copied
-- `-ed <dir>` `—exclude-directory <file>` Exclude a directory from being copied
-- `-edr <dir>` `—exclude-directory-recursively <file>` Exclude a directory
-and all subdirectories from being copied
+## Command-Line Switches
+
+In addition to standard `-i` and `-c` flags:
+
+| Option | Description |
+| :--- | :--- |
+| `--clear` | Clear the output directory before copying files |
+| `-d <dir>` | Output directory (default: `eudist`) |
+| `-e <file>`, `--exclude-file <file>` | Exclude a specific file from copying |
+| `-ed <dir>`, `--exclude-directory <dir>` | Exclude a directory |
+| `-edr <dir>`, `--exclude-directory-recursively <dir>` | Exclude a directory and all subdirectories |
+| `-v`, `--verbose` | Enable verbose output |
+
+## See Also
+
+- [Shrouding and Binding](../guides/binding.md)
+- [Euphoria to C Translator](../guides/translator.md)

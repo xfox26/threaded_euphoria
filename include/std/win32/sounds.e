@@ -1,17 +1,45 @@
 --****
--- ## Windows Sound
+-- # Windows Sound
 --
+-- Thin Win32 wrapper around `user32.dll`'s `MessageBeep` API for playing
+-- standard Windows system event sounds.
 --
- 
+-- - **Namespace:** `sound`
+-- - **Include:** `include std/win32/sounds.e`
+-- - **Thread-Safety:** Single-thread (module-level lazy DLL binding globals)
+-- - **Platforms:** Windows only
+--
+-- > [!WARNING]
+-- > **Windows-only:** This module calls `dll:open_dll("user32.dll")` and
+-- > `MessageBeep` without an `ifdef WINDOWS` guard, so calling `sound()` on
+-- > Linux, macOS, or BSD will fail. Note also that the lazy-init check
+-- > `if not object(xMessageBeep)` in the current implementation references an
+-- > unassigned variable, which triggers an unassigned-variable error at runtime
+-- > under `eui` / `euc` until fixed in a future release.
+--
+-- > [!NOTE]
+-- > Intended for interactive Windows desktop applications. Avoid invoking in
+-- > headless CI or non-interactive automated runs.
+
 namespace sound
 
 include std/dll.e
 
-public constant   
+--**
+-- Standard Win32 `MessageBeep` sound event type constants.
+--
+-- **See Also:**
+-- `sound()`
+public constant
+	--** Default system beep (`0x00`).
 	SND_DEFAULT     = 0x00,
+	--** Critical stop sound (`0x10`).
 	SND_STOP        = 0x10,
+	--** Question sound (`0x20`).
 	SND_QUESTION    = 0x20,
+	--** Exclamation / warning sound (`0x30`).
 	SND_EXCLAMATION = 0x30,
+	--** Asterisk / information sound (`0x40`).
 	SND_ASTERISK    = 0x40,
 	$
 
@@ -19,26 +47,25 @@ public constant
 integer xMessageBeep
 atom xUser32
 --**
--- Makes a sound.
+-- Play a standard Windows system event sound via `MessageBeep`.
 --
 -- **Parameters:**
--- - sound_type: An atom. The type of sound to make. The default is SND_DEFAULT.
+-- - `sound_type` (`atom`, default `SND_DEFAULT`): One of `SND_DEFAULT`,
+--   `SND_STOP`, `SND_QUESTION`, `SND_EXCLAMATION`, or `SND_ASTERISK`.
 --
--- **Comments:**
--- The `sound_type` value can be one of ...
--- - `SND_ASTERISK`
--- - `SND_EXCLAMATION`
--- - `SND_STOP`
--- - `SND_QUESTION`
--- - `SND_DEFAULT`
---
--- These are sounds associated with the same Windows events
--- via the Control Panel.
+-- > [!WARNING]
+-- > Windows-only (`user32.dll`). Guard includes/calls with `ifdef WINDOWS`.
 --
 -- **Example:**
 -- ```euphoria
---  sound( SND_EXCLAMATION )
+-- ifdef WINDOWS then
+--     include std/win32/sounds.e
+--     sound(SND_EXCLAMATION)
+-- end ifdef
 -- ```
+--
+-- **See Also:**
+-- `SND_DEFAULT`, `SND_EXCLAMATION`, `SND_STOP`, `std/win32/msgbox.e`
 public procedure sound( atom sound_type = SND_DEFAULT )
 	if not object(xMessageBeep) then
 		xUser32 = dll:open_dll("user32.dll")

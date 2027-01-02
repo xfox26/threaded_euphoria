@@ -1,16 +1,38 @@
 --****
--- ## Pseudo Memory
+-- # Pseudo Memory
 --
+-- Index-based pseudo-RAM heap emulated with a Euphoria sequence (`ram_space`)
+-- and a free list. Primarily used to emulate pass-by-reference handles such as
+-- `std/map.e` and `std/stack.e`.
 --
--- One use is to emulate PBR, such as Euphoria's map and stack types.
+-- - **Namespace:** `eumem`
+-- - **Include:** `include std/eumem.e`
+-- - **Thread-Safety:** Isolated per thread (each OS thread has its own `ram_space`; never pass handles across threads)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
 --
+-- > [!WARNING]
+-- > `ram_space` is **thread-local**. Under `std/thread.e`, every worker thread
+-- > receives its own isolated copy of `ram_space` and `ram_free_list`. **NEVER**
+-- > pass `eumem` handles — or handles built on `eumem` such as `std/map.e` and
+-- > `std/stack.e` — across OS threads (via `thread_create()` args, return values,
+-- > or channels). Doing so causes dangling indexes, silent corruption, or
+-- > cross-thread crashes. Use pure Euphoria sequences, `std/channel.e`, or
+-- > `std/syncmap.e` for cross-thread data sharing.
 
 namespace eumem
 
 
 --**
--- The (pseudo) RAM heap space. Use `malloc` to gain ownership to a heap location
--- and `free` to release it back to the system.
+-- Thread-local (pseudo) RAM heap sequence.
+--
+-- Acquire slots with `malloc()` and release them with `free()` (or automatic
+-- cleanup via `delete()` when `cleanup_p = 1`).
+--
+-- > [!WARNING]
+-- > Do **not** share indices into `ram_space` across OS threads.
+--
+-- **See Also:**
+-- `malloc()`, `free()`, `valid()`, `std/map.e`, `std/stack.e`, `std/syncmap.e`
 export sequence ram_space = {}
 
 
@@ -22,27 +44,36 @@ integer ram_free_list = 0
 integer free_rid
 
 --**
--- allocates a block of (pseudo) memory.
+-- Allocate a slot in the thread-local pseudo-RAM heap `ram_space`.
 --
 -- **Parameters:**
--- - `mem_struct_p`: The initial structure (sequence) to occupy the allocated
--- block. If this is an integer, a sequence of zero this long is used. The default
--- is the number one, meaning that the default initial structure is `{0}`
--- - `cleanup_p`: Identifies whether the memory should be released automatically
--- when the reference count for the handle for the allocated block drops to
--- zero, or when passed to `delete`.  If zero, then the block must be freed
--- using the `free` procedure.
+-- - `mem_struct_p` (`object`, default `1`): Initial sequence stored in the slot.
+--   If an atom/integer, a sequence of that many zeros is allocated (default `1`
+--   produces `{0}`).
+-- - `cleanup_p` (`integer`, default `1`): Non-zero to attach `free()` via
+--   `delete_routine()` so the slot is released automatically when the handle's
+--   reference count drops to zero or when passed to `delete()`. Pass `0` to
+--   manage the slot manually with `free()`.
 --
 -- **Returns:**
--- A **handle**, to the acquired block. Once you acquire the handle you can use it as needed.
--- Note that if `cleanup_p` is one, then the variable holding the
--- handle must be capable of storing an atom (do not use an integer) as a double floating point value.
+-- `atom` — Handle (index into `ram_space`). When `cleanup_p` is non-zero, store
+-- the handle in an `atom` or `object` (never an `integer`), because attaching a
+-- `delete_routine()` promotes the handle to a double-precision atom.
 --
--- **Example 1:**
+-- > [!WARNING]
+-- > Handles belong exclusively to the calling OS thread's `ram_space`. Do not
+-- > send them to other threads or store them in cross-thread channels.
+--
+-- **Example:**
 -- ```euphoria
---  my_spot = malloc()
---  ram_space[my_spot] = my_data
+-- include std/eumem.e
+--
+-- atom my_spot = eumem:malloc({10, 20})
+-- ram_space[my_spot] = {30, 40}
 -- ```
+--
+-- **See Also:**
+-- `free()`, `valid()`, `ram_space`, `delete_routine()`, `delete()`
 export function malloc(object mem_struct_p = 1, integer cleanup_p = 1)
 	integer temp_
 
@@ -70,24 +101,27 @@ export function malloc(object mem_struct_p = 1, integer cleanup_p = 1)
 end function
 
 --**
--- deallocates a block of (pseudo) memory.
+-- Deallocate a slot in `ram_space` and return it to the thread-local free list.
 --
 -- **Parameters:**
--- - `mem_p`: The handle to a previously acquired `ram_space` location.
+-- - `mem_p` (`atom`): Handle to a previously acquired `ram_space` location.
 --
--- **Comments:**
--- This allows the location to be used by other parts of your application. You
--- should no longer access this location again because it could be acquired by
--- some other process in your application.  This routine should only be called
--- if you passed zero as `cleanup_p` to `malloc`.
+-- > [!IMPORTANT]
+-- > Call `free()` manually **only** for handles allocated with `cleanup_p = 0`.
+-- > For handles created with `cleanup_p = 1`, use `delete()` instead (or let
+-- > reference counting clean them up automatically).
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  my_spot = malloc(1,0)
---  ram_space[my_spot] = my_data
---      -- . . . do some processing  . . .
---  free(my_spot)
+-- include std/eumem.e
+--
+-- atom my_spot = eumem:malloc(1, 0)
+-- ram_space[my_spot] = {"hello"}
+-- eumem:free(my_spot)
 -- ```
+--
+-- **See Also:**
+-- `malloc()`, `valid()`, `ram_space`, `delete()`
 export procedure free(atom mem_p)
 	if object( ram_space ) then
 		if mem_p < 1 then return end if
@@ -100,32 +134,37 @@ end procedure
 free_rid = routine_id("free")
 
 --**
--- validates a block of (pseudo) memory.
+-- Validate a pseudo-memory handle and optionally check its sequence length.
 --
 -- **Parameters:**
--- - `mem_p`: The handle to a previously acquired `ram_space` location.
--- - `mem_struct_p`: If an integer, this is the length of the sequence that
--- should be occupying the `ram_space` location pointed to by `mem_p`.
+-- - `mem_p` (`object`): Handle to a previously acquired `ram_space` location.
+-- - `mem_struct_p` (`object`, default `1`): If an integer `>= 0`, verifies that
+--   `ram_space[mem_p]` is a sequence of that exact length. If a negative integer
+--   or a sequence, skips the exact-length check.
 --
 -- **Returns:**
--- An **integer**,\\
--- 0 if either the `mem_p` is invalid or if the sequence at that location is
--- the wrong length.\\
--- 1 if the handle and contents are okay.
+-- `integer` — `1` if `mem_p` is an in-bounds integer handle (and matches the
+-- requested length check), or `0` otherwise.
 --
--- **Comments:**
--- This can only check the length of the contents at the location. Nothing else
--- is checked at that location.
+-- > [!NOTE]
+-- > This routine checks only that `mem_p` is an integer within `1..length(ram_space)`
+-- > and (when `mem_struct_p` is a non-negative integer) that the stored value is a
+-- > sequence of length `mem_struct_p`. It cannot detect whether a handle was freed
+-- > and reused by another caller, nor does it validate handles from other threads.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
---  my_spot = malloc()
---  ram_space[my_spot] = my_data
---  . . . do some processing  . .
---  if valid(my_spot, length(my_data)) then
---      free(my_spot)
---  end if
+-- include std/eumem.e
+--
+-- atom my_spot = eumem:malloc(2, 0)
+-- ram_space[my_spot] = {10, 20}
+-- if eumem:valid(my_spot, 2) then
+--     eumem:free(my_spot)
+-- end if
 -- ```
+--
+-- **See Also:**
+-- `malloc()`, `free()`, `ram_space`
 export function valid(object mem_p, object mem_struct_p = 1)
 	if not integer(mem_p) then return 0 end if
 	if mem_p < 1 then return 0 end if

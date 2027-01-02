@@ -1,7 +1,31 @@
 --****
--- ## Graphics - Image Routines
+-- # Graphics - Image Routines (BMP)
 --
+-- Simple reader and writer for uncompressed paletted Windows Bitmap (`.bmp`)
+-- files (2, 4, 16, or 256 colors). Re-exports `std/graphcst.e`.
 --
+-- - **Namespace:** `image`
+-- - **Include:** `include std/image.e`
+-- - **Thread-Safety:** Single-thread (uses module-level mutable file handle
+--   and parser state variables `fn`, `error_code`, and row/header globals)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!WARNING]
+-- > Because this module stores its active file handle and decoder state in
+-- > module-level variables, do not call `read_bitmap()` or `save_bitmap()`
+-- > concurrently from the same state. In multithreaded code, serialize calls or
+-- > note that each Euphoria MT worker thread gets its own isolated copy of
+-- > module globals at spawn time.
+--
+-- > [!NOTE]
+-- > Only **uncompressed** paletted `.bmp` files (1, 2, 4, or 8 bits per pixel)
+-- > are supported. Compressed (RLE) and 24-bit/32-bit truecolor BMPs return
+-- > `BMP_UNSUPPORTED_FORMAT`.
+--
+-- > [!TIP]
+-- > For modern image formats (PNG, JPEG, WebP, truecolor, resizing, filtering),
+-- > use the **`eu-image`** Bundle extension. For modern GUI rendering, use
+-- > **`eu-lvgl`**.
 
 namespace image
 
@@ -15,6 +39,18 @@ constant EOF = -1
 
 integer fn, error_code
 
+--**
+-- Type matching a non-negative 2D pixel coordinate `{x, y}`.
+--
+-- **Parameters:**
+-- - `p` (`object`): Value to test.
+--
+-- **Returns:**
+-- `integer` — `1` if `p` is a 2-element sequence of non-negative integers,
+-- otherwise `0`.
+--
+-- **See Also:**
+-- `std/graphcst.e`
 public type graphics_point(object p)
 	if atom(p) then
 		return 0
@@ -154,46 +190,47 @@ function unpack(sequence image, integer BitCount, integer Width, integer Height)
 end function
 
 --****
--- ### Bitmap Handling
---
+-- ## Bitmap Handling
 
 --**
--- reads a bitmap (`.BMP`) file into a 2-d sequence of sequences (image)
+-- Read an uncompressed paletted bitmap (`.bmp`) file into `{palette, image}`.
+--
+-- Supports 2-, 4-, 16-, and 256-color `.bmp` files (both legacy OS/2 12-byte
+-- and Windows 40-byte info headers). Palette entries are `{red, green, blue}`
+-- triples with 8-bit intensities in `0..255`.
 --
 -- **Parameters:**
--- - `file_name`: a sequence, the path to a `.bmp` file to read from. The extension is not assumed if missing.
+-- - `file_name` (`sequence`): Path to the `.bmp` file (extension is not
+--   appended automatically).
 --
 -- **Returns:**
---   An **object**, on success, a sequence of the form `{palette,image}`. On failure, an error code is returned.
+-- `object` — On success, `{palette, two_d_pixels}` where `palette` is a
+-- sequence of `{r, g, b}` triples (`0..255`) and `two_d_pixels` is a 2D
+-- sequence of top-to-bottom pixel rows of palette indices. On failure, returns
+-- one of the `BMP_*` error codes from `std/graphcst.e`:
+-- - `BMP_OPEN_FAILED` (`1`)
+-- - `BMP_UNEXPECTED_EOF` (`2`)
+-- - `BMP_UNSUPPORTED_FORMAT` (`3`)
 --
--- **Comments:**
--- In the returned value, the first element is a list of three membered sequences, each containing
--- three color intensity values in the range 0 to 255, and the second, a list of pixel rows. Each
--- pixel in a row is represented by its color index in the said first element of the return value.
+-- > [!TIP]
+-- > Need PNG, JPEG, WebP, or 24/32-bit truecolor images? Use the **`eu-image`**
+-- > Bundle extension instead.
 --
--- The file should be in the bitmap format. The most common variations of the format are supported.
---
--- Bitmaps of 2, 4, 16 or 256 colors are supported. If the file is not in a good format, an error
--- code (atom) is returned instead
---
+-- **Example:**
 -- ```euphoria
--- public constant
---     BMP_OPEN_FAILED = 1,
---     BMP_UNEXPECTED_EOF = 2,
---     BMP_UNSUPPORTED_FORMAT = 3
--- ```
+-- include std/image.e
 --
--- You can create your own bitmap picture files using Windows Paintbrush and many other
--- graphics programs. You can then incorporate these pictures into your Euphoria programs.
---
--- **Example 1:**
---
--- ```euphoria
--- x = read_bitmap("c:\\windows\\arcade.bmp")
+-- object bmp = read_bitmap("sprite.bmp")
+-- if atom(bmp) then
+--     printf(2, "Failed to read BMP: error code %d\n", {bmp})
+-- else
+--     sequence palette = bmp[1]
+--     sequence pixels  = bmp[2]
+-- end if
 -- ```
 --
 -- **See Also:**
---   `save_bitmap`
+-- `save_bitmap()`, `BMP_OPEN_FAILED`, `BMP_UNEXPECTED_EOF`, `BMP_UNSUPPORTED_FORMAT`, `std/graphcst.e`
 public function read_bitmap(sequence file_name)
 	integer Planes, BitCount
 	atom Width, Height, Compression, OffBits, SizeHeader, 
@@ -391,44 +428,45 @@ procedure putImage1(sequence image)
 end procedure
 
 --**
--- create a `.BMP` bitmap file, given a palette and a 2-d sequence of sequences of colors.
+-- Write an uncompressed paletted `.bmp` file from a `{palette, image}` pair.
+--
+-- Produces bitmaps of 2, 4, 16, or 256 colors compatible with `read_bitmap()`.
+-- Each palette entry is a `{red, green, blue}` triple with 8-bit values in
+-- `0..255`. Every row in `image` must have the same length and hold palette
+-- color indices.
 --
 -- **Parameters:**
--- - `palette_n_image`: a `{palette, image}` pair, like `read_bitmap` returns
--- - `file_name`: a sequence, the name of the file to save to.
+-- - `palette_n_image` (`sequence`): Two-element `{palette, image}` sequence in
+--   the same format returned by `read_bitmap()`.
+-- - `file_name` (`sequence`): Destination file path.
 --
 -- **Returns:**
--- 		An **integer**, 0 on success.
+-- `integer` — One of the `BMP_*` status codes from `std/graphcst.e`:
+-- - `BMP_SUCCESS` (`0`) on success
+-- - `BMP_OPEN_FAILED` (`1`) if `file_name` could not be opened for writing
+-- - `BMP_INVALID_MODE` (`4`) if the palette length is not 2/4/16/256 or a row
+--   in `image` is malformed
 --
--- **Comments:**
---   This routine does the opposite of `read_bitmap`().
--- The first element of `palette_n_image` is a list of sequences each sequence containing
--- exactly three color intensity values in the range 0 to 255. The second element is a list of
--- sequences of colors. The inner sequences must have the same length.  Each element in the
--- each inner sequence represents the color index in `palette_n_image` of a pixel.  Each inner
--- sequence is a row in the image.
+-- > [!WARNING]
+-- > `image` must contain at least one row; passing an empty `image` (`{}`)
+-- > causes a subscript out-of-bounds crash when reading `length(image[1])`.
 --
--- The result will be one of the following codes:
+-- > [!NOTE]
+-- > Some external image viewers do not support 4-color (2-bit-per-pixel) BMP
+-- > files. Prefer 16 or 256 colors for maximum compatibility, or use the
+-- > **`eu-image`** Bundle extension for PNG/JPEG output.
+--
+-- **Example:**
 -- ```euphoria
--- public constant
---     BMP_SUCCESS = 0,
---     BMP_OPEN_FAILED = 1,
---     BMP_INVALID_MODE = 4 -- invalid graphics mode
---                          -- or invalid argument
--- ```
+-- include std/image.e
 --
---
--- `save_bitmap` produces bitmaps of 2, 4, 16, or 256 colors and these can all be read with
--- `read_bitmap`. Windows Paintbrush and some other tools do not support 4-color bitmaps.
---
--- **Example 1:**
--- ```euphoria
--- code = save_bitmap({paletteData, imageData},
---                    "c:\\example\\a1.bmp")
+-- sequence pal = {{0, 0, 0}, {255, 255, 255}}
+-- sequence img = {{0, 1}, {1, 0}}
+-- integer code = save_bitmap({pal, img}, "checker.bmp")
 -- ```
 --
 -- **See Also:**
---   `read_bitmap`
+-- `read_bitmap()`, `BMP_SUCCESS`, `BMP_OPEN_FAILED`, `BMP_INVALID_MODE`, `std/graphcst.e`
 public function save_bitmap(two_seq palette_n_image, sequence file_name)
 	sequence color, image
 	integer numColors

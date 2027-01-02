@@ -2,71 +2,45 @@
 
 ## Debugging
 
-Extensive run-time checking provided by the Euphoria interpreter catches many
-bugs that in other languages might take hours of your time to track down. When
-the interpreter catches an error, you will always get a brief report on your
-screen, and a detailed report in a file called `ex.err`. These reports include
-a full English description of what happened, along with a call-stack traceback.
-The file `ex.err` will also have a dump of all variable values, and
-optionally a list of the most recently executed statements. For extremely large
-sequences, only a partial dump is shown. If the name `ex.err` is not
-convenient, or if a nondefault path is required, you can choose another file
-name, anywhere on your system, by calling `crash_file`.
+Euphoria's interpreter (`eui`) provides extensive runtime checking that catches
+subscript bounds errors, uninitialized reads, and type-check failures as soon
+as they happen. On error, `eui` prints a concise message and writes a full
+diagnostic report to **`ex.err`**, including the call-stack traceback, variable
+values, and (when enabled) recently executed lines.
 
-In addition, you are able to create `udt "user-defined types"` that precisely
-determine the set of legal values for each of your variables. An error report
-will occur the moment that one of your variables is assigned an illegal value.
+Call `crash_file("my_error.log")` to redirect `ex.err` elsewhere, or pass
+`-no-exerr` / `-test` when running automated syntax checks.
 
-Sometimes a program will misbehave without failing any run-time checks. In any
-programming language it may be a good idea to simply study the source code and
-rethink the algorithm that you have coded. It may also be useful to insert
-print statements at strategic locations in order to monitor the internal logic
-of the program. This approach is particularly convenient in an interpreted
-language like Euphoria since you can simply edit the source and rerun the
-program without waiting for a re-compile/re-link.
+> [!TIP]
+> For IDE integration, live diagnostics without `ex.err` clutter, and
+> click-to-jump traceback navigation, install [**`eumt-lsp`**](../tools/eumt_lsp.md).
+> For automated CI tooling, pass **`-json`** (or **`--json`**) to emit
+> structured UTF-8 JSON Lines diagnostics on `stderr`.
 
-### Trace Directives: with, without
+User-defined types let you enforce exact invariants on variables and fail the
+moment an illegal value is assigned.
 
-The interpreter provides you with additional powerful tools for debugging.
-Using `trace(1)` you can ***trace*** the execution of your program on one
-screen while you witness the output of your program on another.  `trace(2)` is
-the same as `trace(1)` but the trace screen will be in monochrome. Finally,
-using `trace(3)`, you can log all executed statements to a file called
-`ctrace.out`.
+---
 
-The **with/without trace** special statements select the parts
-of your program that are available for tracing. Often you will simply insert a
-with trace statement at the very beginning of your source code to make it all
-traceable. Sometimes it is better to place the first with trace after all of
-your `udt "user-defined types"`, so you don't trace into
-these routines after each assignment to a variable.  At other times, you may
-know exactly which routine or routines you are interested in tracing, and you
-will want to select only these ones. Of course, once you are in the trace
-window, you can  skip viewing the execution of any routine by pressing
-down-arrow on the keyboard rather than Enter. However, once inside a routine,
-you must step through till it returns, even if stepping in was an mistake.
+## Trace Directives (`with trace` / `without trace`)
 
-Only traceable lines can appear in `ctrace.out` or in `ex.err` as "Traced
-lines leading up to the failure", should a run-time error occur.  If you want
-this information and didn't get it, you should insert a with trace and then
-rerun your program.  Execution will be slower when lines compiled with trace
-are executed, especially when `trace(3)` is used.
+The interpreter supports three trace modes via `trace(n)`:
 
-After you have predetermined the lines that are traceable, your program must
-then dynamically cause the trace facility to be activated by executing a
-`trace` statement.  You could simply say:
+- **`trace(1)`**: Interactive color trace screen showing source lines and live
+  variable values.
+- **`trace(2)`**: Interactive monochrome trace screen.
+- **`trace(3)`**: Log the last 500 executed statements into **`ctrace.out`**
+  (circular buffer).
+
+Enable tracing for sections of code with `with trace` (placed **outside** any
+routine). Disable it for helper code or user-defined types with `without trace`:
 
 ```euphoria
 with trace
 trace(1)
 ```
 
-However, you cannot dynamically set or free breakpoints while tracing. You must
-abort program, edit, change setting, save, and run again.
-
-At the top of your program, so you can start tracing from the beginning of
-execution. More commonly, you will want to trigger tracing when a certain
-routine is entered, or when some condition arises. e.g.
+Trigger tracing conditionally when an unexpected state occurs:
 
 ```euphoria
 if x < 0 then
@@ -74,225 +48,87 @@ if x < 0 then
 end if
 ```
 
-You can turn off tracing by executing a `trace(0)`
-statement. You can also turn it off interactively by typing 'q' to quit
-tracing. Remember that with trace must appear ***outside*** of any routine,
-whereas `trace` can appear ***inside*** a routine ***or outside***.
-
-You might want to turn on tracing from within a `type -> types`. Suppose you
-run your program and it fails, with the `ex.err` file showing that one of your
-variables has been set to a
-strange, although not illegal value, and you wonder how it could have happened.
-Simply create a type for that variable that
-executes `trace(1)` if the value being assigned to the variable is the strange
-one that you are interested in.  e.g.
+Or inside a user-defined type to catch the exact assignment that produced a
+suspicious value:
 
 ```euphoria
 type positive_int(integer x)
     if x = 99 then
-        trace(1) -- how can this be???
-        return 1 -- keep going
+        trace(1) -- pause right at the offending assignment
+        return 1
     else
         return x > 0
     end if
 end type
 ```
 
-When `positive_int` returns, you will see the exact statement that caused
-your variable to be set to the strange value, and you will be able to check the
-values of other variables.  You will also be able to check the output screen to
-see what has happened up to this precise moment. If you define `positive_int`
-so it returns zero for the strange value (99) instead of one, you can force a
-diagnostic dump into `ex.err`.
+Call `trace(0)` to stop tracing programmatically. Remember that `with trace`
+adds runtime overhead, especially combined with `trace(3)`.
 
-Remember that the argument to `trace` does not need to be a constant. It
-only needs to be 0, 1, 2 or 3, but these values may be the result from any
-expression passed to `trace`.
-Other values will cause `trace` to fail.
+---
 
-## Trace Screen
+## Interactive Trace Screen
 
-When a `trace(1)` or `trace(2)` statement is
-executed by the interpreter, your main output screen is saved and a **trace
-screen** appears.  It shows a view of your program with the statement that will
-be executed next highlighted, and several statements before and after showing
-as well. You cannot scroll the window further up or down though. Several lines
-at the bottom of the screen are reserved for displaying variable names and
-values. The top line shows the commands that you can enter at this point:
+When `trace(1)` or `trace(2)` activates, the trace screen highlights the next
+statement to execute and displays live variable values below:
 
 | Command | Action |
-| --- | --- |
-| | |
-| F1 | display main output screen \\ take a look at your program's output so far |
-| F2 | redisplay trace screen. Press this key while viewing the main output screen \\ to return to the trace display. |
-| Enter | execute the currently-highlighted statement only |
-| down-arrow | continue execution and break when any statement coming after \\this one in the source listing is about to be executed. \\This lets you skip over subroutine calls. It also lets you stop on the first statement following the end of a loop\\ without having to witness all iterations of the loop. |
-| ? | display the value of a variable. After hitting **?** you will be prompted for the name of the variable.\\ Many variables are displayed for you automatically as they are assigned a value. If a variable is not currently being displayed, or is only partially displayed, you can ask for it.\\ Large sequences are limited to one line on the trace screen, but when you ask for the value of\\ a variable that contains a large sequence, the screen will clear, and you can scroll through\\ a pretty-printed display of the sequence. You will then be returned to the trace screen, \\where only one line of the variable is displayed. Variables that are not defined at this point\\ in the program cannot be shown. Variables that have not yet been initialized will have \\"< NO VALUE >" beside their name. Only variables, not general expressions, can be displayed.\\ As you step through execution of the program, the system will update any values showing\\ on the screen. Occasionally it will remove variables that are no longer in scope, or\\ that haven't been updated in a long time compared with newer, recently-updated variables. |
-| q | quit tracing and resume normal execution. Tracing will start again when the next trace(1) is executed. |
-| Q | quit tracing and let the program run freely to its normal completion. `trace` statements will be ignored. |
-| !| this will abort execution of your program. A traceback and dump of variable values will go to `ex.err`. |
+| :--- | :--- |
+| `F1` | Show the main program output screen |
+| `F2` | Return to the trace screen |
+| `Enter` | Execute the highlighted statement (step into calls) |
+| `Down Arrow` | Execute until a later statement in the listing (step over calls or loops) |
+| `?` | Inspect a variable by name (large sequences open in a scrollable pretty-printed view; uninitialized variables display `< NO VALUE >`) |
+| `q` | Quit tracing and resume normal execution (re-enters at the next `trace(1)`) |
+| `Q` | Quit tracing for the remainder of the run (ignores further `trace()` calls) |
+| `!` | Abort immediately and write a traceback dump to `ex.err` |
 
-As you trace your program, variable names and values appear automatically in
-the bottom portion of the screen. Whenever a variable is assigned to, you will
-see its name and new value appear at the bottom. This value is always kept
-up-to-date. Private variables are automatically cleared from the screen when
-their routine returns. When the variable display area is full, least-recently
-referenced variables will be discarded to make room for new variables. The
-value of a long sequence will be cut off after 80 characters.
+Printable ASCII integer values (`32`–`127`) are shown alongside their
+character representation. During interactive keyboard reads, `gets()` switches
+to the main screen, while `get_key()` waits up to 8 seconds before returning
+no-input.
 
-For your convenience, numbers that are in the range of printable ASCII
-characters (32-127) are displayed along with the ASCII character itself. The
-ASCII character will be in a different color (or in quotes in a mono display).
-This is done for all variables, since Euphoria does not know in general whether
-you are thinking of a number as an ASCII character or not. You will also see
-ASCII characters (in quotes) in `ex.err`. This can make for a rather "busy"
-display, but the ASCII information is often very useful.
+---
 
-The trace screen adopts the same graphics mode as the main output screen.  This
-makes flipping between them quicker and easier.
+## Trace File (`ctrace.out`)
 
-When a traced program requests keyboard input, the main output screen will
-appear, to let you type your input as you normally would. This works fine for a
-`gets` (read one line) input.  When a
-`get_key` (quickly sample the keyboard) is
-called you will be given 8 seconds to type a character, otherwise it is
-assumed that there is no input for this call to `get_key`. This allows you
-to test the case of input and also the case of no input for `get_key`.
+Calling `trace(3)` records the last 500 executed statements into `ctrace.out`
+as a circular buffer, flushing each statement *before* execution. The final
+statement executed is followed by `=== THE END ===`.
 
-## Trace File
+This works in **both** `eui` and translated **`euc`** executables, making it
+especially useful for diagnosing low-level crashes (such as invalid `poke()`
+writes or bad C FFI calls) that abort before `ex.err` can be written.
 
-When your program calls `trace(3)`, tracing to a file is activated.  The file,
-`ctrace.out` will be created in the current directory.  It contains the last
-500 Euphoria statements that your program executed.  It is set up as a circular
-buffer that holds a maximum of 500 statements. Whenever the end of
-`ctrace.out` is reached, the next statement is written back at the beginning.
-The very last statement executed is always followed by "=== THE END ===".
-Because it's circular, the last statement executed could appear anywhere in
-`ctrace.out`.  The statement coming after "=== THE END ===" is the
-500th-last.
+> [!NOTE]
+> In multithreaded programs, prefer **`thread_dump()`**, `THREAD_CRASH_ISOLATE`,
+> and [`std/try.e`](threading.md) alongside `-json` diagnostics. Interactive
+> `trace(1)` is designed for single-threaded debugging.
 
-This form of tracing is supported by both the interpreter and the the Euphoria
-to C translator.  It is particularly useful when a machine-level error occurs
-that prevents Euphoria from writing out an `ex.err` diagnostic file. By
-looking at the last statement executed, you may be able to guess why the
-program crashed. Perhaps the last statement was a `poke` into an
-illegal area
-of memory. Perhaps it was a call to a C routine. In some cases it might be a
-bug in the interpreter or the translator.
+---
 
-The source code for a statement is written to `ctrace.out`, and flushed, just
-*before* the statement is performed, so the crash will likely have happened
-*during* execution of the final statement that you see in `ctrace.out`.
+## Profiling (`with profile` / `with profile_time`)
 
-## Profiling
+Place `with profile` (execution-count profiling) or `with profile_time`
+*(Windows only)* at the top of your main file to generate **`ex.pro`** when the
+program finishes. The two modes cannot be mixed in a single run.
 
-If you specify a `with profile` or `with profile_time` (*Windows* only)
-directive,
-then a special listing of your program, called a
-**profile**, will be produced by the interpreter when your program finishes
-execution.  This listing is written to the file **`ex.pro`** in the current
-directory.
+- **`with profile`:** Counts exactly how many times each statement executed
+  (blank = never executed).
+- **`with profile_time`:** Samples time spent per statement as a percentage of
+  runtime (Windows only). Optional buffer size: `with profile_time 100000`
+  (default: `25000` samples).
 
-There are two types of profiling available: execution-count profiling, and
-time profiling.  You get **execution-count** profiling when you specify with
-profile. You get **time profiling** when you specify with `profile_time`.  You can
-not mix the two types of profiling in a single run of your program.  You need to
-make two separate runs.
+To profile a specific hot section instead of the entire program, start with
+`profile(0)` and wrap the target section with `profile(1)` / `profile(0)`.
 
-We ran the `sieve8k.ex` benchmark program in `demo\bench` under both types
-of profiling. The results are in `sieve8k.pro` (execution-count profiling)
-and `sieve8k.pro2` (time profiling).
+> [!TIP]
+> For automated line-coverage reports across unit test suites, use
+> `eui -coverage` and [`eucoverage`](../tools/eucoverage.md).
 
- Execution-count profiling shows precisely how many times
-each statement in your program was executed. If the statement was never
-executed the count field will be blank.
+## See Also
 
-Time profiling shows an estimate of the total time spent executing
-each statement. This estimate is expressed as a percentage of the time spent
-profiling your program. If a statement was never sampled, the percentage field
-will be blank. If you see 0.00 it means the statement was sampled, but not
-enough to get a score of 0.01.
-
-Only statements compiled `with profile` or `with profile_time` are shown in
-the listing. Normally you will specify either `with profile` or
-`with profile_time` at
-the top of your main `.ex`* file, so you can get a complete listing.
-
-Profiling can help you in many ways:
-
-- It lets you see which statements are heavily executed, as a clue to speeding
-up your program
-- It lets you verify that your program is actually working the way you intended
-- It can provide you with statistics about the input data
-- It lets you see which sections of code were never tested — don't let your
-users be the first!
-
-Sometimes you will want to focus on a particular action performed by your
-program. For example, in the **Language War** game, we found that the game in
-general was fast enough, but when a planet exploded, shooting 2500 pixels off
-in all directions, the game slowed down. We wanted to speed up the explosion
-routine. We did not care about the rest of the code. The solution was to call
-`profile(0)`
-at the beginning of Language War,
-just after `with profile_time`, to turn off profiling, and then to call
-`profile(1)` at the beginning of the explosion routine and `profile(0)` at
-the end
-of the routine. In this way we could run the game, creating numerous
-explosions, and logging a lot of samples, just for the explosion effect. If
-samples were charged against other lower-level routines, we knew that those
-samples occurred during an explosion. If we had simply profiled the whole
-program, the picture would not have been clear, as the lower-level routines
-would also have been used for moving ships, drawing phasors etc. `profile`
-can help in the same way when you do execution-count profiling.
-
-## Time Profiling
-
-With each click of the system clock, an interrupt is generated. When you
-specify `with profile_time` Euphoria will sample your program to see which
-statement is being executed at the exact moment that each interrupt occurs.
-
-Each sample requires four bytes of memory and buffer space is normally reserved
-for 25000 samples. If you need more than 25000 samples you can request it:
-
-```euphoria
-with profile_time 100000
-```
-
-will reserve space for 100000 samples (for example). If the buffer overflows
-you'll see a warning at the top of **ex.pro**.  At 100 samples per second your
-program can run for 250 seconds before using up the default 25000 samples.
-It's not feasible for Euphoria to dynamically enlarge the sample buffer during
-the handling of an interrupt. That's why you might have to specify it in your
-program. After completing each top-level executable statement, Euphoria will
-process the samples accumulated so far, and free up the buffer for more
-samples. In this way the profile can be based on more samples than you have
-actually reserved space for.
-
-The percentages shown in the left margin of `ex.pro`, are calculated by
-dividing the number of times that a particular statement was sampled, by the
-total number of samples taken. e.g. if a statement were sampled 50 times out of
-a total of 500 samples, then a value of 10.0 (10 per cent) would appear in the
-margin beside that statement. When profiling is disabled with `profile(0)`,
-interrupts are ignored, no samples are taken and the total number of samples
-does not increase.
-
-By taking more samples you can get more accurate results. However, one
-situation to watch out for is the case where a program synchronizes itself to
-the clock interrupt, by waiting for `time` to
-advance. The statements executed just after the point where the clock advances
-might *never* be sampled, which could give you a very distorted picture. e.g.
-
-```euphoria
-while time() < LIMIT do
-end while
-x += 1 -- This statement will never be sampled
-```
-
-Sometimes you will see a significant percentage beside a `return` statement.
-This is usually due to time spent deallocating storage for temporary and
-private variables used within the routine. Significant storage deallocation
-time can also occur when you assign a new value to a large sequence.
-
-If disk swapping starts to happen, you may see large times attributed to
-statements that need to access the swap file, such as statements that access
-elements of a large swapped-out sequence.
+- [Code Coverage (`eucoverage`)](../tools/eucoverage.md)
+- [Language Server & IDE (`eumt-lsp`)](../tools/eumt_lsp.md)
+- [Performance Guide](performance.md)
+- [Troubleshooting](troubleshooting.md)

@@ -1,16 +1,30 @@
 --****
--- ## Syntax Coloring
+-- # Syntax Coloring
 --
+-- Splits lines of Euphoria source code into colored token segments for editors,
+-- pretty-printers, and terminal renderers. Re-exports `euphoria/tokenize.e`.
 --
--- 				Syntax Color
--- Break Euphoria statements into words with multiple colors.
--- The editor and pretty printer (eprint.ex) both use this file.
+-- Configure colors with `set_colors()` using the class names `"NORMAL"`,
+-- `"COMMENT"`, `"KEYWORD"`, `"BUILTIN"`, `"THREAD"`, `"STRING"`, and
+-- `"BRACKET"`. `"THREAD"` tracks `"BUILTIN"` automatically until explicitly
+-- overridden.
 --
--- Configure colors via `set_colors` using these class names:
---   "NORMAL", "COMMENT", "KEYWORD", "BUILTIN", "THREAD", "STRING", "BRACKET".
---   "THREAD" tracks "BUILTIN" by default until explicitly overridden.
+-- - **Namespace:** `syncolor`
+-- - **Include:** `include euphoria/syncolor.e`
+-- - **Thread-Safety:** Isolated per-thread (stores active color scheme and
+--   default state handle `g_state` in module-level globals and `std/eumem.e`)
+-- - **Platforms:** Linux, Windows, macOS, BSD
 --
+-- > [!WARNING]
+-- > Color variables (`NORMAL_COLOR`, `KEYWORD_COLOR`, etc.) and `g_state`
+-- > handles are stored in `std/eumem.e` (`ram_space`) inside the calling thread.
+-- > Do **not** pass state handles returned by `new()` across OS threads; create
+-- > a separate state per worker thread.
 --
+-- > [!TIP]
+-- > For modern editor integration (hover, completion, diagnostics, and semantic
+-- > syntax highlighting), use **`eumt-lsp`** instead of rolling a custom
+-- > highlighter.
 
 namespace syncolor
 
@@ -36,16 +50,32 @@ enum
 	S_KEEP_THREAD_SYMBOLS
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- Configure syntax coloring values by class name.
+-- Configure syntax coloring values by token class name.
 --
--- Supported names (case-insensitive): `"NORMAL"`, `"COMMENT"`, `"KEYWORD"`,
--- `"BUILTIN"`, `"THREAD"`, `"STRING"`, and `"BRACKET"` (a sequence of colors).
--- If `"THREAD"` has not been set explicitly, updating `"BUILTIN"` also updates
--- `THREAD_COLOR` so existing consumers keep working without extra configuration.
+-- Supported class names (case-insensitive): `"NORMAL"`, `"COMMENT"`,
+-- `"KEYWORD"`, `"BUILTIN"`, `"THREAD"`, `"STRING"`, and `"BRACKET"` (a
+-- sequence of colors indexed by bracket nesting depth). If `"THREAD"` has not
+-- been set explicitly, updating `"BUILTIN"` also updates `THREAD_COLOR`.
+--
+-- **Parameters:**
+-- - `pColorList` (`sequence`): List of `{class_name, color_value}` pairs.
+--
+-- **Example:**
+-- ```euphoria
+-- include euphoria/syncolor.e
+--
+-- set_colors({
+--     {"KEYWORD", #0055FF},
+--     {"THREAD",  #00AA88},
+--     {"COMMENT", #888888}
+-- })
+-- ```
+--
+-- **See Also:**
+-- `init_class()`, `SyntaxColor()`, `keep_thread_symbols()`
 public procedure set_colors(sequence pColorList)
 	sequence lColorName
 	for i = 1 to length(pColorList) do
@@ -75,6 +105,15 @@ public procedure set_colors(sequence pColorList)
 	end for
 end procedure
 
+--**
+-- Reset the module-level color palette to its default values.
+--
+-- Also clears the explicit `"THREAD"` override flag so `THREAD_COLOR` tracks
+-- `BUILTIN_COLOR` again. Called automatically when `euphoria/syncolor.e` is
+-- included.
+--
+-- **See Also:**
+-- `set_colors()`, `reset()`
 public procedure init_class()
 -- set default color scheme
 	NORMAL_COLOR  = #330033
@@ -106,11 +145,17 @@ atom g_state = eumem:malloc()
 eumem:ram_space[g_state] = default_state()
 
 --**
--- Create a new colorizer state
+-- Allocate and initialize a new colorizer state handle in `std/eumem.e`.
+--
+-- > [!WARNING]
+-- > State handles belong to the creating thread's isolated `eumem:ram_space`
+-- > and must **not** be passed to other OS threads.
+--
+-- **Returns:**
+-- `atom` — Opaque colorizer state handle.
 --
 -- **See Also:**
---   `reset`, `SyntaxColor`
---
+-- `reset()`, `SyntaxColor()`, `keep_newlines()`, `keep_thread_symbols()`
 public function new()
 	atom state = eumem:malloc()
 	
@@ -119,18 +164,21 @@ public function new()
 	return state
 end function
 
---**
--- Reset the state to begin parsing a new file (reusing its tokenizer handle).
---
--- **See Also:**
---   `new`, `SyntaxColor`
---
 procedure tokenize_reset(atom token)
 	if token then
 		tokenize:reset(token)
 	end if
 end procedure
 
+--**
+-- Reset a colorizer state to begin highlighting a new source file, reusing its
+-- underlying tokenizer handle.
+--
+-- **Parameters:**
+-- - `state` (`atom`, default `g_state`): Colorizer state handle created by `new()`.
+--
+-- **See Also:**
+-- `new()`, `SyntaxColor()`, `tokenize:reset()`
 public procedure reset(atom state = g_state)
 	atom token = eumem:ram_space[state][S_TOKENIZER]
 	tokenize_reset(token)
@@ -138,55 +186,52 @@ public procedure reset(atom state = g_state)
 end procedure
 
 --**
--- Keep newline tokens at the end of each colored line segment.
+-- Control whether newline characters are retained in colored output segments.
 --
 -- **Parameters:**
--- - `val`: nonzero to keep newlines (default `1`), `0` to drop them.
--- - `state`: colorizer state handle (default `g_state`).
+-- - `val` (`integer`, default `1`): Nonzero to keep newlines, `0` to drop them.
+-- - `state` (`atom`, default `g_state`): Colorizer state handle.
+--
+-- **See Also:**
+-- `SyntaxColor()`, `keep_thread_symbols()`
 public procedure keep_newlines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][S_KEEP_NEWLINES] = val
 end procedure
 
 --**
--- Enable or disable highlighting of Euphoria MT stdlib concurrency
--- routines and constants (using `THREAD_COLOR`, which tracks `BUILTIN_COLOR`
--- unless explicitly overridden via `set_colors`).
+-- Enable or disable highlighting of Euphoria MT concurrency routines and
+-- constants using `THREAD_COLOR`.
 --
 -- **Parameters:**
--- - `val`: nonzero to highlight thread symbols (default `1`), `0` to treat
---   them as normal identifiers.
--- - `state`: colorizer state handle (default `g_state`).
+-- - `val` (`integer`, default `1`): Nonzero to highlight thread symbols, `0` to
+--   treat them as ordinary identifiers.
+-- - `state` (`atom`, default `g_state`): Colorizer state handle.
+--
+-- **See Also:**
+-- `set_colors()`, `SyntaxColor()`, `euphoria/keywords.e`
 public procedure keep_thread_symbols(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][S_KEEP_THREAD_SYMBOLS] = val
 end procedure
 
-
-
-
-
 --**
--- Parse Euphoria code into tokens of like colors.
+-- Split a line of Euphoria source code into `{color, text}` segments.
+--
+-- For proper coloring across multiline strings and block comments, pass the
+-- value returned by `last_multiline_token()` (re-exported from
+-- `euphoria/tokenize.e`) after processing the previous line.
 --
 -- **Parameters:**
--- - `pline` the source code to color
--- - `state` (default g_state) the tokenizer to use
--- - `multi` the multiline token from the previous line
---
--- Break up a new-line terminated line into colored text segments identifying the
--- various parts of the Euphoria language. They are broken into separate tokens.
+-- - `pline` (`sequence`): Source line to colorize.
+-- - `state` (`atom`, default `g_state`): Colorizer state handle.
+-- - `multi` (`multiline_token`, default `0`): Multiline construct still open
+--   from the preceding line (`0`, `TF_COMMENT_MULTIPLE`, `TF_STRING_BACKTICK`,
+--   or `TF_STRING_TRIPLE`).
 --
 -- **Returns:**
---   A sequence that looks like:
--- ```euphoria
--- 	 {{color1, "text1"}, {color2, "text2"}, ... }
--- ```
+-- `sequence` — List of `{color_value, text_segment}` pairs.
 --
--- **Comments:**
--- In order to properly color multiline syntax (strings and comments), you should pass
--- a value for `multi`. This value can be attained by calling `last_multiline_token`
--- after coloring the previous line.
--- Euphoria MT concurrency routines and constants are highlighted with `THREAD_COLOR`
--- (tracking `BUILTIN_COLOR` by default) unless disabled via `keep_thread_symbols`.
+-- **See Also:**
+-- `set_colors()`, `new()`, `reset()`, `last_multiline_token()`, `tokenize_string()`, `euphoria/tokenize.e`
 public function SyntaxColor(sequence pline, atom state=g_state, multiline_token multi = 0)
 	integer class, new_color
 	sequence c

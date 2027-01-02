@@ -1,326 +1,174 @@
 # Formal Syntax
 
-## Basics
+This page summarizes Euphoria MT's grammar in BNF-style notation.
 
-The syntax of Euphoria is described using a form of BNF notation.
+## Lexical Basics
 
-{{{
-ALPHA ==: ('a' - 'z') | ('A' - 'Z')
-DIGIT ==: ('0' - '9')
-USCORE ==: '_'
-EOL ==: new line character
+```text
+ALPHA      ::= ('a'..'z') | ('A'..'Z')
+DIGIT      ::= ('0'..'9')
+USCORE     ::= '_'
+EOL        ::= newline character
 
-IDENTIFIER ==: ( ALPHA | USCORE ) [(AlPHA | DIGIT | USCORE) ... ]
+IDENTIFIER ::= (ALPHA | USCORE) { ALPHA | DIGIT | USCORE }
 
-EXPRESSION ==: NUMEXPR | STREXPR | SEQEXPR | BOOLEXPR
+EXPRESSION ::= NUMEXPR | STREXPR | SEQEXPR | BOOLEXPR
+NUMEXPR    ::= atom-valued expression
+STREXPR    ::= string-sequence expression
+SEQEXPR    ::= sequence-valued expression
+BOOLEXPR   ::= atom-valued expression (0 = false, non-zero = true)
 
-NUMEXPR ==: (an expression that evaluates to an atom)
+BINARYEXPR ::= EXPRESSION BINOP EXPRESSION
+BINOP      ::= 'and' | 'or' | 'xor' | '+' | '-' | '*' | '/' | '&'
+             | '<' | '>' | '<=' | '>=' | '=' | '!='
 
-STREXPR ==: (an expression that evaluates to a string sequence)
+UNARYEXPR  ::= UNARYOP EXPRESSION
+UNARYOP    ::= 'not' | '-' | '+'
 
-SEQEXPR ==: (an expression that evaluates to an sequence)
+STMTBLK    ::= { STATEMENT }
+LABEL      ::= 'label' STRINGLIT
+LISTDELIM  ::= ','
 
-BOOLEXPR ==: (an expression that evaluates to an atom in which zero represents
-              falsehood and non-zero represents truth)
+STRINGLIT       ::= SIMPLESTRINGLIT | RAWSTRINGLIT | BINSTRINGLIT | HEXSTRINGLIT
+SIMPLESTRINGLIT ::= '"' { CHAR | ESCCHAR } '"'
+ESCCHAR         ::= '\' ( 't' | 'n' | 'r' | '\' | '"' | "'" | '0' | 'e' | 'E'
+                        | 'b' BINDIGITS | 'x' HEX2 | 'u' HEX4 | 'U' HEX8 )
+RAWSTRINGLIT    ::= DQRAWSTRING | BQRAWSTRING
+DQRAWSTRING     ::= '"""' [ MARGINSTR ] { CHAR } '"""'
+BQRAWSTRING     ::= '`'   [ MARGINSTR ] { CHAR } '`'
+MARGINSTR       ::= '_' { '_' }
 
-BINARYEXPR ==: [ EXPRESSION BINOP EXPRESSION ]
+SCOPETYPE ::= 'global' | 'public' | 'export' | 'override'
+DATATYPE  ::= 'atom' | 'integer' | 'sequence' | 'object' | IDENTIFIER
+```
 
-BINOP ==: 'and' | 'or' | 'xor' | '+' | '-' | '*' | '/'
+## Statement Categories
 
-UNARYEXPR ==: [ UNARYOP EXPRESSION ]
+- **Directives:** `INCLUDESTMT`, `WITHSTMT`, `NAMESPACE`
+- **Declarations:** `VARDECLARE`, `CONSTDECLARE`, `ENUMDECLARE`, `PROCDECLARE`, `FUNCDECLARE`, `TYPEDECLARE`
+- **Flow Control:** `IFSTMT`, `IFDEFSTMT`, `SWITCHSTMT`, `BREAKSTMT`, `CONTINUESTMT`, `RETRYSTMT`, `EXITSTMT`, `FALLTHRUSTMT`, `FORSTMT`, `WHILESTMT`, `LOOPSTMT`, `GOTOSTMT`, `RETURN`, `CALL`
+- **Sequences:** `SLICE`
 
-UNARYOP ==: 'not' | '-'
+## Top-Level Directives
 
-STATEMENT ==:
+### `include` and `namespace`
 
-STMTBLK ==: STATEMENT [STATEMENT ...]
+See [Top-Level Statements](top_level.md#include-statement) and [Namespaces](declarations.md#namespaces).
 
-LABEL       ==:  'label' STRINGLIT
+```text
+INCLUDESTMT ::= ['public'] 'include' FILEREF ['as' NAMESPACEID] EOL
+FILEREF     ::= file path (optionally double-quoted)
+NAMESPACEID ::= IDENTIFIER
 
-LISTDELIM   ==:  ','
+NAMESPACE   ::= 'namespace' IDENTIFIER EOL
+```
 
-STRINGLIT   ==: SIMPLESTRINGLIT | RAWSTRINGLIT
+Only `as <id>` or a comment may follow `FILEREF` on the same line.
 
-SIMPLESTRINGLIT ==: SSLITSTART [ (CHAR | ESCCHAR) ... ] SSLITEND
-SSLITSTART  ==: '"'
-SSLITEND    ==: '"'
-CHAR        ==: (any byte value)
-ESCCHAR     ==: ESCLEAD ( 't' | 'n' | 'r' | '\' | '"' \ ''')
-ESCLEAD     ==: '\'
+### `with` / `without`
 
-RAWSTRINGLIT ==: DQRAWSTRING | BQRAWSTRING
-DQRAWSTRING ==: '"""' [ MARGINSTR ] [CHAR ...] '"""'
-BQRAWSTRING ==: '`' [ MARGINSTR ] [CHAR ...] '`'
-MARGINSTR  ==: '_' ...
+See [Top-Level Statements](top_level.md#with--without-directives).
 
-SCOPETYPE ==: 'global' | 'public' | 'export' | 'override'
+```text
+WITHSTMT    ::= ('with' | 'without') WITHOPTION
+WITHOPTION  ::= 'profile' | 'profile_time' | 'trace' | 'batch'
+              | 'type_check' | 'indirect_includes' | 'inline' [NUMEXPR]
+              | 'define' IDENTIFIER
+              | 'warning' [WARNOPT]
+WARNOPT     ::= SETWARN | ADDWARN | 'save' | 'restore' | 'strict'
+SETWARN     ::= ['='] '{' WARNLIST '}'
+ADDWARN     ::= ('+=' | '&=') '{' WARNLIST '}'
+```
 
-DATATYPE ==: 'atom' | 'integer' | 'sequence' | 'object' | IDENTIFER
-}}}
+## Expressions & Slicing
 
-## Statements
+See [Slicing](objects.md#slicing).
 
-### Directives
+```text
+SLICE ::= '[' INTEXPRESSION '..' INTEXPRESSION ']'
+```
 
-`INCLUDESTMT`\\
-`WITHSTMT`\\
-`NAMESPACE`\\
+## Branching
 
-### Variables, Constants, Enums
-`VARDECLARE`\\
-`CONSTDECLARE`\\
-`ENUMDECLARE`\\
-`SLICING`\\
+See [Branching Statements](branching.md).
 
-### Flow Control
+```text
+IFSTMT    ::= 'if' ATOMEXPR [LABEL] 'then' STMTBLK
+              { 'elsif' ATOMEXPR 'then' STMTBLK }
+              [ 'else' STMTBLK ]
+              'end' 'if'
 
-`IFSTMT`\\
-`SWITCHSTMT`\\
-`BREAKSTMT`\\
-`CONTINUESTMT`\\
-`RETRYSTMT`\\
-`EXITSTMT`\\
-`FALLTHRUSTMT`\\
-`FORSTMT`\\
-`WHILESTMT`\\
-`LOOPSTMT`\\
-`GOTOSTMT`\\
-`CALL`\\
-`IFDEFSTMT`\\
+IFDEFSTMT ::= 'ifdef' DEFEXPR 'then' STMTBLK
+              { 'elsifdef' DEFEXPR 'then' STMTBLK }
+              [ 'elsedef' STMTBLK ]
+              'end' 'ifdef'
+DEFEXPR   ::= DEFTERM { ('and' | 'or') DEFTERM }
+DEFTERM   ::= ['not'] IDENTIFIER
 
-### Routines
+SWITCHSTMT ::= 'switch' EXPRESSION [WITHFALL] [LABEL] 'do'
+               { 'case' CASELIST 'then' STMTBLK }
+               [ 'case' 'else' STMTBLK ]
+               'end' 'switch'
+WITHFALL   ::= ('with' | 'without') 'fallthru'
+CASELIST   ::= EXPRESSION { ',' EXPRESSION }
+```
 
-`PROCDECLARE`\\
-`FUNCDECLARE`\\
-`TYPEDECLARE`\\
-`RETURN`\\
+## Loops and Flow Control
 
-### include
+See [Loop Statements](loops.md) and [Flow Control Statements](flow_control.md).
 
-{{{
- INCLUDESTMT  ==:  'include' FILEREF [ 'as' NAMESPACEID ] EOL
- FILEREF  ==:  A file path that may be enclosed in double-quotes.
- NAMESPACEID ==: IDENTIFIER
-}}}
-**NOTE** that after the file reference, the only text allowed is the keyword
-'as' or the start of a comment. Nothing else is permitted on the same text line.
+```text
+FORSTMT      ::= 'for' IDENTIFIER '=' NUMEXPR 'to' NUMEXPR ['by' NUMEXPR] [LABEL] 'do'
+                 STMTBLK
+                 'end' 'for'
 
-    See Also: `include statement`
+WHILESTMT    ::= 'while' BOOLEXPR ['with' 'entry'] [LABEL] 'do'
+                 STMTBLK ['entry' STMTBLK]
+                 'end' 'while'
 
-## Sequence Slice
+LOOPSTMT     ::= 'loop' ['with' 'entry'] [LABEL] 'do'
+                 STMTBLK ['entry' STMTBLK]
+                 'until' BOOLEXPR
+                 'end' 'loop'
 
-{{{
-SLICE      ==: SLICESTART INTEXPRESSION SLICEDELIM INTEXPRESSION SLICEEND
-SLICESTART ==: '['
-SLICEDELIM ==: '..'
-SLICEEND   ==: ']'
-}}}
-    See Also: `Slicing of Sequences`
+BREAKSTMT    ::= 'break' [STRINGLIT | NUMEXPR]
+CONTINUESTMT ::= 'continue' [STRINGLIT | NUMEXPR]
+RETRYSTMT    ::= 'retry' [STRINGLIT | NUMEXPR]
+EXITSTMT     ::= 'exit' [STRINGLIT | NUMEXPR]
+FALLTHRUSTMT ::= 'fallthru'
+GOTOSTMT     ::= 'goto' STRINGLIT
+LABELSTMT    ::= 'label' STRINGLIT
+```
 
-## if
+## Declarations & Calls
 
-{{{
- IFSTMT  ==:  IFTEST [ ELSIF ...] [ELSE] ENDIF
- IFTEST  ==:  'if' ATOMEXPR [ LABEL ] 'then' [ STMTBLOCK ]
- ELSIF   ==:  'elsif' ATOMEXPR 'then' [ STMTBLOCK ]
- ELSE    ==:  'else' [ STMTBLOCK ]
- ENDIF   ==:  'end' 'if'
-}}}
-    See Also: `if statement`
+See [Declarations & Scope](declarations.md).
 
-## ifdef
+```text
+VARDECLARE   ::= [SCOPETYPE] DATATYPE IDENTLIST
+CONSTDECLARE ::= [SCOPETYPE] 'constant' IDENTLIST
+IDENTLIST    ::= IDENT { ',' IDENT }
+IDENT        ::= IDENTIFIER ['=' EXPRESSION]
 
-{{{
- IFDEFSTMT  ==:  IFDEFTEST [ ELSDEFIF ...] [ELSEDEF] ENDDEFIF
- IFDEFTEST  ==:  'ifdef' DEFEXPR 'then' [ STMTBLOCK ]
- ELSDEFIF   ==:  'elsifdef' DEFEXPR 'then' [ STMTBLOCK ]
- ELSEDEF    ==:  'elsedef' [ STMTBLOCK ]
- ENDDEFIF   ==:  'end' 'ifdef'
- DEFEXPR    ==:  DEFTERM [ DEFOP DEFTERM ]
- DEFTERM    ==:  [ 'not' IDENTIFIER ]
- DEFOP      ==:  'and' | 'or'
-}}}
-    See Also: `ifdef statement`
+ENUMDECLARE  ::= [SCOPETYPE] (ENUMVAL | ENUMTYPE)
+ENUMVAL      ::= 'enum' ['by' ENUMDELTA] IDENTLIST
+ENUMTYPE     ::= 'enum' 'type' ['by' ENUMDELTA] IDENTLIST 'end' 'type'
+ENUMDELTA    ::= ['+' | '-' | '*' | '/'] NUMEXPR
 
-### switch
+CALL         ::= [NAMESPACEID ':'] IDENTIFIER '(' [ARGLIST] ')'
+ARGLIST      ::= ARGUMENT { ',' ARGUMENT }
+ARGUMENT     ::= EXPRESSION | '?'
 
-{{{
- SWITCHSTMT  ==:  SWITCHTEST CASE [ CASE ...] [ CASEELSE ] [ ENDSWITCH ]
- SWITCHTEST  ==:  'switch' EXPRESSION [ WITHFALL ] [ LABEL ] 'do'
- WITHFALL    ==:  ('with' | 'without') 'fallthru'
- CASE        ==:  'case' CASELIST 'then' [ STMTBLOCK ]
- CASELIST    ==:  EXPRESSION [(LISTDELIM EXPRESSION) ...]
- CASEELSE    ==:  'case' 'else'
- ENDSWITCH   ==:  'end' 'switch'
-}}}
-    See Also: `switch statement`
+PROCDECLARE  ::= [SCOPETYPE] 'procedure' IDENTIFIER '(' [PARMLIST] ')' STMTBLK 'end' 'procedure'
+FUNCDECLARE  ::= [SCOPETYPE] 'function'  IDENTIFIER '(' [PARMLIST] ')' STMTBLK 'end' 'function'
+TYPEDECLARE  ::= [SCOPETYPE] 'type'      IDENTIFIER '(' PARAMETER  ')' STMTBLK 'end' 'type'
+PARMLIST     ::= PARAMETER { ',' PARAMETER }
+PARAMETER    ::= DATATYPE IDENTIFIER ['=' EXPRESSION]
+RETURN       ::= 'return' EXPRESSION
+```
 
-## break
-
-{{{
- BREAKSTMT       ==:  'break' [ STRINGLIT ]
-}}}
-    See Also: `break statement`
-
-## continue
-
-{{{
- CONTINUESTMT       ==:  'continue' [ STRINGLIT ]
-}}}
-    See Also: `continue statement`
-
-## retry
-
-{{{
- RETRYSTMT       ==:  'retry' [ STRINGLIT ]
-}}}
-    See Also: `retry statement`
-
-## exit
-
-{{{
- EXITSTMT       ==:  'exit' [ STRINGLIT ]
-}}}
-    See Also: `exit statement`
-
-## fallthru
-
-{{{
- FALLTHRUSTMT       ==:  'fallthru'
-}}}
-    See Also: `switch statement`
-
-## for
-
-{{{
- FORSTMT ==: 'for' FORIDX [ LABEL ] 'do' [STMTBLK] 'end' 'for'
- FORIDX  ==: IDENTIFIER '=' NUMEXPR 'to' NUMEXPR ['by' NUMEXPR]
-}}}
-    See Also: `for statement`
-
-## while
-
-{{{
-WHILESTMT ==:
-        'while' BOOLEXPR [WITHENTRY] [LABEL] 'do' STMTBLK [ENTRY] 'end' 'while'
-WITHENTRY ==: 'with' 'entry'
-ENTRY ==: 'entry' [STMTBLK]
-}}}
-   See Also: `while statement`
-
-## loop
-
-{{{
-LOOPSTMT ==:
-   'loop' [WITHENTRY] [LABEL] 'do' STMTBLK [ENTRY] 'until' BOOLEXPR 'end' 'loop'
-}}}
-   See Also: `loop until statement`
-
-## goto
-
-{{{
- GOTOSMT ==: 'goto' LABEL
-}}}
-  See Also: `goto statement`
-
-## declare a variable
-
-{{{
-VARDECLARE ==: [SCOPETYPE] DATATYPE IDENTLIST
-IDENTLIST ==: IDENT [',' IDENTLIST]
-IDENT ==: IDENTIFIER [ '=' EXPRESSION ]
-}}}
 Notes:
-- The type of the `EXPRESSION` must be compatable with the `DATATYPE`.
 
-## declare a constant
-
-{{{
-CONSTDECLARE ==: [SCOPETYPE] 'constant' IDENTLIST
-}}}
-
-## declare an enumerated value
-
-{{{
-ENUMDECLARE ==: [SCOPETYPE] [ ENUMVAL | ENUMTYPE ]
-ENUMVAL ==: 'enum' ['by' ENUMDELTA ] IDENTLIST
-ENUMDELTA ==: [ '+' | '-' | '*' | '/' ] NUMEXPR
-ENUMTYPE ==: 'enum' 'type' ['by' ENUMDELTA ] IDENTLIST 'end' 'type'
-}}}
-
-## call a procedure or function
-
-Used to call (invoke) either a procedure or a function.
-{{{
-CALL ==: IDENTIFIER '(' [ARGLIST] ')'
-ARGLIST ==: ARGUMENT [',' ARGLIST]
-}}}
-  See Also: `procedures` `functions`
-
-## declare a procedure
-
-{{{
-PROCDECLARE ==: [SCOPETYPE] 'procedure' IDENTIFIER '(' [PARMLIST] ')' [STMTBLK] 'end' 'procedure'
-PARMLIST ==: PARAMETER [',' PARMLIST]
-PARAMETER ==: DATATYPE IDENTIFER
-}}}
-Notes:
-- The `procedure` statement block **must not** contain a `return` statememt.
-
-  See Also: `procedures`
-
-## declare a function
-
-{{{
-FUNCDECLARE ==: [SCOPETYPE] 'function' IDENTIFIER '(' [PARMLIST] ')' [STMTBLK] 'end' 'function'
-PARMLIST ==: PARAMETER [',' PARMLIST]
-PARAMETER ==: DATATYPE IDENTIFER
-}}}
-Notes:
-- The `function` statement block **must** contain a `return` statememt.
-
-  See Also: `functions`
-
-## declare a user defined type
-
-{{{
-TYPEDECLARE ==: [SCOPETYPE] 'type' IDENTIFIER '(' PARAMETER ')' [STMTBLK] 'end' 'type'
-PARAMETER ==: DATATYPE IDENTIFER
-}}}
-Notes:
-- The `type` statement block **must** contain a `return` statememt.
-- It must return an integer; 0 means that the supplied argument is not of the correct type.
-
-  See Also: `types`
-
-## return the result of a function
-
-{{{
-RETURN ==: 'return' EXPRESSION
-}}}
-
-  See Also: `types`
-
-## default namespace
-{{{
-NAMESPACE ==: 'namespace' IDENTIFIER EOL
-}}}
-
-  See Also: `Using namespaces`
-
-## with options
-
-{{{
-WITHSTMT ==: [ "with" | "without" ] WITHOPTION
-WITHOPTION ==: [ "profile" | "profile_time" | "trace" | "batch" |
-                 "type_check" | "indirect_includes" | "inline" | WITHWARNING ]
-WITHWARNING ==: "warning" [ WARNOPT]
-WARNOPT ==: SETWARN | ADDWARN | SAVEWARN | RESTOREWARN | STRICTWARN
-SETWARN ==: ['='] '{' WARNLIST '}'
-ADDWARN ==: ['+=' | '&='] '{' WARNLIST '}'
-SAVEWARN ==: 'save'
-RESTOREWARN ==: 'restore'
-STRICTWARN ==: 'strict'
-}}}
-
-  See Also: `with / without`
+- A `procedure` body must **not** contain `return` with a value (it may not return an expression).
+- A `function` or `type` body must return an expression (`type` returns non-zero for valid, `0` for invalid).
+- Calling a function as a standalone statement discards its return value directly.

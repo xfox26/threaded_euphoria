@@ -1,13 +1,17 @@
 --****
--- ## Common Internet Routines
+-- # Common Internet Routines
 --
 -- Helper routines for IPv4/IPv6 address validation and parsing,
 -- `host:port` formatting, and legacy regex URL parsing.
 --
--- For robust RFC 3986 URL parsing, query strings, and percent-encoding,
--- prefer `std/net/url.e`.
+-- - **Namespace:** `common`
+-- - **Include:** `include std/net/common.e`
+-- - **Thread-Safety:** Thread-safe (pure functions with immutable compiled regex handles)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
 --
---
+-- > [!TIP]
+-- > For robust RFC 3986 URL parsing, query strings, and percent-encoding,
+-- > prefer `std/net/url.e`.
 
 namespace common
 
@@ -51,31 +55,37 @@ function is_hex_group(sequence s)
 end function
 
 --****
--- ### IP Address Handling
---
+-- ## IP Address Handling
 
 --**
--- Checks if `address` is a valid IPv4 address (`#.#.#.#`).
+-- Check whether `address` is a valid dotted-quad IPv4 address (`#.#.#.#`).
 --
 -- **Parameters:**
--- - `address`: the address string to check
+-- - `address` (`sequence`): Address string to check.
 --
 -- **Returns:**
---   An **integer**, `1` if `address` is a valid IPv4 address, `0` otherwise.
+-- `integer` — `1` if valid IPv4, `0` otherwise.
+--
+-- **See Also:**
+-- `is_ipv6()`, `is_inetaddr()`, `parse_ip_address()`
 public function is_ipv4(sequence address)
 	return regex:is_match(re_ipv4, address)
 end function
 
 --**
--- Checks if `address` is a valid IPv6 address (without brackets or port).
--- Supports compressed `::` notation and IPv4-mapped addresses (e.g.
--- `::ffff:192.0.2.1`).
+-- Check whether `address` is a valid IPv6 address (without brackets or port).
+--
+-- Supports compressed `::` notation and IPv4-mapped addresses such as
+-- `::ffff:192.0.2.1`.
 --
 -- **Parameters:**
--- - `address`: the address string to check
+-- - `address` (`sequence`): Address string to check.
 --
 -- **Returns:**
---   An **integer**, `1` if `address` is a valid IPv6 address, `0` otherwise.
+-- `integer` — `1` if valid IPv6, `0` otherwise.
+--
+-- **See Also:**
+-- `is_ipv4()`, `is_inetaddr()`, `join_host_port()`
 public function is_ipv6(sequence address)
 	integer len = length(address)
 	if len < 2 then
@@ -154,19 +164,24 @@ public function is_ipv6(sequence address)
 end function
 
 --**
--- Checks if `address` is a valid IPv4 or IPv6 address, optionally with a port:
+-- Check whether `address` is a valid IPv4 or IPv6 address, optionally with a port.
+--
+-- Accepted formats:
 -- - IPv4: `127.0.0.1` or `127.0.0.1:8080`
 -- - IPv6: `::1`, `2001:db8::1`, `[::1]`, or `[::1]:8080`
 --
 -- **Parameters:**
--- - `address`: the address to check
+-- - `address` (`sequence`): Address string to validate.
 --
 -- **Returns:**
---   An **integer**, `1` if `address` is a valid inet address, `0` otherwise.
+-- `integer` — `1` if valid inet address, `0` otherwise.
 --
--- **Comments:**
---   Some IP validation algorithms reject `0.0.0.0` (or `::`). They are allowed
---   here because servers commonly bind to all interfaces.
+-- > [!NOTE]
+-- > Wildcard addresses `0.0.0.0` and `::` (and port `0`) are accepted because
+-- > servers commonly bind to all interfaces or ephemeral ports.
+--
+-- **See Also:**
+-- `is_ipv4()`, `is_ipv6()`, `parse_ip_address()`, `join_host_port()`
 public function is_inetaddr(sequence address)
 	integer len = length(address)
 	if len = 0 then
@@ -209,26 +224,32 @@ public function is_inetaddr(sequence address)
 end function
 
 --**
--- Converts a text `"address:port"` (or `"[ipv6]:port"` / bare IPv6) into
--- `{"address", port}` format.
+-- Split `"host:port"` (or `"[ipv6]:port"` / bare IPv6) into `{host, port}`.
 --
 -- **Parameters:**
--- - `address`: IPv4, IPv6, or hostname, optionally with `:PORT` at the end
---     (IPv6 addresses with a port must be bracketed: `"[::1]:8080"`).
--- - `port`: optional override port (`0..65535`). If omitted or negative,
---     any `:PORT` in `address` is parsed, otherwise default port `80` is used.
+-- - `address` (`sequence`): IPv4 address, IPv6 address, or hostname, optionally
+--   suffixed with `:PORT`. IPv6 addresses with a port must be bracketed
+--   (`"[::1]:8080"`).
+-- - `port` (`integer`, default `-1`): Optional override port (`0..65535`). When
+--   omitted or outside `0..65535`, any valid `:PORT` suffix is parsed; otherwise
+--   default port `80` is returned.
 --
 -- **Returns:**
---   A **sequence** of two elements: `{ host_string, integer_port }`.
+-- `sequence` — `{ host_string, integer_port }`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- addr = parse_ip_address("11.1.1.1")        --> {"11.1.1.1", 80}
--- addr = parse_ip_address("11.1.1.1:110")    --> {"11.1.1.1", 110}
--- addr = parse_ip_address("11.1.1.1", 345)   --> {"11.1.1.1", 345}
--- addr = parse_ip_address("[::1]:8080")      --> {"::1", 8080}
--- addr = parse_ip_address("::1", 443)        --> {"::1", 443}
+-- include std/net/common.e
+-- sequence addr
+-- addr = parse_ip_address("11.1.1.1")        -- {"11.1.1.1", 80}
+-- addr = parse_ip_address("11.1.1.1:110")    -- {"11.1.1.1", 110}
+-- addr = parse_ip_address("11.1.1.1", 345)   -- {"11.1.1.1", 345}
+-- addr = parse_ip_address("[::1]:8080")      -- {"::1", 8080}
+-- addr = parse_ip_address("::1", 443)        -- {"::1", 443}
 -- ```
+--
+-- **See Also:**
+-- `join_host_port()`, `is_inetaddr()`, `std/net/socket.e`
 public function parse_ip_address(sequence address, integer port = -1)
 	integer override_port = (port >= 0 and port <= 65_535)
 	sequence host = address
@@ -270,15 +291,19 @@ public function parse_ip_address(sequence address, integer port = -1)
 end function
 
 --**
--- Joins a host (IPv4, IPv6, or hostname) and port into `"host:port"` format,
--- automatically wrapping bare IPv6 addresses in brackets (`"[::1]:8080"`).
+-- Join a host (IPv4, IPv6, or hostname) and port into `"host:port"` format.
+--
+-- Automatically wraps bare IPv6 literals in brackets (`"[::1]:8080"`).
 --
 -- **Parameters:**
--- - `host`: IPv4, IPv6, or hostname string
--- - `port`: integer port number (`0..65535`)
+-- - `host` (`sequence`): IPv4 address, IPv6 address, or hostname string.
+-- - `port` (`integer`): Port number (`0..65535`).
 --
 -- **Returns:**
---   A **sequence** formatted as `"host:port"` or `"[ipv6]:port"`.
+-- `sequence` — Formatted `"host:port"` or `"[ipv6]:port"` string.
+--
+-- **See Also:**
+-- `parse_ip_address()`, `is_ipv6()`, `std/net/socket.e`
 public function join_host_port(sequence host, integer port)
 	if eu:find(':', host) > 0 and not (length(host) >= 2 and host[1] = '[' and host[$] = ']') then
 		return sprintf("[%s]:%d", { host, port })
@@ -287,37 +312,53 @@ public function join_host_port(sequence host, integer port)
 end function
 
 --****
--- ### URL Parsing (Legacy)
+-- ## URL Parsing (Legacy)
 --
--- For full RFC 3986 parsing (ports, userinfo, IPv6 hosts, fragments, and
--- query-string decoding), use `url:parse()` in `std/net/url.e`.
---
+-- > [!TIP]
+-- > For full RFC 3986 parsing (ports, userinfo, IPv6 hosts, fragments, and
+-- > query-string decoding), use `url:parse()` in `std/net/url.e`.
 
+--**
+-- Field indices into the sequence returned by legacy `parse_url()`.
 public constant
+	--** Entire matched URL string.
 	URL_ENTIRE        = 1,
+	--** Scheme/protocol (e.g. `"http"`, `"mailto"`).
 	URL_PROTOCOL      = 2,
+	--** Domain/authority for HTTP/FTP/Gopher URLs.
 	URL_HTTP_DOMAIN   = 3,
+	--** Path component for HTTP/FTP/Gopher URLs (defaults to `"/"`).
 	URL_HTTP_PATH     = 4,
+	--** Query string (including leading `?`) for HTTP/FTP/Gopher URLs.
 	URL_HTTP_QUERY    = 5,
+	--** Full email address for `mailto:` URLs.
 	URL_MAIL_ADDRESS  = 3,
+	--** User part for `mailto:` URLs.
 	URL_MAIL_USER     = 4,
+	--** Domain part for `mailto:` URLs.
 	URL_MAIL_DOMAIN   = 5,
+	--** Query string for `mailto:` URLs.
 	URL_MAIL_QUERY    = 6
 
 --**
--- Parse a common URL using regular expressions. Currently supported URLs are
--- `http(s)`, `ftp(s)`, `gopher(s)`, and `mailto`.
+-- Parse a common URL using regular expressions (legacy).
+--
+-- Supports `http(s)`, `ftp(s)`, `gopher(s)`, and `mailto`.
 --
 -- **Parameters:**
--- - `url`: URL string to parse
+-- - `url` (`sequence`): URL string to parse.
 --
 -- **Returns:**
---   A **sequence** containing the URL details (access via the `URL_*` constants),
---   or `regex:ERROR_NOMATCH` (`-1`) on parse failure.
+-- `object` — A `sequence` indexed by the `URL_*` constants, or
+-- `regex:ERROR_NOMATCH` (`-1`) on parse failure.
 --
--- **Comments:**
---   Kept for backwards compatibility. New code should prefer `url:parse()` from
---   `std/net/url.e`.
+-- > [!NOTE]
+-- > Kept for backwards compatibility. New code should prefer `url:parse()` in
+-- > `std/net/url.e`, which handles ports, IPv6 hosts, userinfo, and `#fragment`
+-- > stripping cleanly.
+--
+-- **See Also:**
+-- `URL_PROTOCOL`, `URL_HTTP_DOMAIN`, `URL_HTTP_PATH`, `std/net/url.e`
 public function parse_url(sequence url)
 	object m
 

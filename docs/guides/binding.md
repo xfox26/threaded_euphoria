@@ -1,156 +1,118 @@
 # Shrouding and Binding
 
-## The eushroud Command
+**Euphoria MT** includes two tools for packaging programs as compact
+intermediate language (IL) bytecode: **`eushroud`** and **`eubind`**.
+
+---
+
+## The `eushroud` Command
 
 ### Synopsis
 
-{{{
-eushroud [-full_debug] [-list] [-quiet] [-out shrouded_file] filename.ex[w/u]
-}}}
+```text
+eushroud [-full_debug] [-list] [-quiet] [-out shrouded_file] filename.ex
+```
 
-The **`eushroud`** command converts a Euphoria program, typically consisting of a
-main file plus many include files, into a single, compact file. A single file is
-easier to distribute, and it allows you to distribute your program to others without
-releasing your source code.
+**`eushroud`** converts a Euphoria program (main file plus all included files)
+into a single compact `.il` file. Because the file contains low-level
+**Intermediate Language** (IL) instead of raw source statements, it starts
+faster and lets you distribute your program without releasing source code.
 
-A shrouded file does not contain any Euphoria source code statements. Rather,
-it contains a low-level **Intermediate Language** (IL) that is executed by the
-back-end of the interpreter. A shrouded file does not require any parsing. It
-starts running immediately, and with large programs you will see a quicker
-start-up time. Shrouded files must be run using the interpreter back-end:
+Shrouded `.il` files are executed using the interpreter backend (**`eub`** on
+Linux, **`eub.exe`** or **`eubw.exe`** on Windows):
 
-`eubw.exe` (*Windows*) or `eub.exe`
-(*Unix*).
-
-This backend is freely available, and you can give it to
-any of your users who need it. It is stored in `.../euphoria/bin` in the Euphoria
-interpreter package. You can run your `.il` file with:
-
-On *Windows* use:
-
-{{{
+```bash
+# Linux
 eub myprog.il
-eubw myprog.il
-}}}
 
-On *Unix* use:
+# Windows
+eub.exe myprog.il
+eubw.exe myprog.il
+```
 
-{{{
-eub myprog.il
-}}}
-
-Although it does not contain any source statements, a `.il` file will generate a
-useful `ex.err` dump in case of a run-time error.
-
-The shrouder will remove any routines and variables that your program doesn't
-use. This will give you a smaller `.il` file. There are often a great number of
-unused routines and unused variables. For example, your program might include
-several third party include files, plus some standard files from
-`.../euphoria/include`, but only use a few items from each file. The unused items
-will be deleted.
+The shrouder automatically removes unused routines, constants, and variables
+(including unused items from standard library includes), reducing output size.
+Even without source statements, an `.il` file still produces a useful `ex.err`
+dump on runtime errors.
 
 ### Options
 
-- **-full_debug**: Make a somewhat larger `.il` file that contains enough debug
-information to provide a full `ex.err` dump when a crash occurs. Normally,
-variable names and line-number information is stripped out of the `.il` file, so
-the `ex.err` will simply have "no-name" where each variable name should be,
-and line numbers will only be accurate to the start of a routine or the start of
-a file. Only the private variable values are shown, not the global or local
-values. In addition to saving space, some people might prefer that the shrouded
-file, and any `ex.err` file, not expose as much information.
-- **-list**: Produce a listing in **deleted.txt** of the routines and constants
-that were deleted.
-- **-quiet**: Suppress normal messages and statistics. Only report errors.
-- **-out shrouded_file**: Write the output to `shrouded_file`.
+- **`-full_debug`**: Include full variable names and line numbers so `ex.err`
+  reports complete diagnostics when a crash occurs. Without this flag, names
+  are stripped (`"no-name"`) and only private variables are dumped.
+- **`-list`**: Write a `deleted.txt` report listing removed routines and constants.
+- **`-quiet`**: Suppress normal progress messages and statistics (errors only).
+- **`-out shrouded_file`**: Write output to `shrouded_file`.
 
-The Euphoria interpreter will not perform tracing on a shrouded file. You must
-trace your original source.
+> [!NOTE]
+> Interactive tracing (`with trace`) is not available on shrouded `.il` files.
+> Trace your original source during development, and always keep a backup of
+> your source — IL cannot be reversed back into Euphoria code.
 
-On *Unix*, the shrouder will make your shrouded file executable,
-and will add a `!` line at the top, that will run `eub.exe.` You
-can override this `!` line by specifying your own `!`
-line at the top of your main Euphoria file.
+On Linux, `eushroud` marks the output file executable and prepends a shebang
+line invoking `eub`. You can override that by placing your own `#!` line at the
+top of your main source file.
 
-Always keep a copy of your original source. There is no way to recover it from a
-shrouded file.
+---
 
-## The Bind Command
+## The `eubind` Command
 
-### Synopsis:
+### Synopsis
 
-{{{
+```text
 eubind [-c config-file] [-con] [-copyright] [-eub path-to-backend]
        [-full_debug] [-i dir] [-icon file] [-list] [-quiet]
-       [-out executable_file] [-shroud_only [filename.ex]
-}}}
+       [-out executable_file] [-shroud_only] filename.ex
+```
 
-`eubind` does the same thing as `eushroud`, and
-includes the same options. It then combines your shrouded `.il` file with the
-interpreter backend (`eub.exe`, `eubw.exe` or `eub`) to make
-a **single, stand-alone executable** file that you can conveniently use and
-distribute. Your users need not have Euphoria installed.  Each time your
-executable file is run, a quick integrity check is performed to detect any
-tampering or corruption. Your program will start up very quickly since no
-parsing is needed.
+`eubind` performs the same shrouding and dead-code stripping as `eushroud`,
+then attaches the interpreter backend (`eub`, `eub.exe`, or `eubw.exe`) to
+produce a **single standalone executable**. Users do not need Euphoria MT
+installed. At startup, the executable performs an integrity check to detect
+corruption or tampering.
 
-The Euphoria interpreter will not perform tracing on a bound file since the
-source statements are not there.
+> [!TIP]
+> Bound executables start very quickly and stay compact because they bundle
+> IL bytecode rather than compiled C machine code. For maximum CPU throughput,
+> compile to native code with [`euc`](translator.md) instead.
 
-### Options:
+### Options
 
-- **-c config-file**: A Euphoria config file to use when binding.
-- **-con**: **(*Windows* only)**: This option will create a *Windows*
-console program instead of a *Windows* GUI program. Console programs can
-access standard input and output, and they work within the current console
-window, rather than popping up a new one.
-- **-eub path-to-backend** Allows specification of the backend runner to use
-instead of the default, installed version.
-- **-full_debug**: Same as `eushroud` above. If Euphoria detects an error, your
-executable will generate either a partial, or a full, `ex.err` dump, according
-to this option.
-- **-i dir**: A directory to add to the paths to use for searching for included
-files.
-- **-icon filename[.ico]**: **(*Windows* only)** When you bind a program, you
-can patch in your own customized icon, overwriting the one in `euiw.exe`.
-`eui.exe` contains a 32x32 icon using 256 colors. It resembles an **E)**
-shape. *Windows* will display this shape beside `euiw.exe`, and beside your
-bound program, in file listings. You can also load this icon as a resource,
-using the name "euiw" (see `...\euphoria\demo\win32\window.exw` for an example).
-When you bind your program, you can substitute your own 32x32 256-color icon
-file of size 2238 bytes or less. Other dimensions may also work as long as the
-file is 2238 bytes or less. The file must contain a single icon image
-(*Windows* will create a smaller or larger image as necessary). The default
-`euphoria.ico`, is included in the `...\euphoria\bin` directory.
-- **-list**: Same as `shroud` above.
-- **-quiet**: Same as `shroud` above.
-- **-out executable_file**: This option lets you choose the name of the
-executable file created by the binder. Without this option, `eubind` will
-choose a name based on the name of the main Euphoria source file.
+- **`-c config-file`**: Use a specific `eu.cfg` configuration file when binding.
+- **`-con`** *(Windows only)*: Create a Windows console executable instead of
+  a GUI executable. Console programs inherit the current console window and
+  support standard input/output redirection.
+- **`-eub path-to-backend`**: Use an explicit backend binary instead of the
+  default installed `eub`.
+- **`-full_debug`**: Embed full debug symbols for detailed `ex.err` dumps.
+- **`-i dir`**: Add a directory to the include search path.
+- **`-icon filename[.ico]`** *(Windows only)*: Replace the default application
+  icon with a custom `.ico` file (single image, 2238 bytes or less for direct
+  patching). A default `euphoria.ico` is shipped with Euphoria MT.
+- **`-list`**: Emit `deleted.txt` listing stripped symbols.
+- **`-quiet`**: Suppress status messages and statistics.
+- **`-out executable_file`**: Specify the output executable filename.
+- **`-shroud_only`**: Emit only the `.il` file without combining it with the backend.
 
-A one-line Euphoria program will result in an executable file as large as the
-back-end you are binding with, but the size increases very slowly as you add to
-your program. **When bound, the entire Euphoria editor,
-`ed.ex`, adds only 27K to the size of the back-end.**
+> [!WARNING]
+> The first two items returned by `command_line()` behave slightly differently
+> inside a bound executable. See `command_line()` in the API reference when
+> parsing arguments in bound programs.
 
-The first two items returned by `command_line` will be
-slightly different when your program is bound. See the procedure description for
-the details.
+### I/O Redirection
 
-A **bound executable** file *can* handle standard input and output
-redirection as with this syntax:
+A bound executable supports standard shell redirection directly:
 
-{{{
-myprog.exe < file.in > file.out
-}}}
+```bash
+myprog < file.in > file.out
+```
 
-If you were to write a small `.bat` file, say `myprog.bat`, that contained
-the line "`eui myprog.ex`" you would *not* be able to redirect input and
-output. The following will not work:
+On Windows, wrapping `eui myprog.ex` inside a `.bat` file does not reliably
+forward redirection to the inner interpreter — prefer binding or translating
+for command-line tools.
 
-{{{
-myprog.bat < file.in > file.out
-}}}
+## See Also
 
-You *could* however use redirection on individual lines *within* the
-`.bat` file.
+- [Euphoria to C Translator (`euc`)](translator.md)
+- [Distribution Helper (`eudist`)](../tools/eudist.md)
+- [Platform Notes](platform.md)

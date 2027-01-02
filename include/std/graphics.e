@@ -1,7 +1,33 @@
 --****
--- ## Graphics - Cross Platform
+-- # Graphics - Cross Platform
 --
+-- Cross-platform console text-mode positioning, foreground/background colors,
+-- color palette remapping, line wrapping, scrolling, and legacy graphics mode
+-- control.
 --
+-- - **Namespace:** `graphics`
+-- - **Include:** `include std/graphics.e`
+-- - **Thread-Safety:** Single-thread (mutates process/console terminal state and
+--   the thread's color translation tables; synchronize concurrent console output
+--   across OS threads)
+-- - **Platforms:** Linux, Windows, macOS, BSD (console text attributes and cursor
+--   control; `graphics_mode()` only has an effect on Windows)
+--
+-- > [!WARNING]
+-- > Console cursor position, colors, wrapping, and scrolling modify shared
+-- > terminal state. In multithreaded programs, serialize terminal rendering
+-- > through a dedicated UI thread or protect calls with a mutex from
+-- > `std/thread.e`.
+--
+-- > [!NOTE]
+-- > Pixel-graphics modes (such as legacy DOS VGA Mode 19) are **not** supported
+-- > in modern Euphoria MT builds on Linux or Windows. This module provides
+-- > text-mode console helpers and re-exports `std/console.e` and `std/graphcst.e`.
+--
+-- > [!TIP]
+-- > For modern cross-platform GUIs, 2D drawing, widgets, and hardware-accelerated
+-- > rendering, use the **`eu-lvgl`** Bundle extension. For modern image formats
+-- > (PNG, JPEG, WebP, truecolor), use **`eu-image`**.
 
 namespace graphics
 
@@ -19,49 +45,44 @@ constant
 	M_GET_POSITION   = 25
 
 --****
--- ### Routines
---
-
---****
--- <built-in> procedure position(integer row, integer column)
---
--- **Parameters:**
--- - `row`: an integer, the index of the row to position the cursor on.
--- - `column`: an integer, the index of the column to position the cursor on.
---
--- sets the cursor to where the next character will be output.
---
--- **Comments:**
---   Set the cursor to line `row`, column `column`, where the top left corner of the screen is line 1,
---   column 1. The next character displayed on the screen will be printed at this location.
---   `position` will report an error if the location is off the screen.
---   The *Windows* console does not check for rows, as the physical height of the
---   console may be vastly less than its logical height.
---
--- **Example 1:**
--- ```euphoria
---   position(2,1)
---   -- the cursor moves to the beginning of the second line from the top
--- ```
--- **See Also:**
--- 		`get_position`
+-- ## Routines
 
 --**
--- returns the current line and column position of the cursor.
+-- Set the text-mode cursor to `row`, `column` where the next character will be
+-- printed.
 --
--- **Returns:**
--- 		A **sequence**, `{line, column}`, the current position of the text mode cursor.
+-- The top-left corner of the console is row `1`, column `1`. Calling
+-- `position()` with coordinates outside the screen bounds reports an error. On
+-- Windows, the console buffer may be taller than the visible window, so row
+-- bounds are checked against the logical buffer.
 --
--- **Comments:**
---   The coordinate system for displaying text is different from the one for displaying pixels.
---   Pixels are displayed such that the top-left is `(x=0,y=0)` and the first coordinate controls
---   the horizontal, left-right location. In pixel-graphics modes you can display both text and
---   pixels. `get_position` returns the current line and column for the text that you are
---   displaying, not the pixels that you may be plotting. There is no corresponding routine for
---   getting the current pixel position, because there is no such thing.
+-- **Parameters:**
+-- - `row` (`integer`): 1-based line (row) index.
+-- - `column` (`integer`): 1-based column index.
+--
+-- **Example:**
+-- ```euphoria
+-- include std/graphics.e
+--
+-- position(2, 1)
+-- -- Moves the cursor to the start of the second line from the top
+-- ```
 --
 -- **See Also:**
---   `position`
+-- `get_position()`, `scroll()`, `wrap()`, `std/console.e`
+-- <built-in> procedure position(integer row, integer column)
+
+--**
+-- Return the current line and column position of the text-mode cursor.
+--
+-- Coordinates are 1-based `{line, column}`. This reflects the text cursor used
+-- by `puts()`, `printf()`, and `position()`.
+--
+-- **Returns:**
+-- `sequence` — `{line, column}`, the current text-mode cursor position.
+--
+-- **See Also:**
+-- `position()`, `scroll()`, `video_config()`, `std/console.e`
 public function get_position()
 	return machine_func(M_GET_POSITION, 0)
 end function
@@ -69,26 +90,26 @@ end function
 public include std/graphcst.e
 
 --**
--- sets the foreground text color.
+-- Set the foreground text color for subsequent console output.
+--
+-- Pass one of the 16 color constants from `std/graphcst.e` (optionally adding
+-- `BLINKING` for blinking text on terminals that support it). Only the low 5 bits
+-- of `c` are used after mapping through `true_fgcolor`.
 --
 -- **Parameters:**
--- - `c`: the new text color. Add `BLINKING` to get blinking text in some modes.
+-- - `c` (`color`): Foreground color index (add `BLINKING` if supported).
 --
--- **Comments:**
--- Text that you print after calling `text_color` will have the desired color.
---
--- When your program terminates, the last color that you selected and actually printed on the
--- screen will remain in effect. Thus you may have to print something, maybe just `'\n'`,
--- in `WHITE` to restore white text, especially if you are at the bottom line of the
--- screen, ready to scroll up.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/graphics.e
+--
 -- text_color(BRIGHT_BLUE)
+-- puts(1, "Hello in bright blue!\n")
+-- text_color(WHITE)
 -- ```
 --
 -- **See Also:**
---   `bk_color` , `clear_screen`
+-- `bk_color()`, `console_colors()`, `clear_screen()`, `BLINKING`, `std/graphcst.e`
 public procedure text_color(color c)
 -- set the foreground text color to c - text or graphics modes
 -- add 16 to get blinking
@@ -98,24 +119,25 @@ public procedure text_color(color c)
 end procedure
 
 --**
--- sets the background color to one of the sixteen standard colors.
+-- Set the background text color for subsequent console output.
+--
+-- Pass one of the 16 color constants from `std/graphcst.e` (optionally adding
+-- `BLINKING` where supported). To restore the default background color before
+-- exiting (typically `BLACK`), call `bk_color(0)` and print a character (such as
+-- `'\n'`) if the cursor is at the bottom line.
 --
 -- **Parameters:**
--- - `c`: the new text color. Add `BLINKING` to get blinking text in some modes.
+-- - `c` (`color`): Background color index (add `BLINKING` if supported).
 --
--- **Comments:**
--- To restore the original background color when your program finishes,
--- ( often `0 - BLACK`), you must call `[[:bk_color]](0)`. If the cursor is at the bottom
--- line of the screen, you may have to actually print something before terminating your
--- program; printing `'\n'` may be enough.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
+-- include std/graphics.e
+--
 -- bk_color(BLACK)
 -- ```
 --
 -- **See Also:**
---   `text_color`
+-- `text_color()`, `console_colors()`, `clear_screen()`, `std/graphcst.e`
 public procedure bk_color(color c)
 -- set the background color to c - text or graphics modes
 	c = and_bits(c, 0x1F)
@@ -124,55 +146,54 @@ public procedure bk_color(color c)
 end procedure
 
 --**
--- sets the codes for the colors used in `text_color` and `bk_color`.
+-- Get or set the color code translation tables used by `text_color()` and
+-- `bk_color()`.
+--
+-- If `colorset` is omitted (or invalid), the current tables are returned without
+-- modification. Each color set contains 16 integers in `0..15`, indexed by
+-- `[COLOR_CONST + 1]` (for example, `RED + 1` or `BLUE + 1`).
+--
+-- This is useful when a Unix/ANSI terminal swaps `RED` (`1`) and `BLUE` (`4`)
+-- relative to the Windows/DOS palette order, or to remap bright background
+-- colors to normal intensity.
 --
 -- **Parameters:**
--- - `colorset`: A sequence in one of two formats.
---  ## Containing two sets of exactly sixteen color numbers in which the first set
---  are foreground (text) colors and the other set are background colors.
---  ## Containing a set of exactly sixteen color numbers. These are to be
---  applied to both foreground and background.
+-- - `colorset` (`sequence`, default `{}`): Optional color remapping in one of
+--   two formats:
+--   1. Two sets of 16 integers (`{fg_colors, bg_colors}`), indexed by `FGSET`
+--      and `BGSET`.
+--   2. A single set of 16 integers applied to both foreground and background.
 --
 -- **Returns:**
---    A sequence: This contains two sets of sixteen color values currently in
---    use for foreground and background respectively.
+-- `sequence` — `{fg_colors, bg_colors}`, the previous pair of 16-element color
+-- mapping tables.
 --
--- **Comments:**
--- - If the `colorset` is omitted then this just returns the current values without
---   changing anything.
--- - A color set contains sixteen values. You can access the color value for a specific color
---   by using `[X + 1]` where `'X'` is one of the Euphoria color constants such as `RED` or
---   `BLUE`.
--- - This can be used to change the meaning of the standard color codes for
---   some consoles that are not using standard values. For example, the *Unix* default
---   color value for RED is 1 and BLUE is 4, but you might need this to swapped. See
---   code Example 1. Another use might be to suppress highlighted (bold) colors. See
---   code Example 2.
+-- > [!NOTE]
+-- > Updates the calling thread's `true_fgcolor` and `true_bgcolor` tables
+-- > (defined in `std/graphcst.e`). In Euphoria MT, worker threads receive an
+-- > isolated snapshot of these tables when spawned.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- sequence cs
--- cs = console_colors() -- Get the current FG and BG color values.
--- cs[FGSET][RED + 1] = 4 -- set RED to 4
--- cs[FGSET][BLUE + 1] = 1 -- set BLUE to 1
--- cs[BGSET][RED + 1] = 4 -- set RED to 4
--- cs[BGSET][BLUE + 1] = 1 -- set BLUE to 1
+-- include std/graphics.e
+--
+-- -- Swap RED and BLUE on Unix terminals
+-- sequence cs = console_colors()
+-- cs[FGSET][RED + 1] = 4
+-- cs[FGSET][BLUE + 1] = 1
+-- cs[BGSET][RED + 1] = 4
+-- cs[BGSET][BLUE + 1] = 1
 -- console_colors(cs)
--- ```
 --
--- **Example 2:**
--- ```euphoria
--- -- Prevent highlighted background colors
--- sequence cs
--- cs = console_colors()
+-- -- Suppress highlighted (bright) background colors
 -- for i = GRAY + 1 to BRIGHT_WHITE + 1 do
---    cs[BGSET][i] = cs[BGSET][i - 8]
+--     cs[BGSET][i] = cs[BGSET][i - 8]
 -- end for
 -- console_colors(cs)
 -- ```
 --
 -- **See Also:**
---   `text_color` `bk_color`
+-- `text_color()`, `bk_color()`, `FGSET`, `BGSET`, `std/graphcst.e`
 public function console_colors(sequence colorset = {})
 	sequence currentset
 	
@@ -213,52 +234,45 @@ public function console_colors(sequence colorset = {})
 end function
 
 --**
--- determines whether text will wrap when hitting the rightmost column.
+-- Control whether text wraps when printed past the rightmost console column.
+--
+-- By default, wrapping is enabled (`1`). Pass `0` to truncate text at the right
+-- edge of the screen.
 --
 -- **Parameters:**
--- - `on`: an object, 0 to truncate text, anything else to wrap.
+-- - `on` (`object`, default `1`): `0` to truncate text, any nonzero value to wrap.
 --
--- **Comments:**
--- By default text will wrap.
---
--- Use `wrap` in text modes or pixel-graphics modes when you are displaying long
--- lines of text.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- puts(1, repeat('x', 100) & "\n\n")
--- -- now have a line of 80 'x' followed a line of 20 more 'x'
+-- include std/graphics.e
+--
+-- puts(1, repeat('x', 100) & "\n\n") -- Wraps across lines
 -- wrap(0)
--- puts(1, repeat('x', 100) & "\n\n")
--- -- creates just one line of 80 'x'
+-- puts(1, repeat('x', 100) & "\n\n") -- Truncates at screen width
+-- wrap(1)
 -- ```
 --
 -- **See Also:**
---   `puts`, `position`
+-- `puts()`, `position()`, `scroll()`, `std/console.e`
 public procedure wrap(object on = 1)
 	machine_proc(M_WRAP, not equal(on, 0))
 end procedure
 
 --**
--- scrolls a region of text on the screen.
+-- Scroll a horizontal band of text lines on the console screen.
+--
+-- Vacated lines are filled with blank lines. The cursor position after
+-- scrolling is undefined, so reposition it explicitly with `position()` if
+-- needed.
 --
 -- **Parameters:**
--- - `amount`: an integer, the number of lines by which to scroll.
---        This is `>0` to scroll up and `<0` to scroll down.
--- - `top_line`: the 1-based number of the topmost line to scroll.
--- - `bottom_line`: the 1-based number of the bottom-most line to scroll.
---
--- **Comments:**
--- - New blank lines will appear at the vacated lines.
--- - You could perform the scrolling operation using a series of calls to `puts`,
--- but `scroll` is much faster.
--- - The position of the cursor after scrolling is not defined.
---
--- **Example 1:**
---   `.../euphoria/bin/ed.ex`
+-- - `amount` (`integer`): Number of lines to scroll (`> 0` scrolls up, `< 0`
+--   scrolls down).
+-- - `top_line` (`console:positive_int`): 1-based index of the topmost line.
+-- - `bottom_line` (`console:positive_int`): 1-based index of the bottom-most line.
 --
 -- **See Also:**
---   `clear_screen`, `text_rows`
+-- `clear_screen()`, `text_rows()`, `position()`, `get_position()`, `std/console.e`
 public procedure scroll(integer amount, 
 						console:positive_int top_line, 
 						console:positive_int bottom_line)
@@ -266,25 +280,24 @@ public procedure scroll(integer amount,
 end procedure
 
 --****
--- ### Graphics Modes
+-- ## Graphics Modes
 
 --**
--- attempts to set up a new graphics mode.
+-- Legacy graphics-mode hook; ensures a console window is allocated on Windows.
+--
+-- > [!NOTE]
+-- > Legacy DOS/VGA pixel graphics modes are not supported. On Unix platforms
+-- > this routine is a no-op; on Windows it ensures a console window exists if
+-- > none has been created yet, and always returns `0`.
 --
 -- **Parameters:**
--- - `x`: an object, but it will be ignored.
+-- - `m` (`object`, default `-1`): Legacy mode parameter (ignored).
 --
 -- **Returns:**
--- 		An **integer**, always returns zero.
+-- `integer` — Always `0`.
 --
--- Platform:
--- 	*Windows*
---
--- **Comments:**
--- - This has no effect on *Unix* platforms.
--- - On *Windows* it causes a console to be shown if one has not already been created.
 -- **See Also:**
--- 		`video_config`
+-- `video_config()`, `std/graphcst.e`, `std/image.e`
 public function graphics_mode(object m = -1)
    return machine_func(M_GRAPHICS_MODE, m)
 end function

@@ -1,45 +1,54 @@
 --****
--- ## Memory Constants
+-- # Memory Constants
 --
+-- Cross-platform memory page protection constants used with `allocate_protect()`
+-- and safe-mode memory checks in `std/machine.e`.
 --
+-- - **Namespace:** `memconst`
+-- - **Include:** `include std/memconst.e` (also publicly re-exported by `std/machine.e`)
+-- - **Thread-Safety:** Thread-safe (immutable constant definitions)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
 
 namespace memconst
 
 --****
--- ### Microsoft Windows Memory Protection Constants === 
--- These constant names are taken right from Microsoft's Memory Protection constants.
+-- ## OS Memory Protection Constants
+--
+-- These constant names match Microsoft's Windows Memory Protection constants.
+-- On Unix platforms, they map to the corresponding POSIX `PROT_*` bitmasks
+-- (`mmap()` / `mprotect()`).
 
 ifdef WINDOWS then
 --**
--- You may run the data in this page
+-- Allow execution of code in this page.
 	public constant PAGE_EXECUTE = #10
 
 --**
--- You may read or run the data
+-- Allow reading or executing data in this page.
 	public constant PAGE_EXECUTE_READ = #20
 
 --**
--- You may run, read or write in this page
+-- Allow executing, reading, or writing in this page.
 	public constant PAGE_EXECUTE_READWRITE = #40
 
 --**
--- You may run or write in this page
+-- Allow executing or copy-on-write modifications in this page.
 	public constant PAGE_EXECUTE_WRITECOPY = #80
 
 --**
--- You may write to this page.
+-- Allow copy-on-write modifications in this page.
 	public constant PAGE_WRITECOPY = #08
 
 --**
--- You may read or write in this page.
+-- Allow reading or writing in this page.
 	public constant PAGE_READWRITE = #04
 
 --**
--- You may only read data in this page
+-- Allow read-only access to this page.
 	public constant PAGE_READONLY = #02
 
 --**
--- You have no access to this page
+-- Disallow all access to this page.
 	public constant PAGE_NOACCESS = #01
 
 elsedef
@@ -62,54 +71,68 @@ elsedef
 end ifdef
 
 --****
--- ### Standard Library Memory Protection Constants === 
+-- ## Standard Library Memory Protection Constants
 --
+-- Portable aliases with consistent names and semantics across all platforms
+-- (their underlying numeric values differ between Windows and Unix). Used with
+-- `allocate_protect()`.
 --
--- Memory Protection Constants are the same constants names and meaning
--- across all platforms yet possibly of different numeric value.
--- They are only necessary for `allocate_protect`
---
--- The constant names are created like this:  You have four aspects of protection
--- READ, WRITE, EXECUTE and COPY.
--- You take the word PAGE and you concatonate an underscore and the aspect
--- in the order above.  For example: PAGE_WRITE_EXECUTE
--- The sole exception to this nomenclature is when you will have no acesss to the page the
--- constant is called PAGE_NONE.
+-- > [!CAUTION]
+-- > Avoid combining write and execute permissions (`PAGE_READ_WRITE_EXECUTE`)
+-- > unless strictly required (e.g. JIT code generation). Writeable-and-executable
+-- > pages weaken DEP/W^X defenses against code-injection exploits.
 
 --**
--- You have no access to this page.
+-- Disallow all access to this page (alias for `PAGE_NOACCESS`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_NOACCESS`
 public constant PAGE_NONE = PAGE_NOACCESS
 
 --**
--- You may read or run the data
--- An alias to PAGE_EXECUTE_READ
+-- Allow reading or executing data in this page (alias for `PAGE_EXECUTE_READ`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_EXECUTE_READ`
 public constant PAGE_READ_EXECUTE = PAGE_EXECUTE_READ
 
 --**
--- You may read or write to this page
--- An alias to PAGE_READWRITE
+-- Allow reading or writing in this page (alias for `PAGE_READWRITE`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_READWRITE`
 public constant PAGE_READ_WRITE = PAGE_READWRITE
 
 --**
--- You may only read to this page
--- An alias to PAGE_READONLY
+-- Allow read-only access to this page (alias for `PAGE_READONLY`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_READONLY`
 public constant PAGE_READ = PAGE_READONLY
 
 --**
--- You may run, read or write in this page
--- An alias to PAGE_EXECUTE_READWRITE
+-- Allow reading, writing, or executing in this page (alias for `PAGE_EXECUTE_READWRITE`).
+--
+-- > [!WARNING]
+-- > Prefer `allocate_code()` (`PAGE_EXECUTE`) instead of leaving pages both
+-- > writable and executable.
+--
+-- **See Also:**
+-- `allocate_protect()`, `allocate_code()`, `PAGE_EXECUTE_READWRITE`
 public constant PAGE_READ_WRITE_EXECUTE = PAGE_EXECUTE_READWRITE
 
 --**
--- You may run or write to this page.  Data
--- will copied for use with other processes when
--- you first write to it.
+-- Allow executing or copy-on-write modifications (alias for `PAGE_EXECUTE_WRITECOPY`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_EXECUTE_WRITECOPY`
 public constant PAGE_WRITE_EXECUTE_COPY = PAGE_EXECUTE_WRITECOPY 
 
 --**
--- You may write to this page.  Data
--- will copied for use with other processes when
--- you first write to it.
+-- Allow copy-on-write modifications (alias for `PAGE_WRITECOPY`).
+--
+-- **See Also:**
+-- `allocate_protect()`, `PAGE_WRITECOPY`
 public constant PAGE_WRITE_COPY = PAGE_WRITECOPY
 
 

@@ -1,136 +1,158 @@
 .\"                                      Hey, EMACS: -*- nroff -*-
-.\" First parameter, NAME, should be all caps
-.\" Second parameter, SECTION, should be 1-8, maybe w/ subsection
-.\" other parameters are allowed: see man(7), man(1)
-.TH EUI 1 "August 27, 2009"
-.\" Please adjust this date whenever revising the manpage.
-.\"
-.\" Some roff macros, for reference:
-.\" .nh        disable hyphenation
-.\" .hy        enable hyphenation
-.\" .ad l      left justify
-.\" .ad b      justify to both left and right margins
-.\" .nf        disable filling
-.\" .fi        enable filling
-.\" .br        insert line break
-.\" .sp <n>    insert n+1 empty lines
-.\" for manpage-specific macros, see man(7)
+.TH EUI 1 "January 2027" "Euphoria MT 1.0.0" "Euphoria MT Manual"
 .SH NAME
-eui \- Interpreter for the Euphoria programming language
+eui \- Interpreter for the Euphoria MT programming language
 .SH SYNOPSIS
 .B eui
 .RB [\| \-batch ]
 .RB [\| \-c
 .IR file ]
 .RB [\| \-copyright ]
+.RB [\| \-coverage
+.IR file|dir ]
+.RB [\| \-coverage-db
+.IR file ]
+.RB [\| \-coverage-erase ]
+.RB [\| \-coverage-exclude
+.IR pattern ]
 .RB [\| \-d
 .IR word ]
+.RB [\| \-dump-builtins ]
 .RB [\| \-i
 .IR dir ]
-.RB [\| \-l 
-.IR local]
+.RB [\| \-json ]
+.RB [\| \-l
+.IR locale ]
 .RB [\| \-ldb
-.IR localdb
+.IR localedb ]
+.RB [\| \-no-exerr ]
 .RB [\| \-p
-.IR file_ext:command]
+.IR file_ext:command ]
+.RB [\| \-pf ]
 .RB [\| \-strict ]
 .RB [\| \-test ]
-.RB [|\ \-version]
+.RB [\| \-v \||\| \-version ]
 .RB [\| \-w
 .IR warning_name ]
 .RB [\| \-wf
 .IR warning-file ]
-.RB [\| \-x ]
+.RB [\| \-x
+.IR warning_name ]
 .RB [\| \-? ]
 [
 .IR euphoria-file\ args... ]
-.br
 .SH DESCRIPTION
-This manual page documents briefly the
 .B eui
-command.  The euphoria-file is optional.  If omitted, the interpreter will prompt
-for the file to be executed.  If the file is passed to the command line, any 
-additional command line info is passed to the euphoria program to be run.
-.PP
-.\" TeX users may be more comfortable with the \fB<whatever>\fP and
-.\" \fI<whatever>\fP escape sequences to invode bold face and italics, 
-.\" respectively.
-\fBeuphoria\fP is an interpreted or compiled programming language.
+is the native-multithreaded interpreter for
+.BR "Euphoria MT 1.0.0" .
+If
+.I euphoria-file
+is omitted, the interpreter prompts for the file to execute.
+Any arguments after
+.I euphoria-file
+are passed to the Euphoria program via
+.BR command_line() .
 .SH OPTIONS
 .TP
 .B \-batch
-Executes the program but if any error occurs, the "Press Enter" prompt is
-not presented. The exit code will be set to 1 on error, 0 on success.
+Disable the interactive "Press Enter" prompt on error or warning.
+Always pass
+.B \-batch
+when running Windows executables
+.RB ( eui.exe )
+in automated scripts, CI, or WSL2 interop. Exit code is 1 on error, 0 on success.
 .TP
-.B \-c path-to-eu.cfg
-Specifies a configuration file to be read in to specify additional
-include paths for the interpreter.
+.B \-c \fIpath-to-eu.cfg\fR
+Load a configuration file specifying include paths and default switches.
+Relative
+.B \-i
+paths inside
+.I eu.cfg
+are resolved relative to the config file directory.
 .TP
 .B \-copyright
-Display all copyright notices.
+Display copyright notices.
 .TP
-.B -d word
-Defines a word as being set. Words are processed by 
+.B \-coverage \fIfile|dir\fR
+Collect line-coverage statistics for a file or directory into an EDS database.
+.TP
+.B \-coverage-db \fIfile\fR
+Specify the EDS coverage database path (default:
+.IR eui-cvg.edb ).
+.TP
+.B \-coverage-erase
+Reset the coverage database instead of accumulating counts.
+.TP
+.B \-coverage-exclude \fIpattern\fR
+Regular expression matching files to exclude from coverage collection.
+.TP
+.B \-d \fIword\fR
+Define a symbol tested by
 .B ifdef
 blocks.
 .TP
-.B \-i dir
-Specifies an additional include path to the interpreter.
+.B \-dump-builtins \fR(or \fB\-\-dump-builtins\fR)
+Output deterministic JSON metadata of keywords, types, built-ins, and product
+info to STDOUT and exit.
 .TP
-.B \-l local
-Defines a locatization qualifier.
+.B \-i \fIdir\fR
+Add an include search directory.
 .TP
-.B \-ldb localdb
-Defines the base name for localization databases.
+.B \-json \fR(or \fB\-\-json\fR)
+Emit structured UTF-8 JSON Lines diagnostics on STDERR for compile errors,
+warnings, and runtime errors.
 .TP
-.B \-p file_ext:command
-Setup a pre-processor
+.B \-l \fIlocale\fR
+Set localization qualifier.
+.TP
+.B \-ldb \fIlocaledb\fR
+Set base name for localization databases.
+.TP
+.B \-no-exerr \fR(or \fB\-\-no-exerr\fR)
+Suppress creation of
+.I ex.err
+on error (enabled automatically with
+.BR \-test ).
+.TP
+.B \-p \fIfile_ext:command[:options]\fR
+Register a user-defined source pre-processor for comma-separated extensions.
 .TP
 .B \-pf
-Force pre-processing regardless of cache state.
+Force pre-processing regardless of cache timestamps.
 .TP
 .B \-strict
-This turns on all warnings, overriding any with/without warning statement
-found in the source.
+Enable all warnings, overriding any
+.B with/without warning
+statements in source.
 .TP
 .B \-test
-Parses the code only and issues any warnings or errors to ##STDOUT##. On
-error the exit code will be 1, otherwise 0. If an error was found, the 
-normal "Press Enter" prompt will not be presented when using the ##-TEST##
-parameter which enables many editors/IDEs to test the syntax of your
-Euphoria source in real time.
+Parse and validate syntax only without executing. Suppresses
+.I ex.err
+and exits with 0 on success or 1 on error.
 .TP
-.B \-version
-Display the version number.
+.B \-v, \-version
+Display the Euphoria MT version number.
 .TP
-.B \-w warning_name
-Resets, or adds to, the current list of wrnings that may be emitted. The list of known 
-names is to be found in the detailed documentation subsection describing 
+.B \-w \fIwarning_name\fR
+Reset (on first use) or add to the enabled warning list.
 .TP
-.B with\ warning. 
-A name should appear without quotes. The first 
-.B -w
-switch resets the list to the  warning being introduced, and each subsequent 
-.B \-w
-switch adds to the list.
+.B \-wf \fIfile\fR
+Write warnings to
+.I file
+instead of STDERR.
 .TP
-.B \-wf
-Sets the file where the warnings should go instead of the standard error.
-.TP
-.B \-x
-Resets, or adds to, the list of warnings that will 
-.B not 
-be issued. This is symetric of the 
-.B \-w
-switch.
+.B \-x \fIwarning_name\fR
+Suppress the named warning.
 .SH SEE ALSO
-.BR eudis (1),
 .BR euc (1),
-.BR eub (1)
-.br
-The programs are documented fully
-in /usr/share/euphoria/html
-.SH AUTHOR
-euphoria was originally written by Robert Craig <rds@rapideuphoria.com>.
+.BR eub (1),
+.BR eubind (1),
+.BR eushroud (1),
+.BR eudis (1),
+.BR eudist (1)
 .PP
-This manual page was written by Matt Lewis <matthewwalkerlewis@gmail.com>.
+Full documentation:
+.I https://docs.euphoriamt.org
+.SH AUTHOR
+Euphoria MT 1.0.0 is maintained by Douglas Pereira and contributors
+(descended from OpenEuphoria, originally created by Robert Craig).

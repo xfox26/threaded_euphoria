@@ -1,21 +1,18 @@
-# Euphoria Credits
+# Euphoria MT Credits
 
-Euphoria has been continuously developed since it was started in 1993
-by Robert Craig. In 2006, version 3.0 was released as open source. Various
-releases were made to the 3.x series and then in the 4th quarter of
-2010, the largest update ever was made to Euphoria, starting the
-Euphoria 4.x series.
+Euphoria has been continuously developed since Robert Craig created it in 1993. In 2006, Euphoria 3.0 was released as open source, followed by the Euphoria 4.x series starting in late 2010.
 
-It has taken quite a few people to get this far and we would like to
-recognize them here. Contributors are listed in alphabetical
-order by their last name.
+**Euphoria MT** builds on the OpenEuphoria heritage to bring native 1:1 OS multithreading, modern tooling (`eumt-lsp`, JSON diagnostics), multi-architecture releases (`linux-x64`, `linux-x86`, `linux-arm64`, `linux-arm`, `windows-x64`, `windows-x86`), and an integrated extension ecosystem.
 
-Euphoria MT is developed at [github.com/xfox26/EuphoriaMT](https://github.com/xfox26/EuphoriaMT)
-([euphoriamt.org](https://euphoriamt.org)), building on the legacy of
-OpenEuphoria. For historical upstream contributors, see
-[OpenEuphoria Contributors](https://openeuphoria.org/wiki/view/EuphoriaContributors.wc).
+- **Euphoria MT Repository:** [github.com/xfox26/EuphoriaMT](https://github.com/xfox26/EuphoriaMT)
+- **Website & Docs:** [euphoriamt.org](https://euphoriamt.org) | [docs.euphoriamt.org](https://docs.euphoriamt.org)
+- **Upstream Heritage:** [OpenEuphoria.org](https://openeuphoria.org) | [Historical Contributors](https://openeuphoria.org/wiki/view/EuphoriaContributors.wc)
 
-## Current Developers
+## Euphoria MT Maintainer
+
+- Douglas Pereira (`xfox26`)
+
+## Upstream OpenEuphoria Developers
 
 - Greg Haberek
 - Tom Ciplijauskas
@@ -42,6 +39,6 @@ OpenEuphoria. For historical upstream contributors, see
 - Lonny Nettnay
 - Marco Antonio Achury Palma
 - Michael Sabal
-- Dave Smith - Graphics
+- Dave Smith — Graphics
 - Kathy Smith
 - Randy Sugianto

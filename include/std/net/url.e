@@ -1,10 +1,14 @@
 --****
--- ## URL Handling
+-- # URL Handling
 --
 -- Pure-Euphoria URL parsing, query-string parsing, and RFC 3986
--- percent-encoding/decoding with IPv6 host support and fragment handling.
+-- percent-encoding/decoding with bracketed IPv6 host support and `#fragment`
+-- stripping.
 --
---
+-- - **Namespace:** `url`
+-- - **Include:** `include std/net/url.e`
+-- - **Thread-Safety:** Thread-safe (do not pass `std/map.e` handles returned by `parse_querystring()` or `parse(..., 1)` across OS threads)
+-- - **Platforms:** Linux, Windows, macOS, BSD, ARM
 
 namespace url
 
@@ -37,25 +41,40 @@ function hex_digit_val(integer c)
 end function
 
 --****
--- ### Query String Parsing
---
+-- ## Query String Parsing
 
 --**
--- Parse a query string into a `map`.
+-- Parse a URL query string into a `std/map.e` map.
 --
 -- **Parameters:**
--- - `query_string`: Query string to parse (e.g. `"name=John&age=18"`).
---     A non-sequence (e.g. `0`) returns an empty map.
+-- - `query_string` (`object`): Query string to parse (e.g. `"name=John&age=18"`).
+--   A non-sequence (e.g. `0`) or empty string returns an empty map.
 --
 -- **Returns:**
---   A `map` containing the decoded key/value pairs. Keys without an `=`
---   separator are stored with an empty string `""` value.
+-- `map:map` — Map containing the decoded key/value pairs. Keys without an `=`
+-- separator are stored with an empty string `""` value.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > Both `&` and `;` are accepted as pair separators, `+` decodes as ASCII
+-- > space, additional `=` characters inside values (e.g. Base64 padding) are
+-- > preserved, and duplicate keys follow last-write-wins semantics. Malformed
+-- > `%` sequences are kept literally.
+--
+-- > [!WARNING]
+-- > The returned `map:map` is backed by thread-local `std/eumem.e` storage.
+-- > Never pass it across OS threads.
+--
+-- **Example:**
 -- ```euphoria
--- map qs = parse_querystring("name=John&age=18")
+-- include std/map.e
+-- include std/net/url.e
+--
+-- map qs = url:parse_querystring("name=John&age=18")
 -- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age") })
 -- ```
+--
+-- **See Also:**
+-- `parse()`, `decode()`, `std/map.e`, `std/eumem.e`
 public function parse_querystring(object query_string)
 	map:map the_map = map:new()
 
@@ -129,67 +148,66 @@ public function parse_querystring(object query_string)
 end function
 
 --****
--- ### URL Parse Accessor Constants
+-- ## URL Parse Accessor Constants
 --
--- Use with the result of `parse`.
---
--- **Notes:**
---   If the host name, port, path, username, password, or query string are not
---   part of the URL, they are returned as integer `0`.
---
+-- Index constants for the 7-element sequence returned by `parse()`.
+-- Absent components (hostname, port, path, user, password, query string) are
+-- returned as integer `0`.
 
+--**
+-- Field indices into the sequence returned by `parse()`.
 public enum
---**
--- The protocol (scheme) of the URL
+	--** Protocol (scheme) of the URL (e.g. `"http"`, `"mailto"`).
 	URL_PROTOCOL,
-
---**
--- The hostname or IP address of the URL (without brackets for IPv6)
+	--** Hostname or IP address (without brackets for IPv6), or `0`.
 	URL_HOSTNAME,
-
---**
--- The TCP port of the URL (`0` if unspecified)
+	--** TCP port (`0` if unspecified or non-numeric).
 	URL_PORT,
-
---**
--- The protocol-specific pathname of the URL (`0` if unspecified)
+	--** Protocol-specific pathname (e.g. `"/index.html"`), or `0`.
 	URL_PATH,
-
---**
--- The username of the URL (`0` if unspecified)
+	--** Username from `user[:pass]@`, or `0`.
 	URL_USER,
-
---**
--- The password of the URL (`0` if unspecified)
+	--** Password from `user:pass@`, or `0`.
 	URL_PASSWORD,
-
---**
--- The query string (without leading `?`), or parsed `map` when
--- `querystring_also` is non-zero (`0` if unspecified)
+	--** Raw query string (without `?`), parsed `map:map` when `querystring_also` is non-zero, or `0`.
 	URL_QUERY_STRING
 
 --**
--- Parse a URL returning its components.
+-- Parse a URL into its components.
 --
 -- Supports standard URLs (`http`, `https`, `ftp`, `ws`, `wss`, etc.),
 -- `file:///path`, `mailto:user@domain?subject=...`, and bracketed IPv6 hosts
--- (`http://[::1]:8080/path?q=1`). Any `#fragment` suffix is stripped before
--- parsing so it does not pollute the port or query string.
+-- (`http://[::1]:8080/path?q=1`).
 --
 -- **Parameters:**
--- - `url`: URL string to parse
--- - `querystring_also`: if non-zero, parse the query string into a `map`
+-- - `url` (`sequence`): URL string to parse.
+-- - `querystring_also` (`integer`, default `0`): Non-zero to parse the query
+--   string into a `std/map.e` map via `parse_querystring()`.
 --
 -- **Returns:**
---   A 7-element **sequence** indexed by `URL_PROTOCOL`..`URL_QUERY_STRING`,
---   or `0` if the URL has no scheme separator (`:`).
+-- `object` — A 7-element `sequence` indexed by `URL_PROTOCOL`..`URL_QUERY_STRING`,
+-- or `0` if `url` has no scheme separator (`:`) after position 1.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > Any `#fragment` suffix is stripped before parsing and is not returned.
+-- > Non-numeric port values default to `0` (via `stdget:defaulted_value()`).
+--
+-- > [!WARNING]
+-- > When `querystring_also` is non-zero and a query string is present,
+-- > `URL_QUERY_STRING` holds a thread-local `std/map.e` handle that must not be
+-- > passed across OS threads.
+--
+-- **Example:**
 -- ```euphoria
+-- include std/net/url.e
+--
 -- sequence parsed =
---     parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
+--     url:parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
 -- -- { "http", "www.debian.org", 80, "/index.html", "user", "pass", "name=John&age=39" }
 -- ```
+--
+-- **See Also:**
+-- `parse_querystring()`, `encode()`, `decode()`, `URL_PROTOCOL`, `URL_HOSTNAME`, `URL_PORT`, `std/net/common.e`, `std/net/http.e`
 public function parse(sequence url, integer querystring_also = 0)
 	integer colon_pos = find(':', url)
 	if colon_pos <= 1 then
@@ -316,29 +334,32 @@ public function parse(sequence url, integer querystring_also = 0)
 end function
 
 --****
--- ### URL Encoding and Decoding
---
+-- ## URL Encoding and Decoding
 
 --**
--- Percent-encodes a string according to RFC 3986, leaving unreserved
--- characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) intact.
+-- Percent-encode a byte string according to RFC 3986.
+--
+-- Leaves unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) intact
+-- and encodes every other byte (low 8 bits via `and_bits(c, #FF)`) as `%XX`.
 --
 -- **Parameters:**
--- - `what`: the byte string to encode
--- - `spacecode`: replacement for ASCII space (`"+"` by default for
---     `application/x-www-form-urlencoded`; pass `"%20"` for strict URL paths)
+-- - `what` (`sequence`): Byte string to encode.
+-- - `spacecode` (`sequence`, default `"+"`): Replacement for ASCII space.
+--   Defaults to `"+"` for `application/x-www-form-urlencoded`; pass `"%20"` for
+--   strict RFC 3986 URL path segments.
 --
 -- **Returns:**
---   The encoded **sequence**.
+-- `sequence` — The percent-encoded string.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- puts(1, encode("Fred & Ethel"))        -- "Fred+%26+Ethel"
--- puts(1, encode("Fred & Ethel", "%20")) -- "Fred%20%26%20Ethel"
+-- include std/net/url.e
+-- puts(1, url:encode("Fred & Ethel"))        -- "Fred+%26+Ethel"
+-- puts(1, url:encode("Fred & Ethel", "%20")) -- "Fred%20%26%20Ethel"
 -- ```
 --
 -- **See Also:**
---   `decode`
+-- `decode()`, `parse_querystring()`, `parse()`
 public function encode(sequence what, sequence spacecode = "+")
 	sequence encoded = ""
 
@@ -360,22 +381,29 @@ public function encode(sequence what, sequence spacecode = "+")
 end function
 
 --**
--- Decodes a percent-encoded string (`%XX` hex sequences and `+` as spaces).
--- Malformed `%` sequences are preserved literally without crashing.
+-- Decode a percent-encoded string (`%XX` hex sequences and `+` as spaces).
+--
+-- Malformed or truncated `%` sequences are preserved literally without raising
+-- an error.
 --
 -- **Parameters:**
--- - `what`: encoded string to decode
+-- - `what` (`sequence`): Encoded string to decode.
 --
 -- **Returns:**
---   The decoded **sequence**.
+-- `sequence` — The decoded byte string.
 --
--- **Example 1:**
+-- > [!NOTE]
+-- > Because `+` is always decoded as a space (`' '`), use this routine for
+-- > form/query values rather than raw URL paths where a literal `+` may appear.
+--
+-- **Example:**
 -- ```euphoria
--- puts(1, decode("Fred+%26+Ethel")) -- "Fred & Ethel"
+-- include std/net/url.e
+-- puts(1, url:decode("Fred+%26+Ethel")) -- "Fred & Ethel"
 -- ```
 --
 -- **See Also:**
---   `encode`
+-- `encode()`, `parse_querystring()`, `parse()`
 public function decode(sequence what)
 	sequence out = ""
 	integer len = length(what)

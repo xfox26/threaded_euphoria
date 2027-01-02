@@ -1,68 +1,58 @@
 --****
--- ## Unit Testing Framework
+-- # Unit Testing Framework
 --
+-- Standardized unit testing assertions, verbosity controls, summary reporting,
+-- and `eutest` integration for Euphoria MT programs and libraries.
 --
--- ### Background
--- Unit testing is the process of assuring that the smallest programming units
--- are actually delivering functionality that complies with their specification.
--- The units in question are usually individual routines rather than whole programs
--- or applications.
+-- - **Namespace:** `unittest`
+-- - **Include:** `include std/unittest.e`
+-- - **Thread-Safety:** Single-thread (tracks module-level counters
+--   `test_count`, `tests_passed`, `tests_failed`, timers, and `log_fh`)
+-- - **Platforms:** Linux, Windows, macOS, BSD
 --
--- The theory is that if the components of a system are working correctly, then
--- there is a high probability that a system using those components can be made
--- to work correctly.
+-- > [!WARNING]
+-- > Test counters and the optional `unittest.log` file handle live in
+-- > module-level globals inside the calling thread. When testing multithreaded
+-- > code, **join all worker threads** (`thread_join()` / `thread_join_all()`)
+-- > and perform `test_equal()` / `test_true()` / `test_report()` assertions on
+-- > the main thread. Do not call `test_report()` from workers.
 --
--- In Euphoria terms, this framework provides the tools to make testing and reporting on
--- functions and procedures easy and standardized. It gives us a simple way to
--- write a test case and to report on the findings.\\
--- Example:
+-- > [!NOTE]
+-- > **Using with `eutest`:** Name test files `t_<name>.e` (or `t_c_<name>.e`
+-- > for tests expected to fail/crash) and run `eutest` in the directory.
+-- > Supported CLI switches parsed automatically at include time:
+-- > - `-all` — set verbosity to `TEST_SHOW_ALL`
+-- > - `-failed` — set verbosity to `TEST_SHOW_FAILED_ONLY` (default)
+-- > - `-wait` — pause for a keypress after printing the summary
+-- > - `-accumulate` — append `{total, failed, filename}` to `unittest.dat`
+-- > - `-log` — append structured entries to `unittest.log`
+-- >
+-- > Unless compiled with `-D CRASH`, including `std/unittest.e` installs a
+-- > `crash_routine()` handler that records unexpected crashes as test failures
+-- > and calls `test_report()`.
+--
+-- **Example:**
 -- ```euphoria
 -- include std/unittest.e
 --
--- test_equal( "Power function test #1", 4, power(2, 2))
--- test_equal( "Power function test #2", 4, power(16, 0.5))
+-- test_equal("Power function test #1", 4, power(2, 2))
+-- test_equal("Power function test #2", 4, power(16, 0.5))
+-- test_true("Nonzero condition", 1 = 1)
 --
 -- test_report()
 -- ```
 --
--- Name your test file in the special manner, `t_NAME.e` and then simply run
--- `eutest` in that directory.
---
--- {{{
--- C:\Euphoria> eutest
+-- Sample `eutest` output:
+-- ```text
 -- t_math.e:
---  failed: Bad math, expected: 100 but got: 8
---  2 tests run, 1 passed, 1 failed, 50.0% success
+--   failed: Bad math, expected: 100 but got: 8
+--   2 tests run, 1 passed, 1 failed, 50% success
 --
 -- Test failure summary:
 --    FAIL: t_math.e
 --
--- 2 file(s) run 1 file(s) failed, 50.0% success--
--- }}}
---
--- In this example, we use the `test_equal` function to record the result of
--- a test. The first parameter is the name of the test, which can be anything
--- and is displayed if the test fails. The second parameter is the expected
--- result — what we expect the function being tested to return. The third
--- parameter is the actual result returned by the function being tested. This
--- is usually written as a call to the function itself.
---
--- It is typical to provide as many test cases as would be required to give us
--- confidence that the function is being truly exercised. This includes calling
--- it with typical values and edge-case or exceptional values. It is also useful
--- to test the function's error handling by calling it with bad parameters.
---
--- When a test fails, the framework displays a message, showing the test's name,
--- the expected result and the actual result. You can configure the framework to
--- display each test run, regardless of whether it fails or not.
---
--- After running a series of tests, you can get a summary displayed by calling
--- the `test_report` procedure. To get a better feel for unit testing, have
--- a look at the provided test cases for the standard library in the *tests*
--- directory.
---
--- When included in your program, `unittest.e` sets a crash handler to log a crash
--- as a failure.
+-- 2 file(s) run 1 file(s) failed, 50.0% success
+-- ```
 
 namespace unittest
 
@@ -75,17 +65,19 @@ include std/search.e
 include std/error.e
 
 --****
--- ### Constants
---
+-- ## Constants
 
+--**
+-- Verbosity level constants passed to `set_test_verbosity()`.
 --
--- Public Variables
---
-
--- Verbosity values
+-- **See Also:**
+-- `set_test_verbosity()`, `test_report()`
 public enum
+	--** Show only the final summary score (`0`).
 	TEST_QUIET = 0,
+	--** Show details for failed tests and the summary (`1`, default).
 	TEST_SHOW_FAILED_ONLY,
+	--** Show every passed and failed test plus the summary (`2`).
 	TEST_SHOW_ALL
 
 --
@@ -170,83 +162,75 @@ end procedure
 --
 
 --****
--- ### Setup Routines
+-- ## Setup Routines
 
 --**
--- set the amount of information that is returned about passed and failed tests.
+-- Set how much detail is printed for passed and failed tests.
+--
+-- Values below `TEST_SHOW_FAILED_ONLY` behave like `TEST_QUIET`; values above
+-- `TEST_SHOW_ALL` behave like `TEST_SHOW_ALL`. Unexpected crashes are always
+-- reported regardless of verbosity.
+--
+-- The CLI flags `-failed` and `-all` set `TEST_SHOW_FAILED_ONLY` and
+-- `TEST_SHOW_ALL` automatically at startup.
 --
 -- **Parameters:**
--- - `verbosity`: an atom which takes predefined values for verbosity levels.
---
--- **Comments:**
--- The following values are allowable for `verbosity`:
--- - `TEST_QUIET` —  0,
--- - `TEST_SHOW_FAILED_ONLY` —  1
--- - `TEST_SHOW_ALL` — 2
---
--- However, anything less than `TEST_SHOW_FAILED_ONLY` is treated as `TEST_QUIET`, and everything
--- above `TEST_SHOW_ALL` is treated as `TEST_SHOW_ALL`.
---
--- - At the lowest verbosity level, only the score is shown, ie the ratio passed tests/total tests.
--- - At the medium level, in addition, failed tests display their name, the expected outcome and
---   the outcome they got. This is the initial setting.
--- - At the highest level of verbosity, each test is reported as passed or failed.
---
--- If a file crashes when it should not, this event is reported no matter the verbosity level.
---
--- The command line switch `"-failed"` causes verbosity to be set to medium at startup. The
--- command line switch `"-all"` causes verbosity to be set to high at startup.
+-- - `verbosity` (`atom`): One of `TEST_QUIET` (`0`), `TEST_SHOW_FAILED_ONLY`
+--   (`1`, default), or `TEST_SHOW_ALL` (`2`).
 --
 -- **See Also:**
--- `test_report`
+-- `TEST_QUIET`, `TEST_SHOW_FAILED_ONLY`, `TEST_SHOW_ALL`, `test_report()`
 public procedure set_test_verbosity(atom verbosity)
 	verbose = verbosity
 end procedure
 
 --**
--- requests the test report to pause before exiting.
+-- Configure whether `test_report()` pauses for a keypress before exiting.
+--
+-- Disabled by default. The `-wait` CLI switch calls `set_wait_on_summary(1)`
+-- at startup.
 --
 -- **Parameters:**
--- - `to_wait`: an integer, zero not to wait, nonzero to wait.
---
--- **Comments:**
--- Depending on the environment, the test results may be invisible if
--- `set_wait_on_summary(1)` was not called prior, as this is not the default. The command
--- line switch `"-wait"` performs this call.
+-- - `to_wait` (`integer`): `0` to exit immediately, nonzero to wait for a key.
 --
 -- **See Also:**
--- `test_report`
+-- `test_report()`, `maybe_any_key()`
 public procedure set_wait_on_summary(integer to_wait)
 	wait_on_summary = to_wait
 end procedure
 
 --**
--- requests the test report to save run stats in `"unittest.dat"` before exiting.
+-- Configure whether `test_report()` appends run statistics to `unittest.dat`.
+--
+-- When enabled, `test_report()` appends `{total, failed, filename}` lines to
+-- `unittest.dat` (where `total` is the number of tests run and `failed` is the
+-- number that failed). The `-accumulate` CLI switch enables this automatically.
 --
 -- **Parameters:**
--- - `accumulate`: an integer, zero not to accumulate, nonzero to accumulate.
+-- - `accumulate` (`integer`): `0` to disable, nonzero to append statistics.
 --
--- **Comments:**
--- The file "unittest.dat" is appended to with {t,f}\\
--- : where
--- :: *t* is total number of tests run
--- :: *f* is the total number of tests that failed
---
+-- **See Also:**
+-- `test_report()`
 public procedure set_accumulate_summary(integer accumulate)
 	accumulate_on_summary = accumulate
 end procedure
 
 --**
--- sets the behavior on test failure, and return previous value.
+-- Configure whether execution aborts immediately on the first failed test.
+--
+-- By default (`0`), all tests run to completion and the failure count is
+-- reported by `test_report()`. When nonzero, the first failure prints
+-- `"Abort On Fail set."` to `stderr` and calls `abort(2)`.
 --
 -- **Parameters:**
--- - `abort_test`: an integer, the new value for this setting.
+-- - `abort_test` (`integer`): `0` to continue after failures, nonzero to abort
+--   immediately on failure.
 --
 -- **Returns:**
--- 		An **integer**, the previous value for the setting.
+-- `integer` — Previous setting value.
 --
--- **Comments:**
--- By default, the tests go on even if a file crashed.
+-- **See Also:**
+-- `test_fail()`, `test_report()`
 public function set_test_abort(integer abort_test)
 	integer tmp = abort_on_fail
 	abort_on_fail = abort_test
@@ -255,18 +239,24 @@ public function set_test_abort(integer abort_test)
 end function
 
 --****
--- ### Reporting
+-- ## Reporting
 
 --**
--- outputs the test report.
+-- Print the final test summary to `stderr`, flush logs, and terminate the
+-- process with an exit code suitable for `eutest` and CI.
 --
--- **Comments:**
+-- Prints the summary line when at least one test failed or verbosity is
+-- `TEST_SHOW_ALL`. For normal test files, exits with code `0` when all tests
+-- pass and `1` when any test fails. For files whose basename starts with
+-- `t_c_` (expected-crash tests), reaching `test_report()` prints a failure
+-- notice and exits with `0`.
 --
--- The report components are described in the comments section for `set_test_verbosity`. Everything
--- prints on the standard error device.
+-- > [!WARNING]
+-- > Always call `test_report()` once at the end of the test script **from the
+-- > main thread**, after all worker threads have been joined.
 --
 -- **See Also:**
---   `set_test_verbosity`
+-- `set_test_verbosity()`, `set_wait_on_summary()`, `set_accumulate_summary()`, `test_equal()`
 public procedure test_report()
 	atom score
 	integer fh
@@ -335,30 +325,29 @@ procedure record_result(integer success, sequence name, object a, object b, inte
 end procedure
 
 --****
--- ### Tests
---
+-- ## Tests
 
 --**
--- records whether a test passes by comparing two values.
+-- Assert that `outcome` equals `expected` (with floating-point tolerance).
+--
+-- Passes if `equal(expected, outcome)` is true, or if both values have the
+-- same shape (`equal(0*expected, 0*outcome)`) and the maximum absolute
+-- difference is less than `1e-9` or `1e-12 * max(|expected| & |outcome|)`.
+-- Pass `expected` before `outcome` so failure messages read clearly.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
--- - `expected`: an object, the expected outcome of some action
--- - `outcome`: an object, some actual value that should equal the reference `expected`.
+-- - `name` (`sequence`): Descriptive test case name.
+-- - `expected` (`object`): Expected reference value.
+-- - `outcome` (`object`): Actual value produced by the code under test.
 --
--- **Comments:**
---
--- - For floating point numbers, a fuzz of `1e-9` is used to assess equality.
---
--- A test is recorded as passed if equality holds between `expected` and `outcome`. The latter
--- is typically a function call, or a variable that was set by some prior action.
---
--- While `expected` and `outcome` are processed symmetrically, they are not recorded
--- symmetrically, so be careful to pass `expected` before `outcome` for better test failure
--- reports.
+-- **Example:**
+-- ```euphoria
+-- test_equal("Addition", 4, 2 + 2)
+-- test_equal("Floating point", 0.3, 0.1 + 0.2)
+-- ```
 --
 -- **See Also:**
--- `test_not_equal`, `test_true`, `test_false`, `test_pass`, `test_fail`
+-- `test_not_equal()`, `test_true()`, `test_false()`, `assert()`, `test_pass()`, `test_fail()`, `test_report()`
 public procedure test_equal(sequence name, object expected, object outcome)
 	integer success
 
@@ -378,22 +367,19 @@ public procedure test_equal(sequence name, object expected, object outcome)
 end procedure
 
 --**
--- records whether a test passes by comparing two values.
+-- Assert that `a` and `b` are not equal.
+--
+-- For atoms, values are considered unequal when `|a - b| >= 1e-9`. For
+-- sequences (or mixed atom/sequence comparisons), exact `not equal(a, b)` is
+-- checked with no floating-point fuzz.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
--- - `expected`: an object, the expected outcome of some action
--- - `outcome`: an object, some actual value that should equal the reference `expected`.
---
--- **Comments:**
--- - For atoms, a fuzz of `1e-9` is used to assess equality.
--- - For sequences, no such fuzz is implemented.
---
--- A test is recorded as passed if equality does not hold between `expected` and `outcome`. The
--- latter is typically a function call, or a variable that was set by some prior action.
+-- - `name` (`sequence`): Descriptive test case name.
+-- - `a` (`object`): Disallowed / reference value.
+-- - `b` (`object`): Actual value produced by the code under test.
 --
 -- **See Also:**
--- `test_equal`, `test_true`, `test_false`, `test_pass`, `test_fail`
+-- `test_equal()`, `test_true()`, `test_false()`, `test_pass()`, `test_fail()`, `test_report()`
 public procedure test_not_equal(sequence name, object a, object b)
 	integer success
 	if sequence(a) or sequence(b) then
@@ -410,35 +396,34 @@ public procedure test_not_equal(sequence name, object a, object b)
 end procedure
 
 --**
--- records whether a test passes.
+-- Assert that `outcome` is nonzero (truthy).
+--
+-- Checks `not equal(outcome, 0)` with no floating-point tolerance. Use
+-- `test_equal()` when floating-point fuzz is desired.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should not be zero.
---
--- **Comments:**
--- This assumes an expected value different from 0. No fuzz is applied when checking whether an
--- atom is zero or not. Use `test_equal` instead in this case.
+-- - `name` (`sequence`): Descriptive test case name.
+-- - `outcome` (`object`): Actual value expected to be nonzero.
 --
 -- **See Also:**
--- `test_equal`, `test_not_equal`, `test_false`, `test_pass`, `test_fail`
+-- `test_equal()`, `test_not_equal()`, `test_false()`, `assert()`, `test_pass()`, `test_fail()`, `test_report()`
 public procedure test_true(sequence name, object outcome)
 	record_result(not equal(outcome,0), name, 1, outcome, 1 )
 end procedure
 
 --**
--- records whether a test passes. If it fails, the program also fails.
+-- Assert that a condition is true, crashing immediately if it fails.
+--
+-- Like `test_true()`, except a failure also calls `error:crash()` with the test
+-- name. For backwards compatibility, if `name` is an atom and `outcome` is a
+-- sequence, the two arguments are treated as `(condition, description)`.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should not be zero.
---
--- **Comments:**
--- This is identical to `test_true` except that if the test fails, the
--- program will also be forced to fail at this point.
+-- - `name` (`object`): Test name string (or condition if arguments are swapped).
+-- - `outcome` (`object`): Actual condition value expected to be nonzero.
 --
 -- **See Also:**
--- `test_equal`, `test_not_equal`, `test_false`, `test_pass`, `test_fail`
+-- `test_true()`, `test_equal()`, `test_fail()`, `crash()`, `test_report()`
 public procedure assert(object name, object outcome)
 	if sequence(name) then
 		test_true(name, outcome)
@@ -454,43 +439,40 @@ public procedure assert(object name, object outcome)
 end procedure
 
 --**
--- records whether a test passes by comparing two values.
+-- Assert that `outcome` equals `0` (falsy).
+--
+-- Checks `equal(outcome, 0)` with no floating-point tolerance.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
--- - `outcome`: an object, some actual value that should be zero
---
--- **Comments:**
--- This assumes an expected value of 0. No fuzz is applied when checking whether an atom is zero
--- or not. Use `test_equal` instead in this case.
+-- - `name` (`sequence`): Descriptive test case name.
+-- - `outcome` (`object`): Actual value expected to be `0`.
 --
 -- **See Also:**
--- `test_equal`, `test_not_equal`, `test_true`, `test_pass`, `test_fail`
+-- `test_equal()`, `test_not_equal()`, `test_true()`, `test_pass()`, `test_fail()`, `test_report()`
 public procedure test_false(sequence name, object outcome)
 	record_result(equal(outcome, 0), name, 0, outcome, 1)
 end procedure
 
 --**
--- records that a test failed.
+-- Unconditionally record a failed test case.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
+-- - `name` (`sequence`): Descriptive test case name.
 --
 -- **See Also:**
--- `test_equal`, `test_not_equal`, `test_true`, `test_false`, `test_pass`
---
+-- `test_pass()`, `test_equal()`, `test_true()`, `test_false()`, `assert()`, `test_report()`
 public procedure test_fail(sequence name)
 	record_result(0, name, 1, 0, 1)
 end procedure
 
 --**
--- records that a test passed.
+-- Unconditionally record a passed test case.
 --
 -- **Parameters:**
--- - `name`: a string, the name of the test
+-- - `name` (`sequence`): Descriptive test case name.
 --
 -- **See Also:**
--- `test_equal`,  `test_not_equal`,`test_true`, `test_false`, `test_fail`
+-- `test_fail()`, `test_equal()`, `test_true()`, `test_false()`, `test_report()`
 public procedure test_pass(sequence name)
 	record_result(1, name, 1, 1, 1)
 end procedure

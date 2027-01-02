@@ -1,257 +1,153 @@
-# Euphoria Trouble-Shooting Guide
+# Troubleshooting Guide
 
-If you get stuck, here are some things you can do:
+If you run into an issue with **Euphoria MT 1.0.0**, check the quick steps
+below before filing an issue:
 
-- Type: `guru` followed by some keywords associated with your problem. For
-example, `guru declare global include`
-- Check the list of common problems (`Common Problems and Solutions`).
-- Read the relevant parts of the documentation, i.e.
-`toc|Euphoria MT 1.0.0` or `API Reference`.
-- Try running your program with trace:
-```euphoria
-with trace
-trace(1)
-```
-- [Euphoria MT GitHub Issues](https://github.com/xfox26/EuphoriaMT/issues) has a
-searchable history of bugs, discussions, and solutions.
-- Post a message on the forum.
-- Visit the Euphoria IRC channel, `irc://irc.freenode.net/#euphoria`.
+- Review the [Common Problems and Solutions](#common-problems-and-solutions) below.
+- Run `eui -batch -test -strict your_file.ex` (add `-json` for machine-readable
+  diagnostics or `-no-exerr` to skip writing `ex.err`).
+- Trace suspicious execution with `with trace` and `trace(1)` (or `trace(3)`
+  to log the last 500 statements to `ctrace.out`).
+- Check [Euphoria MT GitHub Issues](https://github.com/xfox26/EuphoriaMT/issues)
+  or search the [Euphoria MT Archive](https://archive.euphoriamt.org).
+
+---
 
 ## Common Problems and Solutions
 
-Here are some commonly reported problems and their solutions.
+### Automated Windows Runs Hang Waiting for Keypress
 
-### Console window disappeared
+*Symptom:* Running `eui.exe` or `euc.exe` in CI, scripts, or WSL2 interop hangs
+indefinitely.
 
-//I ran my program with `euiw.exe` and the console window disappeared
-before I could read the output.//
+*Solution:* Always pass **`-batch`** (and redirect stdin from `</dev/null` on
+Linux/WSL2) so Euphoria exits immediately with a non-zero exit code instead of
+showing `"Press any key and window will close ..."`. When calling Windows
+executables from WSL2, use **relative paths** rather than `/`-prefixed Linux
+paths (Windows Euphoria interprets leading `/` as a CLI switch).
 
-The console window will only appear if required, and will disappear immediately
-when your program finishes execution. Perhaps you should code something like:
+### Linking `euc` Fails on Windows with `_setjmp` / `__imp___argc`
+
+*Symptom:* Translating with `euc` on Windows fails at link time with undefined
+references to `_setjmp` and `__imp___argc`.
+
+*Solution:* Prebuilt `bin/eu.a` archives target **MSVCRT**, not **UCRT**. Switch
+to an **MSVCRT** MinGW-w64 toolchain (such as MSYS2 `mingw64` or Debian
+`gcc-mingw-w64-x86-64`) rather than MSYS2 `ucrt64` or GCC 15+ UCRT builds.
+
+### Console Window Disappeared
+
+*Symptom:* A console program launched on Windows closes before you can read the
+output.
+
+*Solution:* Run it from an existing terminal with `eui.exe` (or compile with
+`euc -con`), or pause before exit:
 
 ```euphoria
 puts(1, "\nPress Enter\n")
-if getc(0) then
-end if
+getc(0)
 ```
-at the end of your program.
 
-You may also run your console program with `eui.exe`.
+### Program Exits with No Output and No Errors
 
-### Press Enter
+*Solution:* Verify that you have a top-level call invoking your main procedure
+after its definition.
 
-//At the end of execution of my program, I see "Press Enter" and I have to hit
-the Enter key. How do I get rid of that?//
+### Routine Not Declared
 
-Call `free_console` just before your program terminates.
+*Symptom:* Calling a standard library routine or a routine from another file
+fails with `has not been declared`.
+
+*Solution:*
+1. Ensure the required file is included (e.g., `include std/graphics.e`).
+2. For your own modules, verify the symbol is declared `public`, `export`, or
+   `global` (unqualified routines remain private to their file).
+
+### Floating-Point Calculations Are Not Exact
+
+Binary floating-point cannot represent decimal fractions like `0.1` or `0.01`
+exactly (`10 * 0.1` may print `0.999999999999999`). Round display/comparison
+values with `round(x, 100)` or represent money as integer cents.
+
+### Unknown Escape Character in Windows Paths
+
+*Symptom:* `"C:\TMP\MYFILE"` fails with `unknown escape character`.
+
+*Solution:* Escape backslashes or use backtick raw strings:
 
 ```euphoria
-include dll.e
-
-free_console()
+sequence p1 = "C:\\TMP\\MYFILE"
+sequence p2 = `C:\TMP\MYFILE`
 ```
 
-### CGI Program Hangs / No Output
+### Only First Character Printed by `printf()`
 
-*My Euphoria CGI program hangs or has no output*
+*Symptom:* `printf(1, "Hello, %s!\n", mystring)` prints only `Hello, H!`.
 
-- Make sure that you are using the `-batch` parameter to `eui`. This causes
-Euphoria to not present the normal "Press any key to continue..." prompt when a
-warning or error occurs. The web server will not respond to this prompt and your
-application will hang waiting for ENTER to be pressed.
-- Use the `-wf` parameter to write all warnings to a file instead of the
-console. The warnings that Euphoria will write to the console may interfere with
-the actual output of your web content.
-- Look for an ex.err file in your cgi-bin directory. Turn on
-`with trace` / `trace(3)` to see  what statements are executed (see
-`ctrace.out` in your cgi-bin). On *Windows* you should always use `eui.exe`
-to run CGI programs, or you may have problems with standard output. With
-Apache Web Server, you can have a first line in your program of:
-#!.\eui.exe to run your program using eui.exe in the current (cgi-bin)
-directory. Be careful that your first line ends with the line breaking characters
-appropriate for your platform, or the `!` won't be handled correctly. You
-must also set the execute permissions on your program correctly, and `ex.err`
-and ctrace.out must be writable by the server process or they won't be updated.
-
-### Read / Write Ports?
-
-//How do I read/write ports?//
-
-There are collections of machine-level routines from the
-[Euphoria MT Archive](https://archive.euphoriamt.org).
-
-### Program has no errors, no output
-
-*When I run my program there are no errors but nothing happens.*
-
-You probably forgot to call your main procedure. You need
-a top-level statement that comes after your main procedure to call the
-main procedure and start execution.
-
-### Routine not declared
-
-//I'm trying to call a routine documented in `library.doc`, but it keeps
-saying the routine has not been declared.//
-
-Did you remember to include the necessary `.e` file from the
-`euphoria\include` directory? If the syntax of the routine says for example,
-"`include\std\graphics.e`", then your program must have
-"`include\std\graphics.e`" (without the quotes) before the place where you
-first call the routine.
-
-### Routine not declared, my file
-
-//I have an include file with a routine in it that I want to call, but when I
-try to call the routine it says the routine has not been declared. But it
-**has** been declared.//
-
-Did you remember to define the routine as `public`, `export` or possibly
-`global`? If not, the routine is not visible outside of its own file.
-
-### After user input, left margin problem
-
-//After inputting a string from the user with `gets`, the next line that
-comes out on the screen does not start at the left margin.//
-
-Your program should output a *new-line* character e.g.
-
-```euphoria
-input = gets()
-puts(SCREEN, '\n')
-```
-
-### Floating-point calculations not exact
-
-*Why aren't my floating-point calculations coming out exact?*
-
-Intel CPU's, and most other CPU's, use binary numbers to represent
-fractions. Decimal fractions such as 0.1, 0.01 and
-similar numbers can't be represented precisely. For example, 0.1 might
-be stored internally as `0.0999999999999999` . That means that `10 * 0.1`
-might come out as `0.999999999999999`, and `floor(10 * 0.1)` might be `0`,
-not `1` as you would expect. This can be a nuisance when you are dealing
-with money calculations, but it is not a Euphoria problem. It's a
-general problem that you must face in most programming languages.
-Always remember: floating-point numbers are just an approximation
-to the "real" numbers in mathematics. Assume that any floating-point calculation
-might have a tiny bit of error in the result. Sometimes you can
-solve the problem by rounding, e.g. x = round( x, 100 ) would round
-x off to the nearest hundredth.  Storing money values as an integer
-number of pennies, rather than a fractional number of dollars
-(or similar currency) will help, but some calculations could still
-cause problems.
-
-### Number to a string?
-
-*How do I convert a number to a string?*
-
-Use `sprintf`:
-
-```euphoria
-string = eu:sprintf("%d", 10) -- string is "10"
-```
-
-or use `number`:
-
-```euphoria
-include std/locale.e as locale
-string = locale:number(10)
-         -- string is probably "10.00" if called in the U.S.
-         -- It depends on the locale preferences set on your computer.
-```
-
-Number formats according to the locale setting on your computer and
-strangely, this means to give you two decimal places whether or not
-you supply an integer value for the U.S. locale.
-
-Besides `%d`, you can also try other formats, such as
-`%x` (Hex) or `%f` (floating-point).
-
-### String to a number?
-
-*How do I convert a string to a number?*
-
-Use `value`.
-
-### Redefine my for-loop variable?
-
-*It says I'm attempting to redefine my for-loop variable.*
-
-For-loop variables are declared automatically. Apparently you already have a
-declaration with the same name earlier in your routine or your program.
-Remove that earlier declaration or change the name of your loop variable.
-
-### Unknown Escape Character
-
-//I get the message "unknown escape character" on a line where I am trying
-to specify a file name.//
-
-**Do not** say `"C:\TMP\MYFILE"`. You need to say `"C:~\~\TMP~\~\MYFILE"`
-or use back-quotes ``C:~\TMP~\MYFILE``.
-
-Backslash is used for escape characters such as `\n` or `\t`. To specify a
-single backslash in a string you need to type `~\~\`. Therefore, say
-`"C:~\~\TMP~\~\MYFILE"` instead of `"C:\TMP\MYFILE"`
-
-### Only first character in printf
-
-//I'm trying to print a string using `printf` but only the first character
-comes out.//
-
-You need to put braces around the parameters sequence to `printf`. You
-probably wrote:
-
-```euphoria
-printf(1, "Hello, %s!\n", mystring)
-```
-
-but you need:
+*Solution:* Wrap format arguments inside a sequence `{...}`:
 
 ```euphoria
 printf(1, "Hello, %s!\n", {mystring})
 ```
 
-### Only 10 significant digits during printing
+### Only 10 Significant Digits Printed
 
-//When I print numbers using `printf` or `? ->q_print` only 10 significant
-digits are displayed.//
-
-Euphoria normally only shows about 10 digits. Internally, all
-calculations are performed using at least 15 significant digits. To see
-more digits you have to use `printf`. For example,
+`printf()` / `?` default to ~10 digits even though internal values store at
+least 15 significant digits. Use an explicit precision specifier:
 
 ```euphoria
-printf(1, "%.15f", 1/3)
+printf(1, "%.15f\n", {1 / 3})
 ```
 
-This will display 15 digits.
+### "A type is expected here" in Parameter Lists
 
-### A type is expected here
-
-//It complains about my routine declaration, saying, "a type is expected
-here."//
-
-When declaring subroutine parameters, Euphoria requires you to
-provide an explicit type for each individual parameter. e.g.
+Euphoria requires an explicit type for **every** parameter in a routine
+signature:
 
 ```euphoria
-procedure foo(integer x, y)         -- WRONG
 procedure foo(integer x, integer y) -- RIGHT
+-- procedure foo(integer x, y)      -- WRONG
 ```
 
-In all other contexts it is ok to make a list:
+Variable declarations outside signatures may still share a type:
 
 ```euphoria
-atom a, b, c, d, e
+atom a, b, c, d
 ```
 
-### Expected to see...
+### Crash or Corruption When Sharing `std/map.e` Across Threads
 
-*It says: `Syntax Error - expected to see possibly 'xxx', not 'yyy'`*
+*Symptom:* Passing a `std/map.e` handle into `thread_create()`, `chan_send()`,
+or `shared_set()` fails or corrupts state.
 
-At this point in your program you have typed a variable, keyword, number or
-punctuation symbol, yyy, that does not fit syntactically with what has come
-before it. The compiler is offering you one example, xxx, of something that
-would be accepted at this point in place of yyy. Note that there may be many
-other legal (and much better) possibilities at this point than xxx, but xxx
-might at least give you a clue as to what the compiler is "thinking."
+*Solution:* `std/map.e` is **`isolated-per-thread`**. Use
+**`std/syncmap.e`** for concurrent maps, or pass plain Euphoria sequences.
+
+### Legacy `ifdef EU4_2` Branch Never Runs
+
+*Solution:* Replace `ifdef EU4_2` with `ifdef EUMT` (or `EUMT_1`, `EUMT_1_0`,
+`EUMT_1_0_0`). See [Migrating from OpenEuphoria 4.x](migration_from_oe4.md).
+
+### Redefining a `for`-Loop Variable
+
+`for`-loop index variables are declared automatically for the loop scope;
+remove any earlier declaration with the same name in the enclosing routine.
+
+### Converting Between Strings and Numbers
+
+- Number → string: `sprintf("%d", {10})` (or `std/locale.e:number()`).
+- String → number: `std/get.e:value("42")` → `{GET_SUCCESS, 42}`.
+
+### CGI Program Hangs or Emits Stray Output
+
+- Always pass `-batch` so warnings/errors never block waiting for Enter.
+- Use `-wf <file>` (or `-no-exerr` / `-json`) so warnings do not mix with HTTP
+  output.
+- Ensure `ex.err` / `ctrace.out` locations are writable by the server process.
+
+## See Also
+
+- [Debugging and Profiling](debugging.md)
+- [Native Multithreading](threading.md)
+- [Migrating from OpenEuphoria 4.x](migration_from_oe4.md)
+- [Euphoria to C Translator](translator.md)

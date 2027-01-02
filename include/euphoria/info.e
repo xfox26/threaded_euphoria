@@ -1,6 +1,20 @@
 --****
--- ## Euphoria Information
+-- # Euphoria Information
 --
+-- Runtime version, platform, architecture, copyright, startup-time, and
+-- include-path metadata for the executing Euphoria MT binary.
+--
+-- - **Namespace:** `info`
+-- - **Include:** `include euphoria/info.e`
+-- - **Thread-Safety:** Thread-safe (reads immutable build metadata captured at
+--   process startup)
+-- - **Platforms:** Linux, Windows, macOS, BSD
+--
+-- > [!NOTE]
+-- > For compile-time version checks, use `ifdef EUMT`, `EUMT_1`, `EUMT_1_0`,
+-- > or `EUMT_1_0_0`. Release builds of Euphoria MT 1.0.0 report
+-- > `version_major() = 1`, `version_minor() = 0`, `version_patch() = 0`, and
+-- > `version_tag() = "v1.0.0"`.
 
 namespace info
 
@@ -14,34 +28,37 @@ include std/machine.e
 constant version_info = machine_func(M_EU_INFO, {})
 
 --****
--- ### Build Type Constants
---
+-- ## Build Type Constants
 
 --**
--- Is this build a developmental build?
+-- `1` if this build is a development build (`version_type()` equals
+-- `"development"`), otherwise `0`.
 --
-
+-- **See Also:**
+-- `is_release`, `version_type()`
 public constant is_developmental = equal(version_info[VER_TYPE], "development")
 
 --**
--- Is this build a release build?
+-- `1` if this build is a release/non-development build, otherwise `0`.
 --
-
+-- **See Also:**
+-- `is_developmental`, `version_type()`
 public constant is_release = (is_developmental = 0)
 
 --****
--- ### Numeric Version Information
---
-
---****
--- ### Compiled Platform Information
+-- ## Compiled Platform Information
 
 --**
--- Get the platform name
+-- Return the name of the target platform this Euphoria MT binary was built for.
+--
+-- Possible values: `"Windows"`, `"Linux"`, `"OS X"`, `"FreeBSD"`, `"OpenBSD"`,
+-- `"NetBSD"`, or `"Unknown"`.
 --
 -- **Returns:**
---   A **sequence**, containing the platform name, i.e. Windows, Linux, FreeBSD or OS X.
+-- `sequence` — Platform name string.
 --
+-- **See Also:**
+-- `arch_bits()`, `platform()`
 public function platform_name()
 	ifdef WINDOWS then
 		return "Windows"
@@ -61,24 +78,31 @@ public function platform_name()
 end function
 
 --**
--- Get the native architecture word size.
+-- Return the native pointer word size as a formatted string.
 --
 -- **Returns:**
---   A **sequence** in the form of "%d-bit", where %d is the word size for the
---   architecture for which this version of euphoria was built.
+-- `sequence` — `"64-bit"` or `"32-bit"` (computed as `8 * sizeof(C_POINTER)`).
+--
+-- **See Also:**
+-- `platform_name()`, `sizeof()`
 public function arch_bits()
 	return sprintf( "%d-bit", 8 * sizeof( C_POINTER ) )
 end function
 
+--****
+-- ## Numeric Version Information
 
 --**
--- Get the version, as an integer, of the host Euphoria
+-- Return the packed integer version of the host Euphoria MT runtime.
+--
+-- Encoded as `(major * 10000) + (minor * 100) + patch`. For example,
+-- Euphoria MT `1.0.0` returns `10000`, and `1.2.3` returns `10203`.
 --
 -- **Returns:**
---   An **integer**, representing Major, Minor and Patch versions. Version
---   4.0.0 will return 40000, 4.0.1 will return 40001,
---   5.6.2 will return 50602, 5.12.24 will return 512624, etc...
+-- `integer` — Packed version number.
 --
+-- **See Also:**
+-- `version_major()`, `version_minor()`, `version_patch()`, `version_string()`
 public function version()
 	return (version_info[MAJ_VER] * 10000) +
 		(version_info[MIN_VER] * 100) + 
@@ -86,51 +110,54 @@ public function version()
 end function
 
 --**
--- Get the major version of the host Euphoria
+-- Return the major version number of the host Euphoria MT runtime.
 --
 -- **Returns:**
---   An **integer**, representing the Major version number. Version 4.0.0 will
---   return 4, version 5.6.2 will return 5, etc...
+-- `integer` — Major version (e.g. `1` for Euphoria MT `1.0.0`).
 --
+-- **See Also:**
+-- `version()`, `version_minor()`, `version_patch()`
 public function version_major()
 	return version_info[MAJ_VER]
 end function
 
 --**
--- Get the minor version of the hosting Euphoria
+-- Return the minor version number of the host Euphoria MT runtime.
 --
 -- **Returns:**
---   An **integer**, representing the Minor version number. Version 4.0.0
---   will return 0, 4.1.0 will return 1, 5.6.2 will return 6, etc...
+-- `integer` — Minor version (e.g. `0` for Euphoria MT `1.0.0`).
 --
+-- **See Also:**
+-- `version()`, `version_major()`, `version_patch()`
 public function version_minor()
 	return version_info[MIN_VER]
 end function
 
 --**
--- Get the patch version of the hosting Euphoria
+-- Return the patch version number of the host Euphoria MT runtime.
 --
 -- **Returns:**
---   An **integer**, representing the Path version number. Version 4.0.0
---   will return 0, 4.0.1 will return 1, 5.6.2 will return 2, etc...
+-- `integer` — Patch version (e.g. `0` for Euphoria MT `1.0.0`).
 --
+-- **See Also:**
+-- `version()`, `version_major()`, `version_minor()`
 public function version_patch()
 	return version_info[PAT_VER]
 end function
 
 --**
--- Get the source code node id of the hosting Euphoria
+-- Return the SCM commit hash (node ID) from which this binary was built.
 --
 -- **Parameters:**
--- - `full` - If TRUE, the full node id is returned. If FALSE
---     only the first `n` characters of the node id is returned.
---     Typically the short node id is considered unique.
--- - `n` - Maximum number of characters to return.
+-- - `full` (`integer`, default `0`): Nonzero to return the full node ID; `0` to
+--   truncate to at most `n` characters.
+-- - `n` (`integer`, default `12`): Maximum prefix length when `full` is `0`.
 --
 -- **Returns:**
---   A text **sequence**, containing the source code management systems
---   node id that globally identifies the executing Euphoria.
+-- `sequence` — SCM node identifier string.
 --
+-- **See Also:**
+-- `version_revision()`, `version_date()`, `version_string()`
 public function version_node(integer full = 0, integer n = 12)
 	if full or length(version_info[NODE]) < n then
 		return version_info[NODE]
@@ -140,30 +167,33 @@ public function version_node(integer full = 0, integer n = 12)
 end function
 
 --**
--- Get the source code revision of the hosting Euphoria
+-- Return the SCM revision number recorded when this binary was built.
 --
 -- **Returns:**
---   A text **sequence**, containing the source code management systems
---   revision number that the executing Euphoria was built from.
+-- `integer` — Revision counter from build metadata.
 --
+-- **See Also:**
+-- `version_node()`, `version_date()`, `version_string()`
 public function version_revision()
 	return version_info[REVISION]
 end function
 
 --**
--- Get the compilation date of the hosting Euphoria
+-- Return the UTC commit/build date string for this binary.
+--
+-- Returns `YYYY-MM-DD` for release builds when `full` is `0`, or
+-- `YYYY-MM-DD HH:MM:SS` for development builds or when `full` is nonzero
+-- (falling back to the raw string such as `"unknown"` if shorter than 10
+-- characters).
 --
 -- **Parameters:**
--- - `full` - Standard return value is a string formatted as `CCYY-MM-DD`. However,
---     if this is a development build or the `full` parameter is TRUE (1), then
---     the result will be formatted as `CCYY-MM-DD HH:MM:SS`.
+-- - `full` (`integer`, default `0`): Nonzero to include the time component.
 --
 -- **Returns:**
---   A text **sequence** containing the commit date of the
---   the associated SCM revision.
+-- `sequence` — UTC date (or timestamp) string.
 --
---   The date/time is UTC.
---
+-- **See Also:**
+-- `version_node()`, `version_revision()`, `version_string()`
 public function version_date(integer full = 0)
 	--
 	-- Date could be "unknown" if the version could not be determined in a very
@@ -178,39 +208,43 @@ public function version_date(integer full = 0)
 end function
 
 --****
--- ### String Version Information
---
+-- ## String Version Information
 
 --**
--- Get the type version of the hosting Euphoria
+-- Return the build type string of the host Euphoria MT runtime.
+--
+-- Per `source/version.h`, development builds return `"development"`, standard
+-- release builds (`EREL_TYPE == 1`) return `""`, and custom prerelease builds
+-- return the stringified `EREL_TYPE` value (e.g. `"alpha 1"`, `"beta 2"`).
 --
 -- **Returns:**
---   A **sequence**, representing the Type version string. Version 4.0.0 alpha 1
---   will return `alpha 1`. 4.0.0 beta 2 will return `beta 2`. 4.0.0 final,
---   or release, will return `release`.
+-- `sequence` — Build type string.
 --
+-- **See Also:**
+-- `is_developmental`, `is_release`, `version_string()`, `version_tag()`
 public function version_type()
 	return version_info[VER_TYPE]
 end function
 
 --**
--- Get a normal version string
+-- Return a formatted human-readable version string.
+--
+-- Includes the revision number and full timestamp when `full` is nonzero or
+-- when running a development build.
+--
+-- Example return values:
+-- - `"1.0.0  (abcdef123456, 2027-01-01)"` (release build, `EREL_TYPE == 1`)
+-- - `"1.0.0 development (1234:abcdef123456, 2027-01-01 12:00:00)"`
 --
 -- **Parameters:**
--- - `full` - Return full version information regardless of
---     developmental/production status.
+-- - `full` (`integer`, default `0`): Nonzero to force full revision/timestamp
+--   output even on release builds.
 --
 -- **Returns:**
---   A **#sequence**, representing the entire version information in one string.
---   The amount of detail you get depends on if this version of Euphoria has
---   been compiled as a developmental version (more detailed version information)
---   or if you have indicated TRUE for the `full` argument.
+-- `sequence` — Formatted version string.
 --
--- Example return values
--- - "4.0.0 alpha 3 (ab8e98ab3ce4,2010-11-18)"
--- - "4.0.0 release (8d8874dc9e0a, 2010-12-22)"
--- - "4.1.5 development (12332:e8d8787af7de, 2011-07-18 12:55:03)"
---
+-- **See Also:**
+-- `version_string_short()`, `version_string_long()`, `version_tag()`, `version_type()`
 public function version_string(integer full = 0)
 	if full or is_developmental then
 		return sprintf("%d.%d.%d %s (%d:%s, %s)", {
@@ -235,28 +269,31 @@ public function version_string(integer full = 0)
 end function
 
 --**
--- Get a short version string
+-- Return the short `major.minor.patch` version string.
+--
+-- Example: `"1.0.0"`.
 --
 -- **Returns:**
---   A **sequence**, representing the Major, Minor and Patch all in
---   one string.
+-- `sequence` — Version string formatted as `"%d.%d.%d"`.
 --
---   Example return values:
--- - "4.0.0"
--- - "4.0.2"
--- - "5.6.2"
---
+-- **See Also:**
+-- `version_string()`, `version_string_long()`, `version_tag()`
 public function version_string_short()
 	return sprintf("%d.%d.%d", version_info[MAJ_VER..PAT_VER])
 end function
 
 --**
--- Get the release tag string of the hosting Euphoria MT build.
+-- Return the release tag string of the host Euphoria MT build.
+--
+-- Normalizes the embedded git tag to begin with `'v'` (e.g. `"v1.0.0"`),
+-- falling back to `"v" & version_string_short()` when no tag metadata is
+-- present.
 --
 -- **Returns:**
---   A **sequence**, containing the git tag (e.g. "v1.0.0"),
---   falling back to "v" & version_string_short() when no tag metadata is present.
+-- `sequence` — Tag string such as `"v1.0.0"`.
 --
+-- **See Also:**
+-- `version_string()`, `version_string_short()`, `euphoria_copyright()`
 public function version_tag()
 	if length(version_info) >= TAG and sequence(version_info[TAG]) and length(version_info[TAG]) > 0 then
 		sequence t = version_info[TAG]
@@ -269,47 +306,43 @@ public function version_tag()
 end function
 
 --**
--- Get a long version string
+-- Return the full version string including platform name and architecture width.
+--
+-- Example: `"1.0.0 development (1234:abcdef123456, 2027-01-01 12:00:00) for Linux 64-bit"`.
 --
 -- **Parameters:**
--- - `full` - Return full version information regardless of
---     developmental/production status.
+-- - `full` (`integer`, default `0`): Nonzero to force full revision/timestamp
+--   output even on release builds.
 --
 -- **Returns:**
---   A **#sequence**, representing the entire version information in one string.
---   The amount of detail you get depends on if this version of Euphoria has
---   been compiled as a developmental version (more detailed version information)
---   or if you have indicated TRUE for the `full` argument.
+-- `sequence` — Long version string with platform and bitness.
 --
--- Example return values
--- - "4.0.0 alpha 3 (ab8e98ab3ce4,2010-11-18) for Windows 32-bit"
--- - "4.0.0 release (8d8874dc9e0a, 2010-12-22) for Linux 32-bit"
--- - "4.1.5 development (12332:e8d8787af7de, 2011-07-18 12:55:03) for OS X 64-bit"
---
+-- **See Also:**
+-- `version_string()`, `platform_name()`, `arch_bits()`
 public function version_string_long(integer full = 0)
 	return version_string(full) & " for " & platform_name() & " " & arch_bits()
 end function
 
 --****
--- ### Copyright Information
---
+-- ## Copyright Information
 
 --**
--- Get the copyright statement for Euphoria
+-- Return the product title and copyright notice for Euphoria MT.
 --
 -- **Returns:**
---   A **sequence**, containing 2 sequences: product name and copyright message
+-- `sequence` — Two-element `{product_name, copyright_text}` sequence, where
+-- `product_name` begins with `"Euphoria MT v1.0.0 (...)"`.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- sequence info = euphoria_copyright()
--- -- info = {
--- --     "Euphoria v4.0.0 alpha 3",
--- --     "Copyright (c) XYZ, ABC\n" &
--- --     "Copyright (c) ABC, DEF"
--- -- }
+-- include euphoria/info.e
+--
+-- sequence cr = euphoria_copyright()
+-- puts(1, cr[1] & "\n" & cr[2] & "\n")
 -- ```
 --
+-- **See Also:**
+-- `pcre_copyright()`, `all_copyrights()`, `version_tag()`
 public function euphoria_copyright()
 	return {
 		"Euphoria MT " & version_tag() & " (" & version_string_long() & ")",
@@ -363,67 +396,62 @@ public function all_copyrights()
 end function
 
 --****
--- ### Timing Information
---
+-- ## Timing Information
 
 --**
--- Euphoria start time.
+-- Return the timestamp recorded when the Euphoria MT runtime started.
 --
--- This time represents the time Euphoria itself started. This
--- time is recorded before any of the users code is opened, parsed
--- or executed. It can provide accurate timing information as to
--- how long it takes for your application to go from start time
--- to usable time.
+-- Captured before the entry script is opened, parsed, or executed, making it
+-- useful for measuring total startup-to-ready elapsed time.
 --
 -- **Returns:**
---   An **atom** representing the start time of Euphoria itself
+-- `atom` — Runtime start time (same epoch basis as `time()`).
 --
+-- **See Also:**
+-- `time()`
 public function start_time()
 	return version_info[START_TIME]
 end function
 
 --****
--- ### Configure Information
---
+-- ## Configuration Information
 
---****
--- <built-in> function include_paths(integer convert)
+--**
+-- Return the list of include search paths in the order they are searched.
 --
--- Returns the list of include paths, in the order in which they are searched
+-- The search order is:
+-- 1. Current directory / directory of the including file (for relative includes)
+-- 2. Paths configured in `eu.cfg`
+-- 3. Paths supplied via `-i` command-line switches
+-- 4. Directories listed in the `EUINC` environment variable
+-- 5. Default installation include path (legacy `EUDIR` fallback when set)
+--
+-- On Windows, paths containing accented characters may not yet be validated
+-- for OEM code-page conversion. Passing a nonzero `convert` appends those
+-- converted entries at the end of the returned list.
 --
 -- **Parameters:**
--- - `convert`: an integer, nonzero to include converted path entries
---    that were not validated yet.
+-- - `convert` (`integer`): Nonzero to append unvalidated OEM-converted path
+--   entries on Windows; ignored on Unix.
 --
 -- **Returns:**
--- 	A **sequence**, of strings, each holding a fully qualified include path.
+-- `sequence` — Sequence of include directory path strings in search order.
 --
--- **Comments:**
+-- > [!NOTE]
+-- > Relative include paths are resolved relative to the file containing the
+-- > `include` statement before falling back to `include_paths()`.
 --
--- `convert` is checked only under *Windows*. If a path has accented characters in it, then
--- it may or may not be valid to convert those to the OEM code page. Setting `convert` to a nonzero value
--- will force conversion for path entries that have accents and which have not been checked to be valid yet.
--- The extra entries, if any, are returned at the end of the returned sequence.
---
--- The paths are ordered in the order they are searched:
--- - current directory
--- - configuration file,
--- - command line switches,
--- - EUINC
--- - a default based on EUDIR.
---
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- sequence s = include_paths(0)
--- -- s might contain
--- {
---   "/usr/euphoria/tests",
---   "/usr/euphoria/include",
---   "./include",
---   "../include"
--- }
+-- -- s might contain:
+-- -- {
+-- --     "/usr/local/share/euphoria/include",
+-- --     "./include",
+-- --     "../include"
+-- -- }
 -- ```
 --
 -- **See Also:**
--- `eu.cfg`, `include`, `option_switches`
---
+-- `option_switches()`, `euphoria/keywords.e`
+-- <built-in> function include_paths(integer convert)

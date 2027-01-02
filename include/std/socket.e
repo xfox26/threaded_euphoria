@@ -1,12 +1,31 @@
 --****
--- ## Core Sockets (Deprecated)
+-- # Core Sockets (Deprecated)
 --
--- @deprecated@ Use `std/net/socket.e` (`namespace socket`) for new code.
--- `std/socket.e` is kept solely for backwards compatibility with legacy
--- OpenEuphoria 4.1 code (for example, `set_option()` returns `optval` instead
--- of `OK`, and `receive_from()` returns ports in network byte order).
+-- Legacy TCP/UDP socket library kept solely for backwards compatibility with
+-- OpenEuphoria 4.1 code.
 --
+-- - **Namespace:** `sockets`
+-- - **Include:** `include std/socket.e`
+-- - **Thread-Safety:** Deprecated (use `std/net/socket.e` instead)
+-- - **Platforms:** Linux, Windows, macOS, BSD
 --
+-- > [!WARNING]
+-- > **DEPRECATED — Use `std/net/socket.e` (`namespace socket`) for all new code.**
+-- >
+-- > `std/net/socket.e` fixes three critical issues present in this legacy module:
+-- > 1. **`sockaddr_in` heap UAF / double-free fix:** Legacy `std/socket.e`
+-- >    heap-allocates `sockaddr_in` and attaches a `delete_routine()`, creating
+-- >    use-after-free and double-free hazards across OS threads. `std/net/socket.e`
+-- >    uses `{ fd, 0 }` handles with stack-local addresses in `connect()` / `bind()`.
+-- > 2. **`receive_from()` byte-order fix:** Legacy `receive_from()` returns
+-- >    `client_port` in **network byte order**; `std/net/socket.e` returns it in
+-- >    **host byte order**.
+-- > 3. **`set_option()` return-code fix:** Legacy `set_option()` returns `optval`
+-- >    on success (not `OK`/`0`); `std/net/socket.e` consistently returns `OK` (`0`)
+-- >    on success or a negative `ERR_*` code on failure.
+-- >
+-- > `std/net/socket.e` also adds IPv4 multicast helpers, `local_address()`,
+-- > `send_all()`, `recv_exact()`, and `recv_until()`.
 
 namespace sockets
 
@@ -55,7 +74,6 @@ end function
 
 --**
 -- No error occurred.
-
 public constant OK = 0
 
 --**
@@ -66,207 +84,167 @@ public constant OK = 0
 --
 -- May occur on a Unix Domain Socket when the socket directory or file could not be
 -- accessed due to security.
-
 public constant ERR_ACCESS = -1
 
 --**
 -- Address is already in use.
-
 public constant ERR_ADDRINUSE = -2
 
 --**
 -- The specified address is not a valid local IP address on this computer.
-
 public constant ERR_ADDRNOTAVAIL = -3
 
 --**
 -- Address family not supported by the protocol family.
-
 public constant ERR_AFNOSUPPORT = -4
 
 --**
 -- Kernel resources to complete the request are temporarly unavailable.
-
 public constant ERR_AGAIN = -5
 
 --**
 -- Operation is already in progress.
-
 public constant ERR_ALREADY = -6
 
 --**
 -- Software has caused a connection to be aborted.
-
 public constant ERR_CONNABORTED = -7
 
 --**
 -- Connection was refused.
-
 public constant ERR_CONNREFUSED = -8
 
 --**
 -- An incomming connection was supplied however it was terminated by the remote peer.
-
 public constant ERR_CONNRESET           = -9
 
 --**
 -- Destination address required.
-
 public constant ERR_DESTADDRREQ = -10
 
 --**
 -- Address creation has failed internally.
-
 public constant ERR_FAULT = -11
 
 --**
 -- No route to the host specified could be found.
-
 public constant ERR_HOSTUNREACH = -12
 
 --**
 -- A blocking call is inprogress.
-
 public constant ERR_INPROGRESS = -13
 
 --**
 -- A blocking call was cancelled or interrupted.
-
 public constant ERR_INTR = -14
 
 --**
 -- An invalid sequence of command calls were made, for instance trying to `accept`
 -- before an actual `listen` was called.
-
 public constant ERR_INVAL = -15
 
 --**
 -- An I/O error occurred while making the directory entry or allocating the
 -- inode. (Unix Domain Socket).
-
 public constant ERR_IO = -16
 
 --**
 -- Socket is already connected.
-
 public constant ERR_ISCONN = -17
 
 --**
 -- An empty pathname was specified. (Unix Domain Socket).
-
 public constant ERR_ISDIR = -18
 
 --**
 -- Too many symbolic links were encountered. (Unix Domain Socket).
-
 public constant ERR_LOOP = -19
 
 --**
 -- The queue is not empty upon routine call.
-
 public constant ERR_MFILE = -20
 
 --**
 -- Message is too long for buffer size. This would indicate an internal error to
 -- Euphoria as Euphoria sets a dynamic buffer size.
-
 public constant ERR_MSGSIZE = -21
 
 --**
 -- Component of the path name exceeded 255 characters or the entire path
 -- exceeded 1023 characters. (Unix Domain Socket).
-
 public constant ERR_NAMETOOLONG = -22
 
 --**
 -- The network subsystem is down or has failed
-
 public constant ERR_NETDOWN = -23
 
 --**
 -- Network has dropped it's connection on reset.
-
 public constant ERR_NETRESET = -24
 
 --**
 -- Network is unreachable.
-
 public constant ERR_NETUNREACH = -25
 
 --**
 -- Not a file. (Unix Domain Sockets).
-
 public constant ERR_NFILE = -26
 
 --**
 -- No buffer space is available.
-
 public constant ERR_NOBUFS = -27
 
 --**
 -- Named socket does not exist. (Unix Domain Socket).
-
 public constant ERR_NOENT = -28
 
 --**
 -- Socket is not connected.
-
 public constant ERR_NOTCONN = -29
 
 --**
 -- Component of the path prefix is not a directory. (Unix Domain Socket).
-
 public constant ERR_NOTDIR = -30
 
 --**
 -- Socket system is not initialized (Windows only)
-
 public constant ERR_NOTINITIALISED = -31
 
 --**
 -- The descriptor is not a socket.
-
 public constant ERR_NOTSOCK = -32
 
 --**
 -- Operation is not supported on this type of socket.
-
 public constant ERR_OPNOTSUPP = -33
 
 --**
 -- Protocol not supported.
-
 public constant ERR_PROTONOSUPPORT = -34
 
 --**
 -- Protocol is the wrong type for the socket.
-
 public constant ERR_PROTOTYPE = -35
 
 --**
 -- The name would reside on a read-only file system. (Unix Domain Socket).
-
 public constant ERR_ROFS = -36
 
 --**
 -- The socket has been shutdown. Possibly a send/receive call after a shutdown took
 -- place.
-
 public constant ERR_SHUTDOWN = -37
 
 --**
 -- Socket type is not supported.
-
 public constant ERR_SOCKTNOSUPPORT = -38
 
 --**
 -- Connection has timed out.
-
 public constant ERR_TIMEDOUT = -39
 
 --**
 -- The operation would block on a socket marked as non-blocking.
-
 public constant ERR_WOULDBLOCK = -40
 
 --****
@@ -383,45 +361,35 @@ public constant
 	SOCK_SEQPACKET = sockinfo[ESOCK_SEQPACKET]
 
 --****
--- ### Select Accessor Constants
+-- ## Select Accessor Constants
 --
--- Use with the result of `select`.
---
+-- Use with the result of `select()`.
 
+--**
+-- Field indices into each entry returned by `select()`.
 public enum
---**
--- The socket
+	--** The socket handle.
 	SELECT_SOCKET,
-
---**
--- Boolean (1/0) value indicating the readability.
+	--** Boolean (`1`/`0`) value indicating readability.
 	SELECT_IS_READABLE,
-
---**
--- Boolean (1/0) value indicating the writeability.
+	--** Boolean (`1`/`0`) value indicating writability.
 	SELECT_IS_WRITABLE,
-
---**
--- Boolean (1/0) value indicating the error state.
+	--** Boolean (`1`/`0`) value indicating error state.
 	SELECT_IS_ERROR
 
 --****
--- ### Shutdown Options
+-- ## Shutdown Options
 --
--- Pass one of the following to the `method` parameter of `shutdown`.
---
+-- Pass one of the following to the `method` parameter of `shutdown()`.
 
+--**
+-- Shutdown mode constants for `shutdown()`.
 public constant
---**
--- Shutdown the send operations.
+	--** Shutdown the send operations.
 	SD_SEND = 0,
-
---**
--- Shutdown the receive operations.
+	--** Shutdown the receive operations.
 	SD_RECEIVE = 1,
-
---**
--- Shutdown both send and receive operations.
+	--** Shutdown both send and receive operations.
 	SD_BOTH = 2
 
 constant
@@ -839,23 +807,14 @@ end function
 -- - `timeout`: maximum time to wait to determine a sockets status, seconds part
 -- - `timeout_micro`: maximum time to wait to determine a sockets status, microsecond part
 --
--- **Returns:**
---   A **sequence**, of the same size of all unique sockets containing
---   `{ socket, read_status, write_status, error_status }` for each socket passed
---  2 to the function.
---   Note that the sockets returned are not guaranteed to be in any particular order.
+--**
+-- Returns:
+--   `sequence` — One `{ socket, read_status, write_status, error_status }` entry
+--   per unique socket passed to the function (not guaranteed to be in input order).
 --
 -- **Comments:**
--- Using select, you can check to see if a socket has data waiting and
--- is read to be read, if a socket can be written to and if a socket has
--- an error status.
---
--- `select` allows for fine-grained control over your sockets; it allows you
--- to specify that a given socket only be checked for reading or for only
--- reading and writing, etc.
---
-
-
+-- Using `select()`, you can check whether a socket is readable, writable, or in
+-- an error state.
 public function select(object sockets_read, object sockets_write,
 		object sockets_err, integer timeout=0,
 		integer timeout_micro=0)
@@ -925,56 +884,44 @@ public function receive(socket sock, atom flags=0)
 end function
 
 --**
--- gets options for a socket.
+-- Gets options for a socket.
 --
 -- **Parameters:**
--- - `sock`: the socket
--- - `level`: an integer, the option level
--- - `optname`: requested option (See `Socket Options`)
+-- - `sock` (`socket`): The socket handle.
+-- - `level` (`integer`): Option level (usually `SOL_SOCKET`).
+-- - `optname` (`integer`): Requested option (see `Socket Options`).
 --
 -- **Returns:**
---   An **object**, either:
--- - On error, {"ERROR",error_code}.
--- - On success, either an atom or a sequence containing the option value, depending on the option.
---
--- **Comments:**
---   Primarily for use in multicast or more advanced socket
---   applications.  `Level` is the option level, and `option_name` is the
---   option for which values are being sought. `Level` is usually
---   `SOL_SOCKET`.
---
--- **Returns:**
---   An **atom**, On error, an atom indicating the error code.\\
---  A **sequence** or **atom**,   On success, either an atom or
---   a sequence containing the option value.
+-- `object` — On success, an atom or sequence containing the option value; on
+-- error, a negative `ERR_*` integer error code (or `{"ERROR", error_code}` on
+-- legacy backend paths).
 --
 -- **See Also:**
---   `get_option`
---
+-- `set_option()`, `std/net/socket.e`
 public function get_option(socket sock, integer level, integer optname)
 	return machine_func(M_SOCK_GETSOCKOPT, { sock, level, optname })
 end function
 
 --**
--- sets options for a socket.
+-- Sets options for a socket.
 --
 -- **Parameters:**
--- - `sock`: an atom, the socket id
--- - `level`: an integer, the option level
--- - `optname`: requested option (See `Socket Options`)
--- - `val`: an object, the new value for the option
+-- - `sock` (`socket`): The socket handle.
+-- - `level` (`integer`): Option level (usually `SOL_SOCKET`).
+-- - `optname` (`integer`): Requested option (see `Socket Options`).
+-- - `val` (`object`): New integer value for the option.
 --
 -- **Returns:**
---   An **integer**, 0 on success, -1 on error.
+-- `integer` — On success, returns **`val`** (NOT `0`/`OK`!); on failure, returns
+-- a negative `ERR_*` code.
 --
--- **Comments:**
---   Primarily for use in multicast or more advanced socket
---   applications.  `Level` is the option level, and `option_name` is the
---   option for which values are being set.  `Level` is usually
---   `SOL_SOCKET`.
+-- > [!WARNING]
+-- > Legacy quirk: `std/socket.e`'s `set_option()` returns `val` on success
+-- > instead of `OK` (`0`). Prefer `std/net/socket.e`, which normalizes success
+-- > to `OK` (`0`).
 --
 -- **See Also:**
---   `get_option`
+-- `get_option()`, `std/net/socket.e`
 public function set_option(socket sock, integer level, integer optname, object val)
 	return machine_func(M_SOCK_SETSOCKOPT, { sock, level, optname, val })
 end function
@@ -1067,24 +1014,17 @@ public function listen(socket sock, integer backlog)
 end function
 
 --**
--- produces a new socket for an incoming connection.
+-- Accept an incoming connection on a listening stream socket.
 --
 -- **Parameters:**
--- - `sock`: the server socket
+-- - `sock` (`socket`): The listening server socket.
 --
 -- **Returns:**
---   An **atom**, on error\\
---  A **sequence**,
---   `{socket client, sequence client_ip_address}`
---   on success.
+-- `object` — `{ client_socket, client_ip_address }` on success, or an `atom`
+-- error code on failure.
 --
--- **Comments:**
---   Using this function allows communication to occur on a
---   "side channel" while the main server socket remains available
---   for new connections.
---
---   `accept` must be called after `bind` and `listen`.
---
+-- **See Also:**
+-- `bind()`, `listen()`, `close()`, `std/net/socket.e`
 public function accept(socket sock)
 	return machine_func(M_SOCK_ACCEPT, { sock })
 end function
@@ -1094,22 +1034,20 @@ end function
 --
 
 --**
--- sends a UDP packet to a given socket.
+-- Send a UDP datagram to `address` (optionally with `:PORT` or separate `port`).
 --
 -- **Parameters:**
--- - `sock`: the server socket
--- - `data`: the data to be sent
--- - `ip`: the ip where the data is to be sent to (ip:port)
---     is acceptable
--- - `port`: the port where the data is to be sent on (if not supplied with the ip)
--- - `flags`: flags (see `Send Flags`)
+-- - `sock` (`socket`): Socket handle.
+-- - `data` (`sequence`): Payload bytes to send.
+-- - `address` (`sequence`): Destination IP address (optionally `ip:port`).
+-- - `port` (`integer`, default `-1`): Destination port if not supplied in `address`.
+-- - `flags` (`atom`, default `0`): Flags (see `Send Flags`).
 --
 -- **Returns:**
---   An `integer` status code.
+-- `integer` — Bytes sent or negative error code.
 --
 -- **See Also:**
---   `receive_from`
---
+-- `receive_from()`, `std/net/socket.e`
 public function send_to(socket sock, sequence data, sequence address, integer port=-1,
     	atom flags=0)
 	object sock_data = common:parse_ip_address(address, port)
@@ -1118,18 +1056,21 @@ public function send_to(socket sock, sequence data, sequence address, integer po
 end function
 
 --**
--- receives a UDP packet from a given socket.
+-- Receive a UDP datagram from a socket.
 --
 -- **Parameters:**
--- - `sock`: the server socket
--- - `flags`: flags (see `Send Flags`)
+-- - `sock` (`socket`): Socket handle.
+-- - `flags` (`atom`, default `0`): Flags (see `Send Flags`).
 --
 -- **Returns:**
---   A `sequence` containing { client_ip, client_port, data } or an `atom` error code.
+-- `object` — `{ client_ip, client_port, data }` on success, or an `atom` error code.
+--
+-- > [!WARNING]
+-- > Legacy quirk: `client_port` is returned in **network byte order** (big-endian)!
+-- > Use `std/net/socket.e`'s `receive_from()` for **host byte order**.
 --
 -- **See Also:**
---   `send_to`
---
+-- `send_to()`, `std/net/socket.e`
 public function receive_from(socket sock, atom flags=0)
     return machine_func(M_SOCK_RECVFROM, { sock, flags })
 end function
@@ -1138,71 +1079,66 @@ end function
 -- ### Information
 
 --**
--- gets service information by name.
+-- Look up service information by name (`getservbyname()`).
 --
 -- **Parameters:**
--- - `name`: service name.
--- - `protocol`: protocol. Default is not to search by protocol.
+-- - `name` (`sequence`): Service name.
+-- - `protocol` (`object`, default `0`): Optional protocol filter.
 --
 -- **Returns:**
---   A **sequence**, containing `{ official protocol name, protocol, port number }` or
---   an atom indicating the error code.
+-- `object` — `{ official_name, protocol, port }` or an error atom.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- object result = getservbyname("http")
+-- object result = service_by_name("http")
 -- -- result = { "http", "tcp", 80 }
 -- ```
 --
 -- **See Also:**
---   `service_by_port`
+-- `service_by_port()`, `std/net/socket.e`
 public function service_by_name(sequence name, object protocol=0)
 	return machine_func(M_SOCK_GETSERVBYNAME, { name, protocol })
 end function
 
 --**
--- gets service information by port number.
+-- Look up service information by port number (`getservbyport()`).
 --
 -- **Parameters:**
--- - `port`: port number.
--- - `protocol`: protocol. Default is not to search by protocol.
+-- - `port` (`integer`): Port number.
+-- - `protocol` (`object`, default `0`): Optional protocol filter.
 --
 -- **Returns:**
---   A **sequence**, containing `{ official protocol name, protocol, port number }` or
---   an atom indicating the error code.
+-- `object` — `{ official_name, protocol, port }` or an error atom.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
--- object result = getservbyport(80)
+-- object result = service_by_port(80)
 -- -- result = { "http", "tcp", 80 }
 -- ```
 --
 -- **See Also:**
---   `service_by_name`
+-- `service_by_name()`, `std/net/socket.e`
 public function service_by_port(integer port, object protocol=0)
 	return machine_func(M_SOCK_GETSERVBYPORT, { port, protocol })
 end function
 
 --**
--- gets constant definitions from the backend.
+-- Get OS-specific constant tables from the socket backend.
 --
 -- **Parameters:**
--- - `type`: The type of information requested.
+-- - `Type` (`integer`): Constant table selector (`ESOCK_TYPE_AF`,
+--   `ESOCK_TYPE_TYPE`, or `ESOCK_TYPE_OPTION`).
 --
 -- **Returns:**
---   A **sequence**, containing the list of definitions from the backend.
---   The resulting list can be indexed into using the Euphoria constants.
---   Or an atom indicating an error.
+-- `object` — A sequence indexed by the `EAF_*`/`ESOCK_*` constants, or an error atom.
 --
--- **Example 1:**
+-- **Example:**
 -- ```euphoria
 -- object result = info(ESOCK_TYPE_AF)
--- -- result = { AF_UNIX, AF_INET, AF_INET6, AF_APPLETALK, AF_BTH, AF_UNSPEC }
 -- ```
 --
 -- **See Also:**
--- `Socket Options`, `Socket Backend Constants`,
--- `Socket Type Euphoria Constants`
+-- `ESOCK_TYPE_AF`, `ESOCK_TYPE_TYPE`, `ESOCK_TYPE_OPTION`, `std/net/socket.e`
 public function info(integer Type)
 	return machine_func(M_SOCK_INFO, Type)
 end function

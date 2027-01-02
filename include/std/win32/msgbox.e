@@ -1,7 +1,27 @@
 --****
--- ## Windows Message Box
+-- # Windows Message Box
 --
+-- Thin Win32 wrapper around `user32.dll`'s `MessageBoxA` API for displaying
+-- modal dialog boxes with a title, message text, icon, and push buttons.
 --
+-- - **Namespace:** `msgbox`
+-- - **Include:** `include std/win32/msgbox.e`
+-- - **Thread-Safety:** Single-thread (GUI modal dialog wrapper; Win32 UI calls
+--   belong on the application's UI thread)
+-- - **Platforms:** Windows only (`ifdef WINDOWS`)
+--
+-- > [!WARNING]
+-- > **Windows-only & blocking modal UI:**
+-- > - The `user32.dll` bindings are loaded inside `ifdef WINDOWS`. On Linux,
+-- >   macOS, or BSD, calling `message_box()` fails because `msgbox_id` and
+-- >   `get_active_id` are never initialized.
+-- > - `message_box()` blocks until a user clicks a button. Never invoke it in
+-- >   headless CI, automated scripts, or non-interactive shells — passing
+-- >   `-batch` to `eui.exe` suppresses Euphoria's own exit prompt, **not**
+-- >   Win32 modal dialogs.
+--
+-- > [!TIP]
+-- > For cross-platform modern GUIs, see the **`eu-lvgl`** Bundle extension.
 
 namespace msgbox
 
@@ -11,66 +31,72 @@ include std/machine.e
 without warning
 
 --****
--- ### Style Constants
+-- ## Style Constants
 --
--- Possible style values for message_box() style sequence
---
+-- Bitflag values passed individually or combined (in a sequence OR'd together)
+-- as the `style` argument to `message_box()`.
 
 public constant
-	--** Abort, Retry, Ignore
+	--** Buttons: Abort, Retry, Ignore.
 	MB_ABORTRETRYIGNORE = #02,
-	--** User must respond before doing something else
-	MB_APPLMODAL = #00,               
+	--** Application-modal: user must respond before interacting with the owning window.
+	MB_APPLMODAL = #00,
+	--** Display the dialog on the default interactive desktop (for services).
 	MB_DEFAULT_DESKTOP_ONLY = #20000,
-	--** First button is default button
+	--** First button is the default button.
 	MB_DEFBUTTON1 = #00,
-	--** Second button is default button
+	--** Second button is the default button.
 	MB_DEFBUTTON2 = #100,
-	--** Third button is default button
+	--** Third button is the default button.
 	MB_DEFBUTTON3 = #200,
-	--** Fourth button is default button
+	--** Fourth button is the default button.
 	MB_DEFBUTTON4 = #300,
-	--** Windows 95: Help button generates help event
-	MB_HELP = #4000,                  
+	--** Add a Help button that generates a `WM_HELP` event.
+	MB_HELP = #4000,
+	--** Information icon (lowercase `i` in a circle; alias of `MB_ICONINFORMATION`).
 	MB_ICONASTERISK = #40,
+	--** Error / stop icon (alias of `MB_ICONHAND`).
 	MB_ICONERROR = #10,
-	--** Exclamation-point appears in the box
+	--** Exclamation-point warning icon.
 	MB_ICONEXCLAMATION = #30,
-	--** A hand appears
+	--** Error / hand icon (same value as `MB_ICONERROR`).
 	MB_ICONHAND = MB_ICONERROR,
-	--** Lowercase letter i in a circle appears
+	--** Information icon (lowercase `i` in a circle).
 	MB_ICONINFORMATION = MB_ICONASTERISK,
-	--** A question-mark icon appears
-	MB_ICONQUESTION = #20,            
+	--** Question-mark icon.
+	MB_ICONQUESTION = #20,
+	--** Error / stop icon (alias of `MB_ICONHAND`).
 	MB_ICONSTOP = MB_ICONHAND,
+	--** Warning exclamation icon (alias of `MB_ICONEXCLAMATION`).
 	MB_ICONWARNING = MB_ICONEXCLAMATION,
-	--** Message box contains one push button: OK
+	--** One push button: OK.
 	MB_OK = #00,
-	--** Message box contains OK and Cancel
+	--** Two push buttons: OK and Cancel.
 	MB_OKCANCEL = #01,
-	--** Message box contains Retry and Cancel
+	--** Two push buttons: Retry and Cancel.
 	MB_RETRYCANCEL = #05,
-	--** Windows 95: The text is right-justified
+	--** Right-justify the message text.
 	MB_RIGHT = #80000,
-	--** Windows 95: For Hebrew and Arabic systems
+	--** Use right-to-left reading order (for Hebrew and Arabic locales).
 	MB_RTLREADING = #100000,
-	--** Windows NT: The caller is a service
+	--** Display from a background service even when no user is logged on.
 	MB_SERVICE_NOTIFICATION = #40000,
-	--** Message box becomes the foreground window
+	--** Bring the message box to the foreground.
 	MB_SETFOREGROUND = #10000,
-	--** All applications suspended until user responds
+	--** System-modal: stays on top until dismissed.
 	MB_SYSTEMMODAL  = #1000,
-	--** Similar to MB_APPLMODAL
+	--** Task-modal: blocks all top-level windows belonging to the current thread.
 	MB_TASKMODAL = #2000,
-	--** Message box contains Yes and No
+	--** Two push buttons: Yes and No.
 	MB_YESNO = #04,
-	--** Message box contains Yes, No, and Cancel
-	MB_YESNOCANCEL = #03              
+	--** Three push buttons: Yes, No, and Cancel.
+	MB_YESNOCANCEL = #03
 
 --****
--- ### Return Value Constants
+-- ## Return Value Constants
 --
--- possible values returned by MessageBox(). 0 means failure
+-- Values returned by `message_box()` identifying the button clicked (`0` means
+-- failure).
 
 public constant
 	--** Abort button was selected.
@@ -86,7 +112,7 @@ public constant
 	--** Retry button was selected.
 	IDRETRY = 4,
 	--** Yes button was selected.
-	IDYES = 6     
+	IDYES = 6
 
 atom lib
 integer msgbox_id, get_active_id
@@ -108,24 +134,43 @@ ifdef WINDOWS then
 end ifdef
 
 --****
--- ### Routines
---
+-- ## Routines
 
 --**
--- Displays a window with a title, message, buttons and an icon, usually known as a message box.
+-- Display a modal Win32 message box with a message, title, buttons, and icon.
+--
+-- If `style` is a sequence of `MB_*` constants, its elements are bitwise OR'd
+-- together automatically.
 --
 -- **Parameters:**
--- - `text`: a sequence, the message to be displayed
--- - `title`: a sequence, the title the box should have
--- - `style`: an object which defines which,icon should be displayed, if any, and which buttons will be presented.
+-- - `text` (`sequence`): Message text displayed inside the dialog body.
+-- - `title` (`sequence`): Title bar caption.
+-- - `style` (`object`): A single `MB_*` constant or a sequence of `MB_*`
+--   constants defining buttons, icon, and modality.
 --
 -- **Returns:**
---   An **integer**, the button which was clicked to close the message box, or 0 on failure.
+-- `integer` — One of `IDABORT`, `IDCANCEL`, `IDIGNORE`, `IDNO`, `IDOK`,
+-- `IDRETRY`, or `IDYES` indicating which button was clicked, or `0` on failure.
 --
--- **Comments:**
---   See `Style Constants` above for a complete list of possible values for `style` and
---   `Return Value Constants` for the returned value. If `style` is a sequence, its elements will be
---   or'ed together.
+-- > [!WARNING]
+-- > Windows-only and **blocking**: waits for user input and uses ANSI
+-- > `MessageBoxA`. Guard calls with `ifdef WINDOWS` and do not invoke in
+-- > headless or `-batch` automated runs.
+--
+-- **Example:**
+-- ```euphoria
+-- ifdef WINDOWS then
+--     include std/win32/msgbox.e
+--     integer ans = message_box("Continue?", "Confirm",
+--         {MB_YESNO, MB_ICONQUESTION})
+--     if ans = IDYES then
+--         -- proceed
+--     end if
+-- end ifdef
+-- ```
+--
+-- **See Also:**
+-- `MB_OK`, `MB_YESNO`, `MB_ICONINFORMATION`, `IDOK`, `IDYES`, `std/win32/sounds.e`
 public function message_box(sequence text, sequence title, object style)
 	integer or_style
 	atom text_ptr, title_ptr, ret

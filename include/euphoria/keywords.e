@@ -1,20 +1,36 @@
 --****
--- ## Keyword Data
+-- # Keyword Data
 --
--- Keywords and routines built in to Euphoria, plus separate lists of
--- Euphoria MT standard library concurrency routines and constants.
+-- Read-only lists of Euphoria language keywords, built-in routines, and
+-- Euphoria MT standard library concurrency routines and constants for syntax
+-- highlighters, editors, linters, and code-generation tools.
 --
+-- - **Namespace:** `keywords`
+-- - **Include:** `include euphoria/keywords.e`
+-- - **Thread-Safety:** Thread-safe (immutable constant sequences)
+-- - **Platforms:** Linux, Windows, macOS, BSD
 --
+-- > [!TIP]
+-- > In Euphoria MT 1.0.0, external tools and syntax highlighters can also run
+-- > `eui --dump-builtins` to export a machine-readable JSON catalog (including
+-- > `"product": "Euphoria MT"`, keywords, and built-in signatures) directly
+-- > from the interpreter binary.
+--
+-- > [!NOTE]
+-- > Used internally by `euphoria/tokenize.e` and `euphoria/syncolor.e`. For full
+-- > IDE integration (hover docs, completion, diagnostics, semantic tokens), see
+-- > **`eumt-lsp`**.
 
 namespace keywords
 
 --****
--- ### Constants
---
+-- ## Constants
 
 --**
--- Sequence of Euphoria keywords
-
+-- Sequence of all Euphoria language keyword strings.
+--
+-- **See Also:**
+-- `builtins`, `euphoria/tokenize.e`, `euphoria/syncolor.e`
 public constant keywords = {
 	"and",
 	"as",
@@ -65,8 +81,15 @@ public constant keywords = {
 }
 
 --**
--- Sequence of Euphoria's built-in function names (matches source/keylist.e)
-
+-- Sequence of Euphoria built-in routine and type names (mirrors
+-- `source/keylist.e`).
+--
+-- > [!TIP]
+-- > Prefer `eui --dump-builtins` when external tooling needs exact parameter
+-- > signatures or machine-readable JSON metadata.
+--
+-- **See Also:**
+-- `keywords`, `thread_routines`, `euphoria/tokenize.e`
 public constant builtins = {
 	"?",
 	"abort",
@@ -172,9 +195,11 @@ public constant builtins = {
 }
 
 --**
--- Sequence of Euphoria MT standard library concurrency routines
--- (from std/thread.e, std/try.e, std/parallel.e, and std/process.e)
-
+-- Sequence of Euphoria MT standard library concurrency routine names (from
+-- `std/thread.e`, `std/try.e`, `std/parallel.e`, and `std/process.e`).
+--
+-- **See Also:**
+-- `thread_constants`, `std/thread.e`, `std/parallel.e`, `std/try.e`, `std/process.e`
 public constant thread_routines = {
 	"cancel_chan",
 	"cancel_create",
@@ -251,9 +276,11 @@ public constant thread_routines = {
 }
 
 --**
--- Sequence of Euphoria MT standard library concurrency constants
--- (from std/thread.e, std/try.e, and std/process.e)
-
+-- Sequence of Euphoria MT standard library concurrency constant names (from
+-- `std/thread.e`, `std/try.e`, and `std/process.e`).
+--
+-- **See Also:**
+-- `thread_routines`, `std/thread.e`, `std/try.e`, `std/process.e`
 public constant thread_constants = {
 	"CHAN_CLOSED",
 	"CHAN_EMPTY",

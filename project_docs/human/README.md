@@ -33,3 +33,4 @@ A documentação do fork é mantida em `project_docs/` (separada de `docs/`, que
 
 ### Configuração Global Permanente
 - **[AGENTS.md](../../AGENTS.md)** (com symlinks `GEMINI.md` e `CLAUDE.md`) — Regras permanentes do projeto carregadas automaticamente por agentes de IA.
+- **[EUMT_LSP_DOCS_HANDOFF.md](../EUMT_LSP_DOCS_HANDOFF.md)** — Instruções priorizadas de integração e melhorias de documentação para o repositório `eumt-lsp`.

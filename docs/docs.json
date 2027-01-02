@@ -60,7 +60,8 @@
         { "id": "eucoverage", "title": "Code Coverage (eucoverage)", "source": "docs/tools/eucoverage.md", "pdf": true },
         { "id": "eudis", "title": "Disassembler (eudis)", "source": "docs/tools/eudis.md", "pdf": true },
         { "id": "eudist", "title": "Distribution Helper (eudist)", "source": "docs/tools/eudist.md", "pdf": true },
-        { "id": "docs_generator", "title": "Documentation Generator", "source": "docs/tools/docs_generator.md", "pdf": true }
+        { "id": "docs_generator", "title": "Documentation Generator", "source": "docs/tools/docs_generator.md", "pdf": true },
+        { "id": "doc_style_guide", "title": "Documentation Style Guide", "source": "docs/DOC_STYLE_GUIDE.md", "pdf": false }
       ]
     },
     {

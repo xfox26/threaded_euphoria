@@ -101,3 +101,14 @@
   4. Align `docs/` and `tools/build_bundle_docs.py` with `euphoriamt.org` branding (Ecosystem Bar, Brand Ribbon, inline SVG mascot, `Inter` / `JetBrains Mono`) using **Light (default) / Dark** theme toggle persisted in `localStorage`.
 - **Consequences:** Clean standalone identity across binaries, `.rc` metadata, JSON tooling (`"product": "Euphoria MT"`), docs portal, and release archives; `source/configure`, `source/mkver.c`, and `source/platform.e` hardened for `1.0.0`.
 
+
+### [ADR-013] Migrate Official Docs from Creole/`eudoc` to GFM Markdown + First-Party `tools/build_docs.py`
+- **Date:** `2027-01-02`
+- **Status:** Accepted & Implemented
+- **Context:** Core docs used legacy Creole (`##code##`, `<eucode>`, `[[:link]]`) built via external clones of `OpenEuphoria/eudoc` and `OpenEuphoria/creole`, while all 9 Bundle extensions (`eu-ecosystem`) and `eumt-lsp` already use GFM Markdown. Additionally, 485/695 stdlib routines (70%) had a blank line between `--**` and their declaration, causing `eumt-lsp` Hover/Completion to show empty docs.
+- **Decision:**
+  1. Migrate all 62 `include/` modules, 98 `-- <built-in>` blocks, and standalone `docs/*.txt` (split `refman_2.txt` into 8 chapters under `docs/language/`) to **100% GFM Markdown + GitHub Alerts** (`> [!NOTE|TIP|IMPORTANT|WARNING|CAUTION]`), with **zero blank lines** between `--**` docblocks and declarations.
+  2. Replace `eudoc`/`creole`/`pdflatex`/`prototype.js`/`scriptaculous.js` with a single zero-dependency Python 3 stdlib generator **`tools/build_docs.py`** (unified with `tools/build_bundle_docs.py`).
+  3. Emit multi-format artifacts working identically over `https://docs.euphoriamt.org/` and offline `file://`: 3-column navigable HTML, unified `js/search-index.js` (`Ctrl+K`), `docs-index.json`, `llms.txt` / `llms-full.txt`, `sitemap.xml`, `robots.txt`, `print.html`, and **`euphoriamt-1.0.0-manual.pdf`** (auto-detecting `weasyprint`, Linux Chrome/Chromium, or WSL2 Windows Chrome/Edge).
+  4. Document `eumt-lsp` integration & hardening instructions in `project_docs/EUMT_LSP_DOCS_HANDOFF.md`.
+- **Consequences:** 0 external repo clones in CI, 100% `eumt-lsp` hover coverage on `std/thread.e` (63/63) and `std/sequence.e` (39/39), 0 executable diffs across all 62 `include/` files (`tools/verify_code_unchanged.py`), and `-69,631` lines of legacy weight removed.

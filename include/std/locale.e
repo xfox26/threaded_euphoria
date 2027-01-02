@@ -738,8 +738,9 @@ end function
 -- **Example 1:**
 -- ```euphoria
 -- include std/datetime.e
+-- include std/locale.e
 --
--- datetime("Today is a %A", datetime:now())
+-- sequence s = locale:datetime("Today is a %A", datetime:now())
 -- ```
 --
 -- **See Also:**

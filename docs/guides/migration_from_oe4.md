@@ -141,7 +141,7 @@ generator [`tools/build_docs.py`](../tools/docs_generator.md):
 - Built-ins stay documented with `-- <built-in> ...` immediately below `--**`.
 
 See [Documentation Generator](../tools/docs_generator.md) and
-[`docs/DOC_STYLE_GUIDE.md`](../DOC_STYLE_GUIDE.md).
+[`docs/DOC_STYLE_GUIDE.md`](doc_style_guide.html).
 
 ---
 

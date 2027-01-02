@@ -82,7 +82,7 @@ It automatically:
 python3 tools/verify_code_unchanged.py --base HEAD
 ```
 
-- **Style specification:** Follow [`docs/DOC_STYLE_GUIDE.md`](../DOC_STYLE_GUIDE.md)
+- **Style specification:** Follow [`docs/DOC_STYLE_GUIDE.md`](doc_style_guide.html)
   for `--****` headers, `--**` docblocks (zero blank lines before declarations),
   `-- <built-in>` markers, GFM alert callouts, and `docs/docs.json`
   thread-safety badges.

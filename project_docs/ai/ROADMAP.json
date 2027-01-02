@@ -73,9 +73,9 @@
     {
       "id": "post_release_docs_and_tutorials",
       "name": "Post-Release Documentation & Modern Tutorials",
-      "status": "pending",
+      "status": "done",
       "tasks": [
-        {"id": "DOC-1", "title": "Create modern Threaded Euphoria tutorial roadmap/guide (replacing removed legacy tutorial/ directory), covering zero-config usage, std/thread.e, std/try.e, and Bundle extensions", "status": "pending"}
+        {"id": "DOC-1", "title": "Complete Euphoria MT 1.0.0 docs overhaul: migrate Creole to GFM Markdown, build first-party tools/build_docs.py (HTML 3-column, PDF, docs-index.json, llms.txt), overhaul 62 stdlib modules + 35 guides/refs + 7 man pages in 8 parallel shards, remove legacy eudoc/creole, write eumt-lsp handoff", "status": "done"}
       ]
     },
     {

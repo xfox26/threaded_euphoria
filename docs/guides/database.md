@@ -108,5 +108,5 @@ coordinate separate processes accessing the same `.edb` file.
 
 ## See Also
 
-- [API Reference: `std/eds.e`](../std_eds.html)
+- [API Reference: `std/eds.e`](std_eds.html)
 - [Native Multithreading](threading.md)

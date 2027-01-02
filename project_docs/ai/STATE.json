@@ -17,8 +17,9 @@
     "bundle": "euphoriamt-bundle-1.0.0-<platform>"
   },
   "docs_theme": "Light (default) / Dark toggle aligned with euphoriamt.org",
-  "last_updated": "2027-01-01T21:00:00-03:00",
-  "current_phase": "euphoria_mt_1_0_0_phase_2_awaiting_ext_releases_then_v1_0_0_tag",
+  "docs_format": "100% GFM Markdown + GitHub Alerts (tools/build_docs.py, zero external deps, HTML + PDF + docs-index.json + llms.txt)",
+  "last_updated": "2027-01-02T05:10:00-03:00",
+  "current_phase": "docs_overhaul_complete_awaiting_v1_0_0_tag",
   "next_phase": "publish_v1_0_0_release_and_verify_eumt_lsp_ci",
   "bundle_extensions_updated": {
     "eu-json": "v0.1.5",

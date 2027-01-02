@@ -10,7 +10,7 @@ built-in task scheduler decides which task runs next whenever a task yields.
 > [!TIP]
 > Need true multi-core parallelism or non-blocking C library calls? Use
 > **native OS threads** via [`std/thread.e`](threading.md) or
-> [`std/parallel.e`](../std_parallel.html). In Euphoria MT, every OS thread
+> [`std/parallel.e`](std_parallel.html). In Euphoria MT, every OS thread
 > owns its own independent cooperative `task_*` scheduler (hybrid M:N
 > concurrency).
 
@@ -134,5 +134,5 @@ tasks race-free inside each thread.
 ## See Also
 
 - [Native Multithreading](threading.md)
-- [API Reference: `std/task.e`](../std_task.html)
-- [API Reference: `std/thread.e`](../std_thread.html)
+- [API Reference: `std/task.e`](std_task.html)
+- [API Reference: `std/thread.e`](std_thread.html)

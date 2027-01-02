@@ -155,7 +155,7 @@ end function
 --
 -- **Example:**
 -- ```euphoria
--- include std/fenv.e
+-- include std/fenv.e as fenv
 --
 -- fenv:clear(FE_ALL_EXCEPT)
 -- ```
@@ -191,7 +191,7 @@ end function
 --
 -- **Example:**
 -- ```euphoria
--- include std/fenv.e
+-- include std/fenv.e as fenv
 --
 -- fenv:raise(FE_OVERFLOW)
 -- ```
@@ -230,7 +230,7 @@ end function
 --
 -- **Example:**
 -- ```euphoria
--- include std/fenv.e
+-- include std/fenv.e as fenv
 --
 -- fenv:clear(FE_ALL_EXCEPT)
 -- fenv:raise(FE_INEXACT)

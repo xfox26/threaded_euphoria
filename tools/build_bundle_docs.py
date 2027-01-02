@@ -204,16 +204,23 @@ def main() -> int:
                 "u": f"ext/{name}/{dst_name}",
             })
             if src_name == "API.md":
-                for _, htxt, hid in toc:
-                    clean_h = htxt.strip().strip("`")
-                    if clean_h and not clean_h.lower().startswith(("modules", "routines", "constants", "variables")):
-                        new_search_entries.append({
-                            "t": clean_h,
-                            "k": "ext-api",
-                            "c": f"ext/{name}",
-                            "d": f"{name} API reference",
-                            "u": f"ext/{name}/{dst_name}#{hid}",
-                        })
+                # Index all H2/H3/H4 routine & module symbols from API.md
+                seen_api_sym: set[str] = set()
+                for m_sym in re.finditer(r"^(#{2,4})\s+`?([A-Za-z_][A-Za-z0-9_.]*)`?\s*$", md_text, re.M):
+                    sym_nm = m_sym.group(2).strip()
+                    if sym_nm.lower() in ("modules", "routines", "constants", "variables", "overview"):
+                        continue
+                    if sym_nm in seen_api_sym:
+                        continue
+                    seen_api_sym.add(sym_nm)
+                    hid = bd.slugify(sym_nm)
+                    new_search_entries.append({
+                        "t": sym_nm,
+                        "k": "ext-api",
+                        "c": f"ext/{name}",
+                        "d": f"{name} API reference",
+                        "u": f"ext/{name}/{dst_name}#{hid}",
+                    })
 
         md_index_lines.append(
             f"| **`{name}`** | {links_md['Overview']} | {links_md['API Reference']} | {links_md['Threading Guide']} | {links_md['Architecture']} |"

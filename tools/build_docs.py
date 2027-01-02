@@ -1585,11 +1585,18 @@ def render_pdf(print_html: Path, pdf_out: Path) -> bool:
             continue
         print(f"Rendering PDF via WSL2 interop ({Path(wb).name}) -> {pdf_out}")
         # Stage HTML + CSS onto Windows-accessible TEMP to avoid \\wsl.localhost quirks
-        wtmp_res = subprocess.run(["cmd.exe", "/c", "echo %TEMP%"], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-        win_tmp_raw = wtmp_res.stdout.strip()
+        wtmp_res = subprocess.run(
+            ["cmd.exe", "/c", "echo %TEMP%"],
+            cwd="/mnt/c",
+            capture_output=True,
+            text=True,
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+        )
+        win_tmp_raw = wtmp_res.stdout.strip().splitlines()[-1].strip() if wtmp_res.stdout.strip() else ""
         if not win_tmp_raw:
             continue
-        lx_tmp_res = subprocess.run(["wslpath", "-u", win_tmp_raw], capture_output=True, text=True)
+        lx_tmp_res = subprocess.run(["wslpath", "-u", win_tmp_raw], capture_output=True, text=True, errors="replace")
         lx_tmp = Path(lx_tmp_res.stdout.strip()) / "emt_docs_pdf_stage"
         if lx_tmp.exists():
             shutil.rmtree(lx_tmp, ignore_errors=True)
@@ -1599,13 +1606,18 @@ def render_pdf(print_html: Path, pdf_out: Path) -> bool:
             css_src = print_html.parent / "style.css"
             if css_src.is_file():
                 shutil.copy2(css_src, lx_tmp / "style.css")
-            win_in = subprocess.run(["wslpath", "-w", str(lx_tmp / "print.html")], capture_output=True, text=True, check=True).stdout.strip()
-            win_out = subprocess.run(["wslpath", "-w", str(lx_tmp / "manual.pdf")], capture_output=True, text=True, check=True).stdout.strip()
+            win_in = subprocess.run(["wslpath", "-w", str(lx_tmp / "print.html")], capture_output=True, text=True, errors="replace", check=True).stdout.strip()
+            win_out = subprocess.run(["wslpath", "-w", str(lx_tmp / "manual.pdf")], capture_output=True, text=True, errors="replace", check=True).stdout.strip()
             file_url = "file:///" + win_in.replace("\\", "/")
             res = subprocess.run(
                 [wb, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
                  f"--print-to-pdf={win_out}", file_url],
-                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=180,
+                cwd="/mnt/c",
+                capture_output=True,
+                text=True,
+                errors="replace",
+                stdin=subprocess.DEVNULL,
+                timeout=180,
             )
             staged_pdf = lx_tmp / "manual.pdf"
             if staged_pdf.is_file() and staged_pdf.stat().st_size > 1000:

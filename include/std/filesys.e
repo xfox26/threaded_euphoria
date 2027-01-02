@@ -2990,6 +2990,7 @@ end function
 -- ```euphoria
 --  -- Example values. The exact values depend on the contents of the file.
 --  include std/console.e
+--  include std/filesys.e
 --  display( checksum("myfile", 1) ) --> {92837498}
 --  display( checksum("myfile", 2) ) --> {1238176, 87192873}
 --  display( checksum("myfile", 2,,1)) --> "0012E480 05327529"

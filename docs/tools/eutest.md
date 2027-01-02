@@ -65,7 +65,7 @@ test_equal("basic addition", 4, 2 + 2)
 test_report()
 ```
 
-See the API reference for [`std/unittest.e`](../std_unittest.html) for all
+See the API reference for [`std/unittest.e`](std_unittest.html) for all
 assertion helpers.
 
 ---
@@ -109,5 +109,5 @@ HTML report options.
 ## See Also
 
 - [Code Coverage (`eucoverage`)](eucoverage.md)
-- [API Reference: `std/unittest.e`](../std_unittest.html)
+- [API Reference: `std/unittest.e`](std_unittest.html)
 - [Language Server & IDE (`eumt-lsp`)](eumt_lsp.md)

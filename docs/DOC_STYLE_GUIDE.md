@@ -7,7 +7,7 @@ This guide defines the canonical documentation format for **Euphoria MT** (`docs
 ## 1. Format Policy
 
 - **100% GitHub Flavored Markdown (GFM)** + GitHub Alerts (`> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, `> [!CAUTION]`).
-- **Zero Creole markup:** never use `##code##`, `<eucode>...</eucode>`, `[[:link]]`, `//italic//`, `~--`, `<<LEVELTOC>>`, `%%output=`, or `= Heading` syntax.
+- **Zero Creole markup:** do not use legacy Creole double-hash inline code, XML-style code block tags, double-bracket wiki links, double-slash italics, tilde-dash escapes, `LEVELTOC` directives, `output=` directives, or `= Heading` syntax.
 - **100% English** for all files under `docs/`, `include/`, and `demo/`.
 
 ---

@@ -4,6 +4,27 @@ Todas as alterações relevantes do projeto são registradas aqui em ordem crono
 
 ---
 
+## 2027-01-02 (Revisão Geral da Documentação: Creole → Markdown, Gerador Unificado, PDF & Handoff `eumt-lsp`)
+
+### Mudanças Principais
+- **Migração 100% Creole → GFM Markdown + GitHub Alerts** em todos os **62 módulos de `include/`**, **98 built-ins**, **35 documentos `docs/`** (dividindo o antigo `refman_2.txt` em 8 capítulos em `docs/language/`) e **7 man pages** (`docs/man/*.1`).
+- **Correção crítica para o `eumt-lsp`:** removida a linha em branco entre docblocks `--**` e declarações públicas em toda a stdlib (485/695 rotinas antes ficavam sem hover!). Smoke test real com `eumt-lsp/src/parser.e`: `std/thread.e` **63/63** e `std/sequence.e` **39/39** com `creole_hits=0`.
+- **Novo gerador unificado em Python 3 stdlib (`tools/build_docs.py` + `tools/build_bundle_docs.py`):** zero dependências externas, HTML responsivo de 3 colunas (Light padrão / Dark), busca instantânea `Ctrl+K` offline (`file://`) e online (`docs.euphoriamt.org`), syntax highlighting + botão Copy, `docs-index.json`, `llms.txt`/`llms-full.txt`, `sitemap.xml`, `print.html` e **PDF** (`euphoriamt-1.0.0-manual.pdf`, 30.001.470 bytes, `%PDF-`).
+- **Revisão editorial paralela em 8 shards disjuntos (2 ondas de 4 subagentes):** corrigiu dezenas de divergências código-vs-doc (ex.: stubs `#if 0` em `std/hash.e`, `namespace fenv` e 10 símbolos em `std/fenv.e`, `C_SIZE_T` 32-bit no Win64 em `std/dll.e`, 20 rotinas em `euphoria/debug/debug.e`), adicionou alertas `> [!WARNING]`/`[!TIP]`/`[!IMPORTANT]`/`[!NOTE]` e links `**See Also:**`, e criou novos guias (`docs/guides/threading.md` unificado, `migration_from_oe4.md`, `eumt_lsp.md`, `eucoverage.md`, `docs_generator.md`).
+- **Limpeza de legado (`-69.631` linhas):** removidos 52 arquivos obsoletos (`eudoc`/`creole`, `prototype.js`, `scriptaculous.js`, `ewords.txt`, `docs/*.txt`, `docs/THREADING.md`, `docs/manual.af`, `docs/html/`, `docs/images/`, `source/docs.ex`); restaurado `docs/release/1.0.0.txt` (julho/1993).
+- **CI/Makefiles:** novos alvos `make docs` e `make docs-check`; `.github/workflows/euphoria.yml` agora usa `tools/build_docs.py` + `weasyprint` (zero clones externos de `OpenEuphoria/eudoc`/`creole`).
+- **Handoff `eumt-lsp`:** criado `project_docs/EUMT_LSP_DOCS_HANDOFF.md` com instruções priorizadas para o agente do `eumt-lsp`.
+
+### Verificações
+- `tools/verify_code_unchanged.py --base 417a82b9`: **0 diffs executáveis** em todos os 62 arquivos `include/**/*.e`.
+- `tools/build_docs.py --strict --check-links`: **exit 0** (0 erros de lint/Creole, 0 links quebrados).
+- PDF: `euphoriamt-1.0.0-manual.pdf` gerado via WSL2 `chrome.exe` (**30.001.470 bytes**, header `%PDF-`).
+- `make test-threads` **13/13** + `eutest` **13/13 (100% success)**.
+- Merge unificado com as 9 extensões do Bundle: **2.884 entradas de busca** (+878 APIs das extensões).
+- Smoke test `eumt-lsp/src/parser.e`: `std/thread.e` **63/63**, `std/sequence.e` **39/39**, `creole_hits=0`.
+
+---
+
 ## 2027-01-01 (Fase 2 — Repositórios do Ecossistema, Rename `EuphoriaMT` e CI Reativado)
 
 ### 9 Extensões Oficiais do Bundle (commits, push e novas tags patch)

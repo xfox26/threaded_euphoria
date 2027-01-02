@@ -186,3 +186,22 @@ O `source/build.mak` (linha 58) e o `.github/workflows/euphoria.yml` já declara
 | `linux-arm64` | Linux ARMv8 (`aarch64`) | `{binutils,gcc}-aarch64-linux-gnu` | Planejado (Fase 5B) |
 | `windows-x64` | Windows x86_64 | `{binutils,gcc}-mingw-w64-x86-64` | **Verificado (Fase 3B)** |
 | `windows-x86` | Windows i686 (32-bit) | `{binutils,gcc}-mingw-w64-i686` | Runtime `eu.a` verificado; pacote completo na Fase 5B |
+
+---
+
+## 3. Geração da Documentação (HTML, PDF, JSON, `llms.txt`)
+
+O antigo pipeline `eudoc`/`creole`/`pdflatex` foi substituído pelo gerador próprio `tools/build_docs.py` (Python 3 stdlib, zero dependências externas):
+
+```bash
+# Gerar HTML de 3 colunas + PDF + docs-index.json + llms.txt + sitemap.xml
+make docs
+
+# Validar sintaxe Markdown/zero Creole, links internos e exemplos executáveis
+make docs-check
+
+# Verificar que alterações em include/ tocaram apenas comentários
+python3 tools/verify_code_unchanged.py --base <commit>
+```
+
+A saída fica em `source/build-linux-x64/html/` (funciona tanto em `https://docs.euphoriamt.org` quanto offline via `file://`).

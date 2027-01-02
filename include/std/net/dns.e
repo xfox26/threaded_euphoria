@@ -1,16 +1,15 @@
 --****
--- == DNS & Name Resolution
+-- ## DNS & Name Resolution
 --
 -- Thread-safe hostname resolution backed by the OS `getaddrinfo()`
 -- implementation (supporting both IPv4 and IPv6), plus the legacy
 -- `host_by_name()` / `host_by_addr()` routines.
 --
--- Notes:
---   Prefer [[:getaddrinfo]] or [[:resolve]] for all new code — they support
+-- **Notes:**
+--   Prefer `getaddrinfo` or `resolve` for all new code — they support
 --   dual-stack IPv4/IPv6, honor `/etc/hosts` and OS resolver policies, and
 --   are natively thread-safe across Linux and Windows.
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace dns
@@ -21,7 +20,7 @@ enum
 	M_SOCK_GETADDRINFO   = 358
 
 --****
--- === Constants
+-- ### Constants
 --
 
 public enum
@@ -68,7 +67,7 @@ public constant
 	NS_T_ANY = 255
 
 --****
--- === Modern Resolution Routines (IPv4 / IPv6)
+-- ### Modern Resolution Routines (IPv4 / IPv6)
 --
 
 --**
@@ -76,27 +75,27 @@ public constant
 --
 -- Thread-safe on both Linux and Windows; supports IPv4 and IPv6 addresses.
 --
--- Parameters:
---   # ##node## : hostname or IP literal string, or `0` for passive/wildcard bind
---   # ##service## : service name (e.g. `"http"`), port string (`"8080"`),
+-- **Parameters:**
+-- - `node`: hostname or IP literal string, or `0` for passive/wildcard bind
+-- - `service`: service name (e.g. `"http"`), port string (`"8080"`),
 --     integer port (`1..65535`), or `0`
---   # ##family## : OS address family constant (`0` / `socket:AF_UNSPEC`,
+-- - `family`: OS address family constant (`0` / `socket:AF_UNSPEC`,
 --     `socket:AF_INET`, `socket:AF_INET6`)
---   # ##socktype## : OS socket type constant (`0`, `socket:SOCK_STREAM`,
+-- - `socktype`: OS socket type constant (`0`, `socket:SOCK_STREAM`,
 --     `socket:SOCK_DGRAM`)
 --
--- Returns:
+-- **Returns:**
 --   On success, a **sequence** of 5-element sequences indexed by:
---   * `ADDR_FLAGS`
---   * `ADDR_FAMILY`
---   * `ADDR_TYPE`
---   * `ADDR_PROTOCOL`
---   * `ADDR_ADDRESS` (IPv4 or IPv6 string)
+-- - `ADDR_FLAGS`
+-- - `ADDR_FAMILY`
+-- - `ADDR_TYPE`
+-- - `ADDR_PROTOCOL`
+-- - `ADDR_ADDRESS` (IPv4 or IPv6 string)
 --
 --   On error, a negative **integer** error code.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/net/dns.e
 -- object res = dns:getaddrinfo("localhost", 80)
 -- if sequence(res) then
@@ -104,25 +103,23 @@ public constant
 --         printf(1, "family=%d addr=%s\n", { res[i][ADDR_FAMILY], res[i][ADDR_ADDRESS] })
 --     end for
 -- end if
--- </eucode>
-
+-- ```
 public function getaddrinfo(object node, object service = 0, integer family = 0, integer socktype = 0)
 	return machine_func(M_SOCK_GETADDRINFO, { node, service, family, socktype })
 end function
 
 --**
--- Convenience wrapper around [[:getaddrinfo]] returning only the unique IP
+-- Convenience wrapper around `getaddrinfo` returning only the unique IP
 -- address strings resolved for `hostname`.
 --
--- Parameters:
---   # ##hostname## : hostname or IP literal to resolve
---   # ##family## : optional OS address family (`0` for IPv4+IPv6,
+-- **Parameters:**
+-- - `hostname`: hostname or IP literal to resolve
+-- - `family`: optional OS address family (`0` for IPv4+IPv6,
 --     `socket:AF_INET` for IPv4 only, `socket:AF_INET6` for IPv6 only)
 --
--- Returns:
+-- **Returns:**
 --   A **sequence** of unique IP strings (e.g. `{"127.0.0.1", "::1"}`),
 --   or a negative **integer** error code on failure.
-
 public function resolve(sequence hostname, integer family = 0)
 	object entries = getaddrinfo(hostname, 0, family, 0)
 	if atom(entries) then
@@ -140,24 +137,23 @@ public function resolve(sequence hostname, integer family = 0)
 end function
 
 --****
--- === Legacy Host Lookup Routines (IPv4 only)
+-- ### Legacy Host Lookup Routines (IPv4 only)
 --
 
 --**
 -- Get host information by name using the legacy `gethostbyname()` API.
 --
--- Comments:
---   Returns IPv4 addresses only. New code should prefer [[:getaddrinfo]] or
---   [[:resolve]].
+-- **Comments:**
+--   Returns IPv4 addresses only. New code should prefer `getaddrinfo` or
+--   `resolve`.
 --
--- Parameters:
---   # ##name## : host name
+-- **Parameters:**
+-- - `name`: host name
 --
--- Returns:
+-- **Returns:**
 --   A **sequence**, containing
 --   `{ official_name, { alias1, ... }, { ip1, ... }, address_type }`,
 --   or an **atom** on failure.
-
 public function host_by_name(sequence name)
 	return machine_func(M_SOCK_GETHOSTBYNAME, { name })
 end function
@@ -165,14 +161,13 @@ end function
 --**
 -- Get host information by address using the legacy `gethostbyaddr()` API.
 --
--- Parameters:
---   # ##address## : IPv4 host address string
+-- **Parameters:**
+-- - `address`: IPv4 host address string
 --
--- Returns:
+-- **Returns:**
 --   A **sequence**, containing
 --   `{ official_name, { alias1, ... }, { ip1, ... }, address_type }`,
 --   or an **atom** on failure.
-
 public function host_by_addr(sequence address)
 	return machine_func(M_SOCK_GETHOSTBYADDR, { address })
 end function

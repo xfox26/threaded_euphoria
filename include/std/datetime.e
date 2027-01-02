@@ -1,7 +1,6 @@
 --****
--- == Date and Time
+-- ## Date and Time
 --
--- <<LEVELTOC level=2 depth=4>>
 
 namespace datetime
 
@@ -241,7 +240,7 @@ function secondsToDateTime(atom seconds) -- returns a DateTime
 end function
 
 --****
--- === Localized Variables
+-- ### Localized Variables
 
 --**
 -- Month Names
@@ -278,135 +277,134 @@ public sequence day_abbrs = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 public sequence ampm = { "AM", "PM" }
 
 --****
--- === Date and Time Type Accessors
+-- ### Date and Time Type Accessors
 --
--- These accessors can be used with the [[:datetime]] type.
+-- These accessors can be used with the `datetime` type.
 
 public enum	
-	--**
-	-- Year (full year, i.e. 2010, 1922, )
+--**
+-- Year (full year, i.e. 2010, 1922, )
 	
 	YEAR, 
 	
-	--**
-	-- Month (1-12)
+--**
+-- Month (1-12)
 	
 	MONTH, 
 	
-	--**
-	-- Day (1-31)
+--**
+-- Day (1-31)
 	
 	DAY, 
 	
-	--**
-	-- Hour (0-23)
+--**
+-- Hour (0-23)
 	
 	HOUR,
 		
-	--**
-	-- Minute (0-59)
+--**
+-- Minute (0-59)
 	
 	MINUTE,
 		
-	--**
-	-- Second (0-59)
+--**
+-- Second (0-59)
 	
 	SECOND
 
 --****
--- === Intervals
+-- ### Intervals
 --
--- These constant enums are to be used with the [[:add]] and [[:subtract]] routines.
+-- These constant enums are to be used with the `add` and `subtract` routines.
 --
 
 public enum 
-	--**
-	-- Years
+--**
+-- Years
 	YEARS,
 		
-	--**
-	-- Months
+--**
+-- Months
 	MONTHS, 
 
-	--**
-	-- Weeks
+--**
+-- Weeks
 	WEEKS, 
 
-	--**
-	-- Days
+--**
+-- Days
 	DAYS,
 	
-	--**
-	-- Hours
+--**
+-- Hours
 	HOURS,
 	
-	--**
-	-- Minutes
+--**
+-- Minutes
 	MINUTES, 
 
-	--**
-	-- Seconds
+--**
+-- Seconds
 	SECONDS, 
 
-	--**
-	-- Date
+--**
+-- Date
 	DATE
 
 --****
--- === Types
+-- ### Types
 
 --**
 -- datetime type
 --
--- Parameters:
---   # ##obj## : any object, so no crash takes place.
+-- **Parameters:**
+-- - `obj`: any object, so no crash takes place.
 --
--- Comments:
+-- **Comments:**
 -- A datetime type consists of a sequence of length six in the form
--- ##{year, month, day_of_month, hour, minute, second}##. Checks are made to guarantee
--- those values are in range. 
+-- `{year, month, day_of_month, hour, minute, second}`. Checks are made to guarantee
+-- those values are in range.
 --
 -- datetime can be used to declare a variable as a datetime type, or used to check if a variable is a datetime type.
 -- (See examples below.)
 --
--- Note:
+-- **Note:**
 -- All elements must be integers except for
 -- seconds which could either integer or atom values.
 --
--- Example 1:
--- <eucode>
--- include std/datetime.e  
--- datetime x = now() -- x is a datetime variable, and now() returns a datetime 
--- ? x  
--- ? datetime(x) -- is it a datetime variable?  
+-- **Example 1:**
+-- ```euphoria
+-- include std/datetime.e
+-- datetime x = now() -- x is a datetime variable, and now() returns a datetime
+-- ? x
+-- ? datetime(x) -- is it a datetime variable?
 --
 -- Result:
--- {2019,9,8,3,23,23}  
--- 1 
--- </eucode>
+-- {2019,9,8,3,23,23}
+-- 1
+-- ```
 --
--- Example 2:
--- <eucode>
--- include std/datetime.e  
+-- **Example 2:**
+-- ```euphoria
+-- include std/datetime.e
 -- object y = {2019,1,10} -- y is not a datetime variable, just a sequence containing a date {year,month,day}
 -- ? y
--- ? datetime(y) -- is it a datetime variable?  
+-- ? datetime(y) -- is it a datetime variable?
 --
 -- Result:
--- {2019,1,10}  
+-- {2019,1,10}
 -- 0
--- </eucode>
+-- ```
 --
--- Example 3:
--- <eucode>
--- include std/datetime.e  
+-- **Example 3:**
+-- ```euphoria
+-- include std/datetime.e
 -- datetime z = {2019,1,10} -- z is declared as a datetime type; it is validated on assignment
 -- -- Since what we assigned was not a valid datetime variable, we get an error.
 --
 -- Result:
 -- type_check failure, z is {2019,1,1}
--- </eucode>
-
+-- ```
 public type datetime(object o)
 	if atom(o) then return 0 end if
 
@@ -451,95 +449,91 @@ public type datetime(object o)
 end type
 
 --****
--- === Routines
+-- ### Routines
 
 --****
--- Signature:
 -- <built-in> function time()
 --
--- Description:
 --   returns the number of seconds since some fixed point in the past.
 --
--- Returns:
+-- **Returns:**
 --   An **atom**, which represents an absolute number of seconds.
 --
--- Comments: 
---   Take the difference between two readings of ##time()## to measure, for example, how long 
+-- **Comments:**
+--   Take the difference between two readings of `time()` to measure, for example, how long
 --   a section of code takes to execute.
 --
---   On some machines, ##time()## can return a negative number. However, you can still use the
---   difference in calls to ##time()## to measure elapsed time.
+--   On some machines, `time()` can return a negative number. However, you can still use the
+--   difference in calls to `time()` to measure elapsed time.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- constant ITERATIONS = 1000000
 -- integer p
 -- atom t0, loop_overhead
--- 
+--
 -- t0 = time()
 -- for i = 1 to ITERATIONS do
 --     -- time an empty loop
 -- end for
 -- loop_overhead = time() - t0
--- 
+--
 -- t0 = time()
 -- for i = 1 to ITERATIONS do
 --     p = power(2, 20)
 -- end for
 -- ? (time() - t0 - loop_overhead)/ITERATIONS
 -- -- calculates time (in seconds) for one call to power
--- </eucode>
+-- ```
 --
--- See Also: 
--- [[:date]], [[:now]]
+-- **See Also:**
+-- `date`, `now`
  
 --****
--- Signature:
 -- <built-in> function date()
 --
--- Description:
 -- returns a sequence with information on the current date.
 --
--- Returns:
--- A **sequence** of length 8, laid out as follows~:
--- # year  ~-- since 1900
--- # month ~-- January = 1
--- # day   ~-- day of month, starting at 1
--- # hour  ~-- 0 to 23
--- # minute ~-- 0 to 59
--- # second ~-- 0 to 59
--- # day of the week ~-- Sunday = 1
--- # day of the year ~-- January 1st = 1
+-- **Returns:**
+-- A **sequence** of length 8, laid out as follows:
+-- - year  — since 1900
+-- - month — January = 1
+-- - day   — day of month, starting at 1
+-- - hour  — 0 to 23
+-- - minute — 0 to 59
+-- - second — 0 to 59
+-- - day of the week — Sunday = 1
+-- - day of the year — January 1st = 1
 --
--- Comments:
--- The value returned for the year is actually the number of years since 1900 (not the last 2 digits of the year). 
+-- **Comments:**
+-- The value returned for the year is actually the number of years since 1900 (not the last 2 digits of the year).
 -- In the year 2000 this value was 100. In 2001 it was 101, and so on.
---  
--- Example 1:
 --
--- <eucode>
+-- **Example 1:**
+--
+-- ```euphoria
 -- include std/datetime.e
 -- sequence now = date()
 -- -- now has: {95,3,24,23,47,38,6,83}
 -- -- i.e. Friday March 24, 1995 at 11:47:38pm, day 83 of the year
--- </eucode>
+-- ```
 --
--- See Also:
---  [[:time]], [[:now]]
+-- **See Also:**
+--  `time`, `now`
 
 --**
--- converts a sequence formatted according to the built-in ##date## function to a valid datetime
+-- converts a sequence formatted according to the built-in `date` function to a valid datetime
 -- sequence.
 --
--- Parameters:
---   # ##src## : a sequence which ##date## might have returned
+-- **Parameters:**
+-- - `src`: a sequence which `date` might have returned
 --
--- Returns:
---   A **sequence**, more precisely a [[:datetime]], corresponding to the same moment 
+-- **Returns:**
+--   A **sequence**, more precisely a `datetime`, corresponding to the same moment
 --   in time.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/datetime.e
 --
 -- sequence a_date
@@ -553,11 +547,10 @@ end type
 --
 -- ?today
 -- -- {2019,9,20,21,0,57}
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:date]], [[:from_unix]], [[:now]], [[:new]]
-
+-- **See Also:**
+--     `date`, `from_unix`, `now`, `new`
 public function from_date(sequence src)
 	return {src[YEAR]+1900, src[MONTH], src[DAY], src[HOUR], src[MINUTE], src[SECOND]}
 end function
@@ -565,12 +558,12 @@ end function
 --**
 -- creates a new datetime value initialized with the current date and time.
 --
--- Returns:
---   A **sequence**, more precisely a [[:datetime]], corresponding to the current 
+-- **Returns:**
+--   A **sequence**, more precisely a `datetime`, corresponding to the current
 --   moment in time.
 --
--- Example:
--- <eucode>
+-- **Example:**
+-- ```euphoria
 -- include std/datetime.e
 -- datetime dt = now()
 -- ?dt
@@ -578,11 +571,10 @@ end function
 -- Result:
 --
 -- {2019,09,19,8,47,13}
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:from_date]], [[:from_unix]], [[:new]], [[:new_time]], [[:now_gmt]]
-
+-- **See Also:**
+--     `from_date`, `from_unix`, `new`, `new_time`, `now_gmt`
 public function now()
 	return from_date(date())
 end function
@@ -590,12 +582,12 @@ end function
 --**
 -- create a new datetime value that falls into the Greenwich Mean Time (GMT) timezone.
 --
--- Comments:
+-- **Comments:**
 -- This function will return a datetime that is GMT no matter what timezone the system
 -- is running under.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/datetime.e
 -- datetime lt = now() -- local time
 -- datetime gmt = now_gmt()
@@ -609,11 +601,10 @@ end function
 -- {2019,9,23,11,3,42}
 -- {2019,9,23,16,3,42}
 --
--- </eucode>
+-- ```
 --
--- See Also:
--- [[:now]]
-
+-- **See Also:**
+-- `now`
 public function now_gmt()
 	sequence t1 = gmtime(time())
 
@@ -628,23 +619,22 @@ end function
 --
 -- !! TODO: test default parameter usage
 --
--- Parameters:
---   # ##year##   ~-- the full year.
---   # ##month##  ~-- the month (1-12).
---   # ##day##    ~-- the day of the month (1-31).
---   # ##hour##   ~-- the hour (0-23) (defaults to 0)
---   # ##minute## ~-- the minute (0-59) (defaults to 0)
---   # ##second## ~-- the second (0-59) (defaults to 0)
+-- **Parameters:**
+-- - `year`   — the full year.
+-- - `month`  — the month (1-12).
+-- - `day`    — the day of the month (1-31).
+-- - `hour`   — the hour (0-23) (defaults to 0)
+-- - `minute` — the minute (0-59) (defaults to 0)
+-- - `second` — the second (0-59) (defaults to 0)
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- dt = new(2010, 1, 1, 0, 0, 0)
 -- -- dt is Jan 1st, 2010
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:from_date]], [[:from_unix]], [[:now]], [[:new_time]]
-
+-- **See Also:**
+--     `from_date`, `from_unix`, `now`, `new_time`
 public function new(integer year=0, integer month=0, integer day=0,
 			integer hour=0, integer minute=0, atom second=0)
 	datetime d
@@ -659,39 +649,37 @@ end function
 --**
 -- creates a new datetime value with a date of zeros.
 --
--- Parameters:
---   # ##hour## : is the hour (0-23)
---   # ##minute## : is the minute (0-59)
---   # ##second## : is the second (0-59)
+-- **Parameters:**
+-- - `hour`: is the hour (0-23)
+-- - `minute`: is the minute (0-59)
+-- - `second`: is the second (0-59)
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- dt = new_time(10, 30, 55)
 -- dt is 10:30:55 AM
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:from_date]], [[:from_unix]], [[:now]], [[:new]]
-
+-- **See Also:**
+--     `from_date`, `from_unix`, `now`, `new`
 public function new_time(integer hour, integer minute, atom second)
 	return new(0, 0, 0, hour, minute, second)
 end function
 
 --**
--- gets the day of week of the datetime ##dt##.
+-- gets the day of week of the datetime `dt`.
 --
--- Parameters:
---    # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Returns:
+-- **Returns:**
 --    An **integer**, between 1 (Sunday) and 7 (Saturday).
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2008, 5, 2, 0, 0, 0)
 -- day = weeks_day(d) -- day is 6 because May 2, 2008 is a Friday.
--- </eucode>
-
+-- ```
 public function weeks_day(datetime dt)
 	return remainder(julianDay(dt)-1+4094, 7) + 1
 end function
@@ -699,142 +687,136 @@ end function
 --**
 -- gets the Julian day of year of the supplied date.
 --
--- Parameters:
---   # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, between 1 and 366.
 --
--- Comments:
+-- **Comments:**
 --   For dates earlier than 1800, this routine may give inaccurate results if the date
---   applies to a country other than United Kingdom or a former colony thereof. The 
---   change from Julian to Gregorian calendar took place much earlier in some other 
+--   applies to a country other than United Kingdom or a former colony thereof. The
+--   change from Julian to Gregorian calendar took place much earlier in some other
 --   European countries.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2008, 5, 2, 0, 0, 0)
 -- day = years_day(d) -- day is 123
--- </eucode>
-
+-- ```
 public function years_day(datetime dt)
 	return julianDayOfYear({dt[YEAR], dt[MONTH], dt[DAY]})
 end function
 
 --**
--- determines if ##dt## falls within leap year.
+-- determines if `dt` falls within leap year.
 --
--- Parameters:
---   # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, of 1 if leap year, otherwise 0.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2008, 1, 1, 0, 0, 0)
 -- ? is_leap_year(d) -- prints 1
 -- d = new(2005, 1, 1, 0, 0, 0)
 -- ? is_leap_year(d) -- prints 0
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:days_in_month]]
-
+-- **See Also:**
+--   `days_in_month`
 public function is_leap_year(datetime dt)
 	return isLeap(dt[YEAR])
 end function
 
 --**
--- returns the number of days in the month of ##dt##.
+-- returns the number of days in the month of `dt`.
 --
--- Comments:
+-- **Comments:**
 -- This takes into account leap year.
 --
--- Parameters:
---   # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2008, 1, 1, 0, 0, 0)
 -- ? days_in_month(d) -- 31
 -- d = new(2008, 2, 1, 0, 0, 0) -- Leap year
 -- ? days_in_month(d) -- 29
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:is_leap_year]]
-
+-- **See Also:**
+--   `is_leap_year`
 public function days_in_month(datetime dt)
 	return daysInMonth(dt[YEAR], dt[MONTH])
 end function
 
 --**
--- returns the number of days in the year of ##dt##.
+-- returns the number of days in the year of `dt`.
 --
--- Comments:
+-- **Comments:**
 -- This takes into account leap year.
 --
--- Parameters:
---   # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2007, 1, 1, 0, 0, 0)
 -- ? days_in_year(d) -- 365
 -- d = new(2008, 1, 1, 0, 0, 0) -- leap year
 -- ? days_in_year(d) -- 366
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:is_leap_year]], [[:days_in_month]]
-
+-- **See Also:**
+--   `is_leap_year`, `days_in_month`
 public function days_in_year(datetime dt)
 	return daysInYear(dt[YEAR])
 end function
 
 --**
--- converts a datetime value to the //Unix// numeric format (seconds since ##EPOCH_1970##).
+-- converts a datetime value to the *Unix* numeric format (seconds since `EPOCH_1970`).
 --
--- Parameters:
---   # ##dt## : a datetime to be queried.
+-- **Parameters:**
+-- - `dt`: a datetime to be queried.
 --
--- Returns:
+-- **Returns:**
 --   An **atom**, so this will not overflow during the winter 2038-2039.
 --
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- secs_since_epoch = to_unix(now())
 -- -- secs_since_epoch is equal to the current seconds since epoch
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:from_unix]], [[:format]]
-
+-- **See Also:**
+--     `from_unix`, `format`
 public function to_unix(datetime dt)
 	return datetimeToSeconds(dt) - EPOCH_1970
 end function
 
 --**
--- creates a datetime value from the //Unix// numeric format (seconds since EPOCH).
+-- creates a datetime value from the *Unix* numeric format (seconds since EPOCH).
 --
--- Parameters:
---   # ##unix## : an atom, counting seconds elapsed since EPOCH.
+-- **Parameters:**
+-- - `unix`: an atom, counting seconds elapsed since EPOCH.
 --
--- Returns:
---   A **sequence**, more precisely a **datetime** representing the same moment 
+-- **Returns:**
+--   A **sequence**, more precisely a **datetime** representing the same moment
 --   in time.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = from_unix(0)
 -- -- d is 1970-01-01 00:00:00  (zero seconds since EPOCH)
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:to_unix]], [[:from_date]], [[:now]], [[:new]]
-
+-- **See Also:**
+--     `to_unix`, `from_date`, `now`, `new`
 public function from_unix(atom unix)
 	return secondsToDateTime(EPOCH_1970 + unix)
 end function
@@ -842,58 +824,57 @@ end function
 --**
 -- formats the date according to the format pattern string.
 --
--- Parameters:
---   # ##d## : a datetime which is to be printed out
---   # ##pattern## : a format string, similar to the ones ##sprintf## uses, but with 
---     some Unicode encoding. The default is ##"%Y-%m-%d %H:%M:%S"##.
+-- **Parameters:**
+-- - `d`: a datetime which is to be printed out
+-- - `pattern`: a format string, similar to the ones `sprintf` uses, but with
+--     some Unicode encoding. The default is `"%Y-%m-%d %H:%M:%S"`.
 --
--- Returns:
---  A **string**, with the date ##d## formatted according to the specification in ##pattern##.
+-- **Returns:**
+--  A **string**, with the date `d` formatted according to the specification in `pattern`.
 --
--- Comments:
--- Pattern string can include the following specifiers~:
+-- **Comments:**
+-- Pattern string can include the following specifiers:
 --
--- * ##~%%## ~-- a literal %
--- * ##%a## ~-- locale's abbreviated weekday name (e.g., Sun)
--- * ##%A## ~-- locale's full weekday name (e.g., Sunday)
--- * ##%b## ~-- locale's abbreviated month name (e.g., Jan)
--- * ##%B## ~-- locale's full month name (e.g., January)
--- * ##%C## ~-- century; like %Y, except omit last two digits (e.g., 21)
--- * ##%d## ~-- day of month (e.g, 01)
--- * ##%H## ~-- hour (00..23)
--- * ##%I## ~-- hour (01..12)
--- * ##%j## ~-- day of year (001..366)
--- * ##%k## ~-- hour ( 0..23)
--- * ##%l## ~-- hour ( 1..12)
--- * ##%m## ~-- month (01..12)
--- * ##%M## ~-- minute (00..59)
--- * ##%p## ~-- locale's equivalent of either AM or PM; blank if not known
--- * ##%P## ~-- like %p, but lower case
--- * ##%s## ~-- seconds since 1970-01-01 00:00:00 UTC
--- * ##%S## ~-- second (00..60)
--- * ##%u## ~-- day of week (1..7); 1 is Monday
--- * ##%w## ~-- day of week (0..6); 0 is Sunday
--- * ##%y## ~-- last two digits of year (00..99)
--- * ##%Y## ~-- year
+-- - `~%%` — a literal %
+-- - `%a` — locale's abbreviated weekday name (e.g., Sun)
+-- - `%A` — locale's full weekday name (e.g., Sunday)
+-- - `%b` — locale's abbreviated month name (e.g., Jan)
+-- - `%B` — locale's full month name (e.g., January)
+-- - `%C` — century; like %Y, except omit last two digits (e.g., 21)
+-- - `%d` — day of month (e.g, 01)
+-- - `%H` — hour (00..23)
+-- - `%I` — hour (01..12)
+-- - `%j` — day of year (001..366)
+-- - `%k` — hour ( 0..23)
+-- - `%l` — hour ( 1..12)
+-- - `%m` — month (01..12)
+-- - `%M` — minute (00..59)
+-- - `%p` — locale's equivalent of either AM or PM; blank if not known
+-- - `%P` — like %p, but lower case
+-- - `%s` — seconds since 1970-01-01 00:00:00 UTC
+-- - `%S` — second (00..60)
+-- - `%u` — day of week (1..7); 1 is Monday
+-- - `%w` — day of week (0..6); 0 is Sunday
+-- - `%y` — last two digits of year (00..99)
+-- - `%Y` — year
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d = new(2008, 5, 2, 12, 58, 32)
 -- s = format(d, "%Y-%m-%d %H:%M:%S")
 -- -- s is "2008-05-02 12:58:32"
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 -- d = new(2008, 5, 2, 12, 58, 32)
 -- s = format(d, "%A, %B %d '%y %H:%M%p")
 -- -- s is "Friday, May 2 '08 12:58PM"
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:to_unix]], [[:parse]]
+-- **See Also:**
+--     `to_unix`, `parse`
 --
-
 public function format(datetime d, sequence pattern = "%Y-%m-%d %H:%M:%S")
 	integer in_fmt, ch, tmp
 	sequence res
@@ -998,76 +979,75 @@ constant date_now = now()
 --**
 -- parses a datetime string according to the given format.
 --
--- Parameters:
---   # ##val## : string datetime value
---   # ##fmt## : datetime format. Default is ##"%Y-%m-%d %H:%M:%S"##
---   # ##yysplit## : Set the maximum difference from the current year when parsing
+-- **Parameters:**
+-- - `val`: string datetime value
+-- - `fmt`: datetime format. Default is `"%Y-%m-%d %H:%M:%S"`
+-- - `yysplit`: Set the maximum difference from the current year when parsing
 --     a two digit year. Defaults to -80/+20.
 --
--- Returns:
---	A **datetime**, value.
--- 
--- Comments:
---   Only a subset of the format specification is currently supported~:
+-- **Returns:**
+-- 	A **datetime**, value.
 --
---   * ##%d## ~--  day of month (e.g, 01)
---   * ##%H## ~--  hour (00..23)
---   * ##%m## ~--  month (01..12)
---   * ##%M## ~--  minute (00..59)
---   * ##%S## ~--  second (00..60)
---   * ##%y## ~--  2-digit year (YY)
---   * ##%Y## ~--  4-digit year (CCYY)
+-- **Comments:**
+--   Only a subset of the format specification is currently supported:
+--
+-- - `%d` —  day of month (e.g, 01)
+-- - `%H` —  hour (00..23)
+-- - `%m` —  month (01..12)
+-- - `%M` —  minute (00..59)
+-- - `%S` —  second (00..60)
+-- - `%y` —  2-digit year (YY)
+-- - `%Y` —  4-digit year (CCYY)
 --
 --   More format codes will be added in future versions.
---  
+--
 --   All non-format characters in the format string are ignored and are not
 --   matched against the input string.
 --
 --   All non-digits in the input string are ignored.
 --
--- Parsing Two Digit Years~:
+-- Parsing Two Digit Years:
 --
---   When parsing a two digit year ##parse## has to make a decision if a given year
+--   When parsing a two digit year `parse` has to make a decision if a given year
 --   is in the past or future. For example, 10/18/44. Is that Oct 18, 1944 or
---   Oct 18, 2044. A common rule has come about for this purpose and that is the -80/+20 
+--   Oct 18, 2044. A common rule has come about for this purpose and that is the -80/+20
 --   rule. Based on research it was found that more historical events are recorded than
 --   future events, thus it favors history rather than future. Some other applications may
---   require a different rule, thus the ##yylower## parameter can be supplied.
+--   require a different rule, thus the `yylower` parameter can be supplied.
 --
---   Assuming today is 12/22/2010 here is an example of the -80/+20 rule~:
+--   Assuming today is 12/22/2010 here is an example of the -80/+20 rule:
 --   || YY || Diff   || CCYY ||
 --   | 18   | -92/+8  |  2018 |
 --   | 95   | -15/+85 |  1995 |
 --   | 33   | -77/+23 |  1933 |
 --   | 29   | -81/+19 |  2029 |
 --
---   Another rule in use is the -50/+50 rule. Therefore, if you supply -50 to the ##yylower## 
---   to set the lower bounds, some examples may be (given that today is 12/22/2010)~:
+--   Another rule in use is the -50/+50 rule. Therefore, if you supply -50 to the `yylower`
+--   to set the lower bounds, some examples may be (given that today is 12/22/2010):
 --   || YY || Diff   || CCYY ||
 --   | 18   | -92/+8  |  2018 |
 --   | 95   | -15/+85 |  1995 |
 --   | 33   | -77/+23 |  2033 |
 --   | 29   | -81/+19 |  2029 |
 --
--- Note:
---   * Since 4.0.1 ~-- 2-digit year parsing and ##yylower## parameter.
+-- **Note:**
+-- - Since 4.0.1 — 2-digit year parsing and `yylower` parameter.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- datetime d = parse("05/01/2009 10:20:30", "%m/%d/%Y %H:%M:%S")
 -- -- d is { 2009, 5, 1, 10, 20, 30 }
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 -- datetime d = parse("05/01/44", "%m/%d/%y", -50) -- -50/+50 rule
 -- -- d is { 2044, 5, 14, 0, 0, 0 }
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:format]]
+-- **See Also:**
+--   `format`
 --
-
 public function parse(sequence val, sequence fmt="%Y-%m-%d %H:%M:%S", integer yylower = -80)
 	integer fpos = 1, spos = 1, maxlen, rpos 
 	sequence res = {0,0,0,0,0,0}
@@ -1174,39 +1154,38 @@ public function parse(sequence val, sequence fmt="%Y-%m-%d %H:%M:%S", integer yy
 end function
 
 --**
--- adds a number of //intervals// to a datetime.
+-- adds a number of *intervals* to a datetime.
 --
--- Parameters:
---   # ##dt## : the base datetime
---   # ##qty## : the number of //intervals// to add. It should be positive.
---   # ##interval## : which kind of interval to add.
+-- **Parameters:**
+-- - `dt`: the base datetime
+-- - `qty`: the number of *intervals* to add. It should be positive.
+-- - `interval`: which kind of interval to add.
 --
--- Returns:
+-- **Returns:**
 --   A **sequence**, more precisely a **datetime** representing the new moment in time.
 --
--- Comments:
+-- **Comments:**
 --   Please see Constants for Date and Time for a reference of valid intervals.
 --
---   Do not confuse the item access constants (such as ##YEAR##, ##MONTH##, ##DAY## ) with the
---   interval constants (##YEARS##, ##MONTHS##, ##DAYS## ).
+--   Do not confuse the item access constants (such as `YEAR`, `MONTH`, `DAY` ) with the
+--   interval constants (`YEARS`, `MONTHS`, `DAYS` ).
 --
---   When adding ##MONTHS##, it is a calendar based addition. For instance, a date of
---   5/2/2008 with 5 ##MONTHS## added will become 10/2/2008. ##MONTHS## does not compute the number
+--   When adding `MONTHS`, it is a calendar based addition. For instance, a date of
+--   5/2/2008 with 5 `MONTHS` added will become 10/2/2008. `MONTHS` does not compute the number
 --   of days per each month and the average number of days per month.
 --
---   When adding ##YEARS##, leap year is taken into account. Adding 4 ##YEARS## to a date may result
+--   When adding `YEARS`, leap year is taken into account. Adding 4 `YEARS` to a date may result
 --   in a different day of month number due to leap year.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d2 = add(d1, 35, SECONDS) -- add 35 seconds to d1
 -- d2 = add(d1, 7, WEEKS)    -- add 7 weeks to d1
 -- d2 = add(d1, 19, YEARS)   -- add 19 years to d1
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:subtract]], [[:diff]]
-
+-- **See Also:**
+--     `subtract`, `diff`
 public function add(datetime dt, object qty, integer interval)
 	integer inc
 
@@ -1256,33 +1235,32 @@ public function add(datetime dt, object qty, integer interval)
 end function
 
 --**
--- subtracts a number of //intervals// to a base datetime.
+-- subtracts a number of *intervals* to a base datetime.
 --
--- Parameters:
---   # ##dt## : the base datetime
---   # ##qty## : the number of //intervals// to subtract. It should be positive.
---   # ##interval## : which kind of interval to subtract.
+-- **Parameters:**
+-- - `dt`: the base datetime
+-- - `qty`: the number of *intervals* to subtract. It should be positive.
+-- - `interval`: which kind of interval to subtract.
 --
--- Returns:
+-- **Returns:**
 --   A **sequence**, more precisely a **datetime** representing the new moment
 --   in time.
 --
--- Comments:
+-- **Comments:**
 --   Please see Constants for Date and Time for a reference of valid intervals.
 --
---   See the function ##add## for more information on adding and subtracting date
+--   See the function `add` for more information on adding and subtracting date
 --   intervals
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- dt2 = subtract(dt1, 18, MINUTES) -- subtract 18 minutes from dt1
 -- dt2 = subtract(dt1, 7, MONTHS)   -- subtract 7 months from dt1
 -- dt2 = subtract(dt1, 12, HOURS)   -- subtract 12 hours from dt1
--- </eucode>
+-- ```
 --
--- See Also:
---     [[:add]], [[:diff]]
-
+-- **See Also:**
+--     `add`, `diff`
 public function subtract(datetime dt, atom qty, integer interval)
 	return add(dt, -(qty), interval)
 end function
@@ -1290,29 +1268,28 @@ end function
 --**
 -- computes the difference, in seconds, between two dates.
 --
--- Parameters:
---   # ##dt1## : the end datetime
---   # ##dt2## : the start datetime
+-- **Parameters:**
+-- - `dt1`: the end datetime
+-- - `dt2`: the start datetime
 --
--- Returns:
---   An **atom**, the number of seconds elapsed from ##dt2## to ##dt1##.
+-- **Returns:**
+--   An **atom**, the number of seconds elapsed from `dt2` to `dt1`.
 --
--- Comments:
---   ##dt2## is subtracted from ##dt1##, therefore, you can come up with a negative 
+-- **Comments:**
+--   `dt2` is subtracted from `dt1`, therefore, you can come up with a negative
 --   value.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- d1 = now()
 -- sleep(15)  -- sleep for 15 seconds
 -- d2 = now()
 --
 -- i = diff(d1, d2) -- i is 15
--- </eucode>
+-- ```
 --
--- See Also:
---    [[:add]], [[:subtract]]
-
+-- **See Also:**
+--    `add`, `subtract`
 public function diff(datetime dt1, datetime dt2)
 	return datetimeToSeconds(dt2) - datetimeToSeconds(dt1)
 end function

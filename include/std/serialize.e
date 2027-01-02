@@ -1,7 +1,6 @@
 --****
--- == Serialization of Euphoria Objects
+-- ## Serialization of Euphoria Objects
 --
--- <<LEVELTOC level=2 depth=4>>
 
 namespace serialize
 
@@ -260,34 +259,34 @@ function deserialize_object(sequence sdata, integer pos, integer c)
 end function
 
 --****
--- === Routines
+-- ### Routines
 
 --**
 -- converts a serialized object in to a standard Euphoria object.
 --
--- Parameters:
--- # ##sdata## : either a sequence containing one or more concatenated serialized objects or
+-- **Parameters:**
+-- - `sdata`: either a sequence containing one or more concatenated serialized objects or
 -- an open file handle. If this is a file handle, the current position in the
 -- file is assumed to be at a serialized object in the file.
--- # ##pos## : optional index into ##sdata##. If omitted 1 is assumed. The index must
+-- - `pos`: optional index into `sdata`. If omitted 1 is assumed. The index must
 -- point to the start of a serialized object.
 --
--- Returns:
--- The return **value**, depends on the input type. 
--- * If ##sdata## is a file handle then
+-- **Returns:**
+-- The return **value**, depends on the input type.
+-- - If `sdata` is a file handle then
 -- this function returns a Euphoria object that had been stored in the file, and
 -- moves the current file to the first byte after the stored object.
--- * If ##sdata## is a sequence then this returns a two-element sequence.
--- The //first// element is the Euphoria object that corresponds to the serialized
--- object that begins at index ##pos##, and the //second// element is the index
+-- - If `sdata` is a sequence then this returns a two-element sequence.
+-- The *first* element is the Euphoria object that corresponds to the serialized
+-- object that begins at index `pos`, and the *second* element is the index
 -- position in the input parameter just after the serialized object.
--- 
--- 
--- Comments:
--- A serialized object is one that has been returned from the [[:serialize]] function.
 --
--- Example 1:
--- <eucode>
+--
+-- **Comments:**
+-- A serialized object is one that has been returned from the `serialize` function.
+--
+-- **Example 1:**
+-- ```euphoria
 --  sequence objcache
 --  objcache = serialize(FirstName) &
 --             serialize(LastName) &
@@ -304,10 +303,10 @@ end function
 --  PhoneNumber = res[1] pos = res[2]
 --  res = deserialize( objcache , pos)
 --  Address = res[1] pos = res[2]
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 --  sequence objcache
 --  objcache = serialize({FirstName,
 --                       LastName,
@@ -320,10 +319,10 @@ end function
 --  LastName = res[1][2]
 --  PhoneNumber = res[1][3]
 --  Address = res[1][4]
--- </eucode>
+-- ```
 --
--- Example 3:
--- <eucode>
+-- **Example 3:**
+-- ```euphoria
 --  integer fh
 --  fh = open("cust.dat", "wb")
 --  puts(fh, serialize(FirstName))
@@ -338,10 +337,10 @@ end function
 --  PhoneNumber = deserialize(fh)
 --  Address = deserialize(fh)
 --  close(fh)
--- </eucode>
+-- ```
 --
--- Example 4:
--- <eucode>
+-- **Example 4:**
+-- ```euphoria
 --  integer fh
 --  fh = open("cust.dat", "wb")
 --  puts(fh, serialize({FirstName,
@@ -358,9 +357,8 @@ end function
 --  LastName = res[2]
 --  PhoneNumber = res[3]
 --  Address = res[4]
--- </eucode>
+-- ```
 --
-
 public function deserialize(object sdata, integer pos = 1)
 -- read a serialized Euphoria object
 	
@@ -379,21 +377,21 @@ end function
 --**
 -- converts a standard Euphoria object in to a serialized version of it.
 --
--- Parameters:
--- # ##euobj## : any Euphoria object.
+-- **Parameters:**
+-- - `euobj`: any Euphoria object.
 --
--- Returns:
+-- **Returns:**
 -- A **sequence**, this is the serialized version of the input object.
--- 
--- Comments:
+--
+-- **Comments:**
 -- A serialized object is one that has been converted to a set of byte values. This
 -- can then by written directly out to a file for storage.
 --
--- You can use the [[:deserialize]] function to convert it back into a standard 
+-- You can use the `deserialize` function to convert it back into a standard
 -- Euphoria object.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 --  integer fh
 --  fh = open("cust.dat", "wb")
 --  puts(fh, serialize(FirstName))
@@ -408,10 +406,10 @@ end function
 --  PhoneNumber = deserialize(fh)
 --  Address = deserialize(fh)
 --  close(fh)
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 --  integer fh
 --  fh = open("cust.dat", "wb")
 --  puts(fh, serialize({FirstName,
@@ -428,7 +426,7 @@ end function
 --  LastName = res[2]
 --  PhoneNumber = res[3]
 --  Address = res[4]
--- </eucode>
+-- ```
 --
 public function serialize(object x)
 -- return the serialized representation of a Euphoria object
@@ -490,29 +488,29 @@ end function
 --**
 -- saves a Euphoria object to disk in a binary format.
 --
--- Parameters:
--- # ##data## : any Euphoria object.
--- # ##filename## : the name of the file to save it to.
+-- **Parameters:**
+-- - `data`: any Euphoria object.
+-- - `filename`: the name of the file to save it to.
 --
--- Returns:
+-- **Returns:**
 -- An **integer**, 0 if the function fails, otherwise the number of bytes in the
 -- created file.
--- 
--- Comments:
+--
+-- **Comments:**
 -- If the named file does not exist it is created, otherwise it is overwritten.
 --
--- You can use the [[:load]] function to recover the data from the file.
+-- You can use the `load` function to recover the data from the file.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/serialize.e
--- integer size = dump(myData, theFileName) 
+-- integer size = dump(myData, theFileName)
 -- if size = 0 then
 --     puts(1, "Failed to save data to file\n")
 -- else
 --     printf(1, "Saved file is %d bytes long\n", size)
 -- end if
--- </eucode>
+-- ```
 --
 public function dump(sequence data, sequence filename)
 	integer fh
@@ -532,30 +530,30 @@ public function dump(sequence data, sequence filename)
 end function
 
 --**
--- restores a Euphoria object that has been saved to disk by [[:dump]].
+-- restores a Euphoria object that has been saved to disk by `dump`.
 --
--- Parameters:
--- # ##filename## : the name of the file to restore it from.
+-- **Parameters:**
+-- - `filename`: the name of the file to restore it from.
 --
--- Returns:
+-- **Returns:**
 -- A **sequence**, the first element is the result code. If the result code is 0
--- then it means that the function failed, otherwise the restored data is in the 
+-- then it means that the function failed, otherwise the restored data is in the
 -- second element.
--- 
--- Comments:
--- This is used to load back data from a file created by the [[:dump]]
+--
+-- **Comments:**
+-- This is used to load back data from a file created by the `dump`
 -- function.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/serialize.e
--- sequence mydata = load(theFileName) 
+-- sequence mydata = load(theFileName)
 -- if mydata[1] = 0 then
 --     puts(1, "Failed to load data from file\n")
 -- else
 --     mydata = mydata[2] -- Restored data is in second element.
 -- end if
--- </eucode>
+-- ```
 --
 public function load(sequence filename)
 	integer fh

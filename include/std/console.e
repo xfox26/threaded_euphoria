@@ -1,7 +1,6 @@
 --****
--- == Console
+-- ## Console
 --
--- <<LEVELTOC level=2 depth=4>>
 
 namespace console
 
@@ -29,32 +28,31 @@ constant
 
 
 --****
--- === Information
+-- ### Information
 
 --**
 -- determines if the process has a console (terminal) window.
 --
--- Returns:
+-- **Returns:**
 -- An **atom**,
---  * ##1## if there is more than one process attached to the current console, 
---  * ##0## if a console does not exist or only one process (Euphoria) is attached to
+-- - `1` if there is more than one process attached to the current console,
+-- - `0` if a console does not exist or only one process (Euphoria) is attached to
 --     the current console.
 --
--- Comments:
---  * On //Unix// systems always returns ##1## .
---  * On //Windows// client systems earlier than Windows XP the function always returns ##0## .
---  * On //Windows// server systems earlier than Windows Server 2003 the function always returns ##0## .
+-- **Comments:**
+-- - On *Unix* systems always returns `1` .
+-- - On *Windows* client systems earlier than Windows XP the function always returns `0` .
+-- - On *Windows* server systems earlier than Windows Server 2003 the function always returns `0` .
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/console.e
 --
 -- if has_console() then
 --     printf(1, "Hello Console!")
 -- end if
--- </eucode>
+-- ```
 --
-
 public function has_console()
 	return machine_func(M_HAS_CONSOLE, 0)
 end function
@@ -63,40 +61,39 @@ end function
 --**
 -- gets and sets the keyboard codes used internally by Euphoria.
 --
--- Parameters:
---  # ##codes## : Either a sequence of exactly 256 integers or an atom (the default).
+-- **Parameters:**
+-- - `codes`: Either a sequence of exactly 256 integers or an atom (the default).
 --
--- Returns:
---   A **sequence**, 
+-- **Returns:**
+--   A **sequence**,
 -- of the current 256 keyboard codes, prior to any changes that
 -- this function might make.
 --
--- Comments:
---   When ##codes## is a atom then no change to the existing codes is made, otherwise
---   the set of 256 integers in ##codes## completely replaces the existing codes.
+-- **Comments:**
+--   When `codes` is a atom then no change to the existing codes is made, otherwise
+--   the set of 256 integers in `codes` completely replaces the existing codes.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/console.e
 -- sequence kc
 -- kc = key_codes() -- Get existing set.
 -- kc[KC_LEFT] = 263 -- Change the code for the left-arrow press.
 -- key_codes(kc) -- Set the new codes.
--- </eucode>
+-- ```
 --
-
 public function key_codes(object codes = 0)
 	return machine_func(M_KEY_CODES, codes)
 end function
 
 
 --****
--- === Key Code Names
+-- ### Key Code Names
 --  These are the names of the index values for each of the 256 key code values.
--- 
 --
--- See Also:
---   [[:key_codes]]
+--
+-- **See Also:**
+--   `key_codes`
 public constant
 	KC_LBUTTON  = #01 + 1, --  Left mouse button
 	KC_RBUTTON  = #02 + 1, --  Right mouse button
@@ -240,37 +237,36 @@ public constant
 --**
 -- changes the default codes returned by the keyboard.
 --
--- Parameters:
---   # ##kcfile## : Either the name of a text file or the handle of an opened (for reading) text file.
+-- **Parameters:**
+-- - `kcfile`: Either the name of a text file or the handle of an opened (for reading) text file.
 --
--- Returns:
+-- **Returns:**
 -- An **integer**,
--- * ##0## means no error.
--- * ##-1## means that the supplied file could not me loaded in to a [[:map]].
--- * ##-2## means that a new key value was not an integer.
--- * ##-3## means that an unknown key name was found in the file.
+-- - `0` means no error.
+-- - `-1` means that the supplied file could not me loaded in to a `map`.
+-- - `-2` means that a new key value was not an integer.
+-- - `-3` means that an unknown key name was found in the file.
 --
--- Comments:
+-- **Comments:**
 --   The text file is expected to contain bindings for one or more keyboard codes.
 --
 -- The format of the files is a set of lines, one line per key binding, in the
--- form ##KEYNAME = NEWVALUE##. The ##KEYNAME## is the same as the constants but without
--- the "##KC_##" prefix. The key bindings can be in any order.
--- 
--- Example 1:
+-- form `KEYNAME = NEWVALUE`. The `KEYNAME` is the same as the constants but without
+-- the "`KC_`" prefix. The key bindings can be in any order.
+--
+-- **Example 1:**
 -- {{{
 --  -- doskeys.txt file containing some key bindings
 --    F1 = 260
 --    F2 = 261
 --    INSERT = 456
 -- }}}
--- <eucode>
+-- ```euphoria
 --   set_keycodes( "doskeys.txt" )
--- </eucode>
+-- ```
 --
--- See Also:
--- 		[[:key_codes]]
-
+-- **See Also:**
+-- 		`key_codes`
 public function set_keycodes( object kcfile )
 
 	object m
@@ -717,17 +713,17 @@ public function set_keycodes( object kcfile )
 end function
 
 --****
--- === Cursor Style Constants
+-- ### Cursor Style Constants
 --
 -- In cursor constants the second and fourth hex digits (from the
 -- left) determine the top and bottom row of pixels in the cursor. The first
--- digit controls whether the cursor will be visible or not. For example~: ###0407##
+-- digit controls whether the cursor will be visible or not. For example: `#0407`
 -- turns on the 4th through 7th rows.
 --
--- Note: //Windows// only.
+-- Note: *Windows* only.
 --
--- See Also:
---   [[:cursor]]
+-- **See Also:**
+--   `cursor`
 
 public constant
 	NO_CURSOR              = #2000,
@@ -737,10 +733,9 @@ public constant
 	BLOCK_CURSOR           = #0007
 
 --****
--- === Keyboard Related Routines
+-- ### Keyboard Related Routines
 
 --**
--- Signature:
 -- 		<built-in> function get_key()
 --
 -- Description:
@@ -771,58 +766,56 @@ public constant
 --   [[:wait_key]]
 
 --**
--- sets the behavior of Control+C and Control+Break keys. 
+-- sets the behavior of Control+C and Control+Break keys.
 --
--- Parameters:
---   # ##b## : a boolean,  TRUE ( != 0 ) to enable the trapping of
+-- **Parameters:**
+-- - `b`: a boolean,  TRUE ( != 0 ) to enable the trapping of
 --     Control+C and Control+Break, FALSE ( 0 ) to disable it.
 --
--- Comments:
---   When ##b## is ##1## (true), Control+C and Control+Break can terminate
+-- **Comments:**
+--   When `b` is `1` (true), Control+C and Control+Break can terminate
 --   your program when it tries to read input from the keyboard. When
---   ##b## is ##0## (false) your program will not be terminated by Control+C or Control+Break.
---   
+--   `b` is `0` (false) your program will not be terminated by Control+C or Control+Break.
+--
 --   Initially your program can be terminated at any point where
 --   it tries to read from the keyboard.
---   
+--
 --   You can find out if the user has pressed Control+C or Control+Break by calling
---   [[:check_break]].
+--   `check_break`.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- allow_break(0)  -- don't let the user kill the program!
--- </eucode>
+-- ```
 --
--- See Also:
--- 		[[:check_break]]
-
+-- **See Also:**
+-- 		`check_break`
 public procedure allow_break( types:boolean b)
 	machine_proc(M_ALLOW_BREAK, b)
 end procedure
 
 --**
--- Description:
 -- 		returns the number of Control+C and Control+Break key presses.
 --
--- Returns:
--- 		An **integer**, 
+-- **Returns:**
+-- 		An **integer**,
 -- the number of times that Control+C or Control+Break have
---  been pressed since the last call to ##check_break##, or since the
+--  been pressed since the last call to `check_break`, or since the
 --  beginning of the program if this is the first call.
 --
--- Comments:
--- This is useful after you have called [[:allow_break]](0) which
+-- **Comments:**
+-- This is useful after you have called `allow_break`(0) which
 --  prevents Control+C or Control+Break from terminating your
---  program. You can use ##check_break## to find out if the user
+--  program. You can use `check_break` to find out if the user
 --  has pressed one of these keys. You might then perform some action
 --  such as a graceful shutdown of your program.
 --
 -- Neither Control+C nor Control+Break will be returned as input
 --  characters when you read the keyboard. You can only detect
---  them by calling ##check_break##.
+--  them by calling `check_break`.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- k = get_key()
 -- if check_break() then  -- ^C or ^Break was hit once or more
 --     temp = graphics_mode(-1)
@@ -830,55 +823,50 @@ end procedure
 --     save_all_user_data()
 --     abort(1)
 -- end if
--- </eucode>
+-- ```
 --
--- See Also:
--- 		[[:allow_break]]
-
+-- **See Also:**
+-- 		`allow_break`
 public function check_break()
 	return machine_func(M_CHECK_BREAK, 0)
 end function
 
 --**
--- Description:
 --   waits for user to press a key, unless any is pending, and returns key code.
 --
--- Returns:
---   An **integer**, 
+-- **Returns:**
+--   An **integer**,
 -- which is a key code. If one is waiting in keyboard buffer, then return it. Otherwise, wait for one to come up.
 --
--- See Also:
---   [[:get_key]], [[:getc]]
-
+-- **See Also:**
+--   `get_key`, `getc`
 public function wait_key()
 	return machine_func(M_WAIT_KEY, 0)
 end function
 
 --**
--- Description:
 --   displays a prompt to the user and waits for any key.
 --
--- Parameters:
---   # ##prompt## : Prompt to display, defaults to ##"Press Any Key to continue..."## .
---   # ##con## : Either ##1## (stdout), or ##2## (stderr). Defaults to ##1## .
+-- **Parameters:**
+-- - `prompt`: Prompt to display, defaults to `"Press Any Key to continue..."` .
+-- - `con`: Either `1` (stdout), or `2` (stderr). Defaults to `1` .
 --
--- Comments:
--- This wraps [[:wait_key]] by giving a clue that the user should press a key, and
+-- **Comments:**
+-- This wraps `wait_key` by giving a clue that the user should press a key, and
 -- perhaps do some other things as well.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- any_key() -- "Press Any Key to continue..."
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 -- any_key("Press Any Key to quit")
--- </eucode>
+-- ```
 --
--- See Also:
--- 	[[:wait_key]]
-
+-- **See Also:**
+-- 	`wait_key`
 public procedure any_key(sequence prompt="Press Any Key to continue...", integer con = 1)
 	if not find(con, {1,2}) then
 		con = 1
@@ -889,36 +877,34 @@ public procedure any_key(sequence prompt="Press Any Key to continue...", integer
 end procedure
 
 --**
--- Description:
---   displays a prompt to the user and waits for any key. //Only// if the user is
+--   displays a prompt to the user and waits for any key. *Only* if the user is
 --   running under a GUI environment.
---   
--- Parameters:
---   # ##prompt## : Prompt to display, defaults to ##"Press Any Key to continue..."##
---   # ##con## : Either 1 (stdout), or 2 (stderr). Defaults to 1.
 --
--- Comments:
--- This wraps [[:wait_key]] by giving a clue that the user should press a key, and
+-- **Parameters:**
+-- - `prompt`: Prompt to display, defaults to `"Press Any Key to continue..."`
+-- - `con`: Either 1 (stdout), or 2 (stderr). Defaults to 1.
+--
+-- **Comments:**
+-- This wraps `wait_key` by giving a clue that the user should press a key, and
 -- perhaps do some other things as well.
 --
--- Requires Windows XP or later or Windows 2003 or later to work.  Earlier versions of //Windows//
+-- Requires Windows XP or later or Windows 2003 or later to work.  Earlier versions of *Windows*
 -- or O/S will always pause even when not needed.
 --
--- On //Unix// systems this will not pause even when needed.
+-- On *Unix* systems this will not pause even when needed.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- maybe_any_key() -- "Press Any Key to continue..."
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 -- maybe_any_key("Press Any Key to quit")
--- </eucode>
+-- ```
 --
--- See Also:
--- 	[[:wait_key]]
-
+-- **See Also:**
+-- 	`wait_key`
 public procedure maybe_any_key(sequence prompt="Press Any Key to continue...", integer con = 1)
 	if not has_console() then
 		any_key(prompt, con)
@@ -926,40 +912,38 @@ public procedure maybe_any_key(sequence prompt="Press Any Key to continue...", i
 end procedure
 
 --**
--- Description:
 --   Displays a prompts then waits for the user to enter a number, which is returned.
 --
--- Parameters:
---   # ##prompt## : is a string of text that will be displayed on the screen before accepting 
+-- **Parameters:**
+-- - `prompt`: is a string of text that will be displayed on the screen before accepting
 --                  the user's response.
---   # ##range## : is either an empty sequence (the default), or a sequence of exactly two atoms {lower, upper} that determine the range of values
---  		   that the user is allowed enter. If ##range## is empty, {}, there are no restrictions.
+-- - `range`: is either an empty sequence (the default), or a sequence of exactly two atoms {lower, upper} that determine the range of values
+--  		   that the user is allowed enter. If `range` is empty, {}, there are no restrictions.
 --
--- Returns:
+-- **Returns:**
 --   An **atom**. The number that the user entered.
 --   A **sequence**. The user cancelled the prompt by pressing Control+Z.
 --
--- Errors:
---   If [[:puts]] cannot display ##prompt## on standard output, or if either element
---   of ##range## is a sequence, a runtime error will be raised.
+-- **Errors:**
+--   If `puts` cannot display `prompt` on standard output, or if either element
+--   of `range` is a sequence, a runtime error will be raised.
 --
--- Comments:
---   If the user enters a number that is outside the ##range##, the user will be prompted again.
+-- **Comments:**
+--   If the user enters a number that is outside the `range`, the user will be prompted again.
 --
--- Example 1:
---   <eucode>
+-- **Example 1:**
+-- ```euphoria
 --   age = prompt_number("What is your age? ", {0, 150})
---   </eucode>
+-- ```
 --
--- Example 2:
---   <eucode>
+-- **Example 2:**
+-- ```euphoria
 --   t = prompt_number("Enter a temperature in Celcius:\n", {})
---   </eucode>
+-- ```
 --
--- See Also:
--- 	[[:puts]], [[:prompt_string]]
+-- **See Also:**
+-- 	`puts`, `prompt_string`
 --
-
 public function prompt_number(sequence prompt, sequence range={})
 	object answer
 
@@ -992,24 +976,23 @@ end function
 --**
 -- prompts the user to enter a string of text.
 --
--- Parameters:
---		# ##prompt## : is a string that will be displayed on the screen.
+-- **Parameters:**
+-- - `prompt`: is a string that will be displayed on the screen.
 --
--- Returns:
--- 		A **sequence**, 
+-- **Returns:**
+-- 		A **sequence**,
 -- the string that the user typed in, stripped of any new-line character.
 --
--- Comments:
+-- **Comments:**
 --     If the user happens to type Control+Z (indicates end-of-file), "" will be returned.
 --
--- Example 1:
---     <eucode>
+-- **Example 1:**
+-- ```euphoria
 --     name = prompt_string("What is your name? ")
---     </eucode>
+-- ```
 --
--- See Also:
--- 	[[:prompt_number]]
-
+-- **See Also:**
+-- 	`prompt_number`
 public function prompt_string(sequence prompt)
 	object answer
 
@@ -1024,7 +1007,7 @@ public function prompt_string(sequence prompt)
 end function
 
 --****
--- === Cross Platform Text Graphics
+-- ### Cross Platform Text Graphics
 
 type positive_atom(atom x)
 	return x >= 1
@@ -1044,7 +1027,6 @@ public type positive_int(object x)
 end type
 
 --**
--- Signature:
 -- <built-in> procedure clear_screen()
 --
 -- Description:
@@ -1060,31 +1042,32 @@ end type
 --**
 -- gets the value and attribute of the character at a given screen location.
 --
--- Parameters:
--- 		# ##line## : the 1-base line number of the location.
--- 		# ##column## : the 1-base column number of the location.
---      # ##fgbg## : an integer, if ##0## (the default) you get an attribute_code
+-- **Parameters:**
+-- - `line`: the 1-base line number of the location.
+-- - `column`: the 1-base column number of the location.
+-- - `fgbg`: an integer, if `0` (the default) you get an attribute_code
 --                   returned otherwise you get a foreground and background color
 --                   number returned.
 --
--- Returns:
--- * If fgbg is zero then a **sequence** of //two// elements, ##{character, attribute_code}##
+-- **Returns:**
+-- - If fgbg is zero then a **sequence** of *two* elements, `{character, attribute_code}`
 -- for the specified location.
--- * If fgbg is not zero then a **sequence** of //three// elements, ##{characterfg_color, bg_color}##.
+-- - If fgbg is not zero then a **sequence** of *three* elements, `{characterfg_color, bg_color}`.
 --
--- Comments:
--- * This function inspects a single character on the //active page//.
--- * The attribute_code is an atom that contains the foreground and background
--- color of the character, and possibly other operating-system dependant 
+-- **Comments:**
+-- - This function inspects a single character on the *active page*.
+-- - The attribute_code is an atom that contains the foreground and background
+-- color of the character, and possibly other operating-system dependant
 -- information describing the appearance of the character on the screen.
--- * With ##get_screen_char## and ##put_screen_char## you can save and restore
+-- - With `get_screen_char` and `put_screen_char` you can save and restore
 -- a character on the screen along with its attribute_code.
--- * The ##fg_color## and ##bg_color## are integers in the range ##0## to ##15## which correspond
--- to the values in the table~:
+-- - The `fg_color` and `bg_color` are integers in the range `0` to `15` which correspond
+-- to the values in the table:
 --
 -- Color Table
 --
--- |= color number |= name |
+-- | color number | name |
+-- | --- | --- |
 -- |       0       | black      |
 -- |       1       | dark blue      |
 -- |       2       | green      |
@@ -1103,25 +1086,24 @@ end type
 -- |       15      | white      |
 --
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- -- read character and attributes at top left corner
 -- s = get_screen_char(1,1)
 -- -- s could be {'A', 92}
 -- -- store character and attributes at line 25, column 10
 -- put_screen_char(25, 10, s)
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
+-- **Example 2:**
+-- ```euphoria
 -- -- read character and colors at line 25, column 10.
 -- s = get_screen_char(25,10, 1)
 -- -- s could be {'A', 12, 5}
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:put_screen_char]], [[:save_text_image]]
-
+-- **See Also:**
+--   `put_screen_char`, `save_text_image`
 public function get_screen_char(positive_atom line, positive_atom column, integer fgbg = 0)
 	sequence ca
 	
@@ -1136,34 +1118,33 @@ end function
 --**
 -- stores and displays a sequence of characters with attributes at a given location.
 --
--- Parameters:
--- 		# ##line## : the 1-based line at which to start writing.
--- 		# ##column## : the 1-based column at which to start writing.
--- 		# ##char_attr## : a sequence of alternated characters and attribute codes.
+-- **Parameters:**
+-- - `line`: the 1-based line at which to start writing.
+-- - `column`: the 1-based column at which to start writing.
+-- - `char_attr`: a sequence of alternated characters and attribute codes.
 --
--- Comments:
+-- **Comments:**
 --
--- ##char_attr## must be in the form  ##{character, attribute code, character, attribute code, ...}##.
+-- `char_attr` must be in the form  `{character, attribute code, character, attribute code, ...}`.
 --
--- Errors:
--- 		The length of ##char_attr## must be a multiple of two.
+-- **Errors:**
+-- 		The length of `char_attr` must be a multiple of two.
 --
--- Comments:
+-- **Comments:**
 --
 -- The attributes atom contains the foreground color, background color, and possibly other platform-dependent information controlling how the character is displayed on the screen.
--- If ##char_attr## has ##0## length, nothing will be written to the screen. The characters are written to the //active page//.
--- It is faster to write several characters to the screen with a single call to ##put_screen_char## than it is to write one character at a time.
+-- If `char_attr` has `0` length, nothing will be written to the screen. The characters are written to the *active page*.
+-- It is faster to write several characters to the screen with a single call to `put_screen_char` than it is to write one character at a time.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- -- write AZ to the top left of the screen
 -- -- (attributes are platform-dependent)
 -- put_screen_char(1, 1, {'A', 152, 'Z', 131})
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:get_screen_char]], [[:display_text_image]]
-
+-- **See Also:**
+--   `get_screen_char`, `display_text_image`
 public procedure put_screen_char(positive_atom line, positive_atom column, sequence char_attr)
 	machine_proc(M_PUT_SCREEN_CHAR, {line, column, char_attr})
 end procedure
@@ -1172,21 +1153,20 @@ end procedure
 --**
 -- converts an attribute code to its foreground and background color components.
 --
--- Parameters:
--- 		# ##attr_code## : integer, an attribute code.
+-- **Parameters:**
+-- - `attr_code`: integer, an attribute code.
 --
--- Returns:
+-- **Returns:**
 -- A **sequence**,
---  of two elements ~-- ##{fgcolor, bgcolor}##
+--  of two elements — `{fgcolor, bgcolor}`
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- ? attr_to_colors(92) --> {12, 5}
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:get_screen_char]], [[:colors_to_attr]]
-
+-- **See Also:**
+--   `get_screen_char`, `colors_to_attr`
 public function attr_to_colors(integer attr_code)
     sequence fgbg = and_bits({attr_code, attr_code/16}, 0x0F)
     return {find(fgbg[1],true_fgcolor)-1, find(fgbg[2],true_bgcolor)-1}
@@ -1195,23 +1175,22 @@ end function
 --**
 -- converts a foreground and background color set to its attribute code format.
 --
--- Parameters:
--- 		# ##fgbg## : Either a sequence of ##{fgcolor, bgcolor}## or just an integer fgcolor.
---      # ##bg## : An integer bgcolor. Only used when ##fgbg## is an integer.
+-- **Parameters:**
+-- - `fgbg`: Either a sequence of `{fgcolor, bgcolor}` or just an integer fgcolor.
+-- - `bg`: An integer bgcolor. Only used when `fgbg` is an integer.
 --
--- Returns:
+-- **Returns:**
 --        An **integer**,
 -- an attribute code.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- ? colors_to_attr({12, 5}) --> 92
 -- ? colors_to_attr(12, 5) --> 92
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:get_screen_char]], [[:put_screen_char]], [[:attr_to_colors]]
-
+-- **See Also:**
+--   `get_screen_char`, `put_screen_char`, `attr_to_colors`
 public function colors_to_attr(object fgbg, integer bg = 0)
 	if sequence(fgbg) then
                 return true_fgcolor[fgbg[1]+1] + true_bgcolor[fgbg[2]+1] * 16
@@ -1223,19 +1202,19 @@ end function
 --**
 -- displays a text image in any text mode.
 --
--- Parameters:
--- 		# ##xy## : a pair of 1-based coordinates representing the point at which to start writing.
---		# ##text## : a list of sequences of alternated character and attribute.
+-- **Parameters:**
+-- - `xy`: a pair of 1-based coordinates representing the point at which to start writing.
+-- - `text`: a list of sequences of alternated character and attribute.
 --
--- Comments:
+-- **Comments:**
 -- This routine displays to the active text page, and only works in text modes.
 --
--- You might use [[:save_text_image]] and [[:display_text_image]] in a text-mode graphical
+-- You might use `save_text_image` and `display_text_image` in a text-mode graphical
 -- user interface, to allow "pop-up" dialog boxes, and drop-down menus to appear and disappear
 -- without losing what was previously on the screen.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- clear_screen()
 -- display_text_image({1,1}, {{'A', WHITE, 'B', GREEN},
 --                            {'C', RED+16*WHITE},
@@ -1249,12 +1228,11 @@ end function
 -- -- 'B' will be green on black,
 -- -- 'C' will be red on white, and
 -- -- 'D' will be blue on black.
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:save_text_image]], [[:put_screen_char]]
+-- **See Also:**
+--   `save_text_image`, `put_screen_char`
 --
-
 public procedure display_text_image(text_point xy, sequence text)
 	integer extra_col2, extra_lines
 	sequence vc, one_row
@@ -1287,34 +1265,33 @@ end procedure
 --**
 -- copies a rectangular block of text out of screen memory.
 --
--- Parameters:
---   # ##top_left## : the coordinates, given as a pair, of the upper left corner of the area to save.
---   # ##bottom_right## : the coordinates, given as a pair, of the lower right corner of the area to save.
+-- **Parameters:**
+-- - `top_left`: the coordinates, given as a pair, of the upper left corner of the area to save.
+-- - `bottom_right`: the coordinates, given as a pair, of the lower right corner of the area to save.
 --
--- Returns:
---   A **sequence**, 
--- of ##{character, attribute, character, ...}## lists.
---	 
--- Comments:
+-- **Returns:**
+--   A **sequence**,
+-- of `{character, attribute, character, ...}` lists.
 --
--- The returned value is appropriately handled by [[:display_text_image]].
+-- **Comments:**
+--
+-- The returned value is appropriately handled by `display_text_image`.
 --
 -- This routine reads from the active text page, and only works in text modes.
 --
--- You might use this function in a text-mode graphical user interface to save a portion of the 
+-- You might use this function in a text-mode graphical user interface to save a portion of the
 -- screen before displaying a drop-down menu, dialog box, alert box, and so on.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- -- Top 2 lines are: Hello and World
 -- s = save_text_image({1,1}, {2,5})
 --
 -- -- s is something like: {"H-e-l-l-o-", "W-o-r-l-d-"}
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:display_text_image]], [[:get_screen_char]]
-
+-- **See Also:**
+--   `display_text_image`, `get_screen_char`
 public function save_text_image(text_point top_left, text_point bottom_right)
 	sequence image, row_chars
 
@@ -1333,23 +1310,22 @@ end function
 --**
 -- sets the number of lines on a text-mode screen.
 --
--- Parameters:
--- 		# ##rows## : an integer, the desired number of rows.
+-- **Parameters:**
+-- - `rows`: an integer, the desired number of rows.
 --
 -- Platform:
---		//Windows//
+-- 		*Windows*
 --
--- Returns:
--- 		An **integer**, 
+-- **Returns:**
+-- 		An **integer**,
 -- the actual number of text lines.
 --
--- Comments:
+-- **Comments:**
 -- Values of 25, 28, 43 and 50 lines are supported by most video cards.
 --
--- See Also:
+-- **See Also:**
 --
---   [[:graphics_mode]], [[:video_config]]
-
+--   `graphics_mode`, `video_config`
 public function text_rows(positive_int rows)
 	return machine_func(M_TEXTROWS, rows)
 end function
@@ -1357,32 +1333,31 @@ end function
 --**
 -- selects a style of cursor.
 --
--- Parameters:
--- 		# ##style## : an integer defining the cursor shape.
+-- **Parameters:**
+-- - `style`: an integer defining the cursor shape.
 --
 -- Platform:
---		//Windows//
+-- 		*Windows*
 --
--- Comments:
+-- **Comments:**
 --
 --   In pixel-graphics modes no cursor is displayed.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- cursor(BLOCK_CURSOR)
--- </eucode>
+-- ```
 --
--- Cursor Type Constants~:
--- * [[:NO_CURSOR]]
--- * [[:UNDERLINE_CURSOR]]
--- * [[:THICK_UNDERLINE_CURSOR]]
--- * [[:HALF_BLOCK_CURSOR]]
--- * [[:BLOCK_CURSOR]]
+-- Cursor Type Constants:
+-- - `NO_CURSOR`
+-- - `UNDERLINE_CURSOR`
+-- - `THICK_UNDERLINE_CURSOR`
+-- - `HALF_BLOCK_CURSOR`
+-- - `BLOCK_CURSOR`
 --
--- See Also:
---   [[:graphics_mode]], [[:text_rows]]
+-- **See Also:**
+--   `graphics_mode`, `text_rows`
 --
-
 public procedure cursor(integer style)
 	machine_proc(M_CURSOR, style)
 end procedure
@@ -1390,35 +1365,34 @@ end procedure
 --**
 -- frees (deletes) any console window associated with your program.
 --
--- Comments:
+-- **Comments:**
 --  Euphoria will create a console text window for your program the first time that your
 --  program prints something to the screen, reads something from the keyboard, or in some
---  way needs a console. On //Windows// this window will automatically disappear when your program
---  terminates, but you can call ##free_console## to make it disappear sooner. On //Unix// 
---  the text mode console is always there, but an xterm window will disappear after Euphoria 
---  issues a ##"Press Enter"## prompt at the end of execution.
---  
---  On //Unix// ##free_console## will set the terminal parameters back to normal,
+--  way needs a console. On *Windows* this window will automatically disappear when your program
+--  terminates, but you can call `free_console` to make it disappear sooner. On *Unix*
+--  the text mode console is always there, but an xterm window will disappear after Euphoria
+--  issues a `"Press Enter"` prompt at the end of execution.
+--
+--  On *Unix* `free_console` will set the terminal parameters back to normal,
 --  undoing the effect that curses has on the screen.
---  
---  In a //Unix// terminal a call to ##free_console## (without any further
+--
+--  In a *Unix* terminal a call to `free_console` (without any further
 --  printing to the screen or reading from the keyboard) will eliminate the
 --  "Press Enter" prompt that Euphoria normally issues at the end of execution.
---  
+--
 --  After freeing the console window, you can create a new console window by printing
---  something to the screen, calling ##clear_screen##, ##position##, or any other
+--  something to the screen, calling `clear_screen`, `position`, or any other
 --  routine that needs a console.
---  
+--
 --  When you use the trace facility, or when your program has an error, Euphoria will
 --  automatically create a console window to display trace information, error messages, and so on.
---  
+--
 --  There is a WINDOWS API routine, {{{FreeConsole()}}} that does something similar to
---  ##free_console##. Use the Euphoria ##free_console## because it lets the interpreter know
+--  `free_console`. Use the Euphoria `free_console` because it lets the interpreter know
 --  that there is no longer a console to write to or read from.
 --
--- See Also:
---     [[:clear_screen]]
-
+-- **See Also:**
+--     `clear_screen`
 public procedure free_console()
 	machine_proc(M_FREE_CONSOLE, 0)
 end procedure
@@ -1427,58 +1401,58 @@ end procedure
 --**
 -- displays the supplied data on the console screen at the current cursor position.
 --
--- Parameters:
--- # ##data_in## : Any object.
--- # ##args## : Optional arguments used to format the output. Default is ##1## .
--- # ##finalnl## : Optional. Determines if a new line is output after the data.
+-- **Parameters:**
+-- - `data_in`: Any object.
+-- - `args`: Optional arguments used to format the output. Default is `1` .
+-- - `finalnl`: Optional. Determines if a new line is output after the data.
 -- Default is to output a new line.
 --
--- Comments:
--- * If ##data_in## is an atom or integer, it is simply displayed.
+-- **Comments:**
+-- - If `data_in` is an atom or integer, it is simply displayed.
 --
--- * If ##data_in## is a simple text string, then ##args## can be used to
---   produce a formatted output with ##data_in## providing the [[:text:format]] string and
---   ##args## being a sequence containing the data to be formatted.
--- ** If the last character of ##data_in## is an underscore character then it
--- is stripped off and ##finalnl## is set to zero. Thus ensuring that a new line
+-- - If `data_in` is a simple text string, then `args` can be used to
+--   produce a formatted output with `data_in` providing the `text:format` string and
+--   `args` being a sequence containing the data to be formatted.
+--   - If the last character of `data_in` is an underscore character then it
+-- is stripped off and `finalnl` is set to zero. Thus ensuring that a new line
 -- is **not** output.
--- ** The formatting codes expected in ##data_in## are the ones used by [[:text:format]].
--- It is not mandatory to use formatting codes, and if ##data_in## does not contain
--- any then it is simply displayed and anything in ##args## is ignored.
+--   - The formatting codes expected in `data_in` are the ones used by `text:format`.
+-- It is not mandatory to use formatting codes, and if `data_in` does not contain
+-- any then it is simply displayed and anything in `args` is ignored.
 --
--- * If ##data_in## is a sequence containing floating-point numbers, sub-sequences 
--- or integers that are not characters, then ##data_in## is forwarded on to the
---  [[:pretty_print]] to display. 
--- ** If ##args## is a non-empty sequence, it is assumed to contain the pretty_print formatting options.
--- ** if ##args## is an atom or an empty sequence, the assumed pretty_print formatting
--- options are assumed to be ##{2}##.
+-- - If `data_in` is a sequence containing floating-point numbers, sub-sequences
+-- or integers that are not characters, then `data_in` is forwarded on to the
+--  `pretty_print` to display.
+--   - If `args` is a non-empty sequence, it is assumed to contain the pretty_print formatting options.
+--   - if `args` is an atom or an empty sequence, the assumed pretty_print formatting
+-- options are assumed to be `{2}`.
 --
 -- After the data is displayed, the routine will normally output a New Line. If you
 -- want to avoid this, ensure that the last parameter is a zero. Or to put this
 -- another way, if the last parameter is zero then a New Line will **not** be output.
 --
--- Example 1:
--- <eucode>
--- display("Some plain text") 
+-- **Example 1:**
+-- ```euphoria
+-- display("Some plain text")
 --         -- Displays this string on the console plus a new line.
--- display("Your answer:",0)  
+-- display("Your answer:",0)
 --        -- Displays this string on the console without a new line.
 -- display("cat")
--- display("Your answer:",,0) 
+-- display("Your answer:",,0)
 --         -- Displays this string on the console without a new line.
 -- display("")
--- display("Your answer:_")   
---        -- Displays this string, 
+-- display("Your answer:_")
+--        -- Displays this string,
 --        -- except the '_', on the console without a new line.
 -- display("dog")
--- display({"abc", 3.44554}) 
+-- display({"abc", 3.44554})
 --        -- Displays the contents of 'res' on the console.
--- display("The answer to [1] was [2]", {"'why'", 42}) 
+-- display("The answer to [1] was [2]", {"'why'", 42})
 --        -- formats these with a new line.
 -- display("",2)
 -- display({51,362,71}, {1})
--- </eucode>
--- Output would be~:
+-- ```
+-- Output would be:
 -- {{{
 -- Some plain text
 -- Your answer:cat
@@ -1493,7 +1467,6 @@ end procedure
 -- {51'3',362,71'G'}
 -- }}}
 --
-
 public procedure display( object data_in, object args = 1, integer finalnl = -918_273_645)
 
 	if atom(data_in) then

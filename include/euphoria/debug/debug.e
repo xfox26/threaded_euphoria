@@ -7,22 +7,21 @@ include euphoria/symstruct.e
 without trace
 
 --****
--- == Debugging tools
+-- ## Debugging tools
 --
--- <<LEVELTOC level=2 depth=4>>
 
 constant M_CALL_STACK = 103
 constant M_THREAD_SELF = 304
 
 --****
--- === Call Stack Constants
+-- ### Call Stack Constants
 
 public enum
---** CS_ROUTINE_NAME: index of the routine name in the sequence returned by [[:call_stack]]
+--** CS_ROUTINE_NAME: index of the routine name in the sequence returned by `call_stack`
 	CS_ROUTINE_NAME,
---** CS_FILE_NAME: index of the file name in the sequence returned by [[:call_stack]]
+--** CS_FILE_NAME: index of the file name in the sequence returned by `call_stack`
 	CS_FILE_NAME,
---** CS_LINE_NO: index of the line number in the sequence returned by [[:call_stack]]
+--** CS_LINE_NO: index of the line number in the sequence returned by `call_stack`
 	CS_LINE_NO,
 --** CS_ROUTINE_SYM: (debugger only) Pointer to the routine symbol
 	CS_ROUTINE_SYM,
@@ -33,25 +32,22 @@ public enum
 	$
 
 --****
---=== DEBUG_ROUTINE Enum Type
+-- ### DEBUG_ROUTINE Enum Type
 -- These constants are used to register euphoria routines that handle various debugger
 -- tasks, displaying information or waiting for user input.
 
 public enum type DEBUG_ROUTINE
 --****
 -- SHOW_DEBUG
---Description: 
 -- a procedure that takes an integer parameter that represents the current line in the global line table
 	SHOW_DEBUG,
 --****
 -- DISPLAY_VAR
--- Description:
 -- A procedure that takes a pointer to the variable in the symbol table, and a flag to indicate whether the user requested this variable or not.  Euphoria generally
 -- calls this when a variable is assigned to.
 	DISPLAY_VAR,
 --****
 -- UPDATE_GLOBALS
--- Description:
 -- A procedure called when the debug screen should update the display of any non-private
 -- variables
 	UPDATE_GLOBALS,
@@ -64,14 +60,13 @@ public enum type DEBUG_ROUTINE
 end type
 
 --****
---=== Debugging Routines
+-- ### Debugging Routines
 
 --**
--- Description:
 -- Returns the calling thread's native Euphoria MT ID.
 -- On older Euphoria runtimes without native threads, returns 0.
 --
--- Returns:
+-- **Returns:**
 -- An **atom** identifying the current thread.
 public function thread_id()
 	ifdef EUMT then
@@ -82,18 +77,17 @@ public function thread_id()
 end function
 
 --**
--- Description:
 -- Returns information about the call stack of the code currently running.
 -- Note that under Euphoria MT, each OS thread maintains its own isolated
--- call stack; use [[:thread_id]] to identify which thread produced the stack.
+-- call stack; use `thread_id` to identify which thread produced the stack.
 --
--- Returns:
+-- **Returns:**
 -- A sequence where each element represents one level in the call stack.  See the
--- [[:Call Stack Constants]] for constants that can be used to access the call stack
+-- `Call Stack Constants` for constants that can be used to access the call stack
 -- information.
--- # routine name
--- # file name
--- # line number
+-- - routine name
+-- - file name
+-- - line number
 public function call_stack()
 	return machine_func( M_CALL_STACK, {} )
 end function
@@ -210,15 +204,14 @@ enum type INIT_PARAMS
 end type
 
 --**
--- Description:
 -- Initializes an external debugger.  It can also be called
 -- from a debugger compiled into a DLL / SO.
 --
 -- Under Euphoria MT, the returned symbol table and line table belong
 -- to the thread that calls this routine (typically the main thread).
 --
--- Parameters:
--- # ##init_ptr## : The result of ##[[:machine_func]]( M_INIT_DEBUGGER, {} )##.
+-- **Parameters:**
+-- - `init_ptr`: The result of `[[:machine_func]]( M_INIT_DEBUGGER, {} )`.
 public procedure initialize_debugger( atom init_ptr )
 	-- let the interpreter know that we're using an external debugger
 	data_buffer = allocate( sizeof( C_POINTER ) )

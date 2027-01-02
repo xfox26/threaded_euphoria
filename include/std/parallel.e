@@ -1,12 +1,11 @@
 --****
--- == Declarative Data Parallelism
+-- ## Declarative Data Parallelism
 --
--- <<LEVELTOC level=2 depth=4>>
 --
--- === General Notes
+-- ### General Notes
 --
--- High-level data-parallel helpers built on top of [[:pool_create]],
--- [[:pool_map]], and [[:pool_shutdown]] from ##std/thread.e##.
+-- High-level data-parallel helpers built on top of `pool_create`,
+-- `pool_map`, and `pool_shutdown` from `std/thread.e`.
 --
 -- Every function handles small or empty inputs cleanly, creates and shuts down
 -- its worker pool automatically, and preserves deterministic result order.
@@ -147,11 +146,11 @@ function walk_subtree_worker(sequence args)
 end function
 
 --****
--- === Routines
+-- ### Routines
 --
 
 --**
--- Apply ##rid(item)## to every element of ##items## in parallel and return results
+-- Apply `rid(item)` to every element of `items` in parallel and return results
 -- in the original order.
 public function par_map(sequence items, integer rid, integer workers = 0)
 	integer n = length(items)
@@ -182,7 +181,7 @@ public function par_map(sequence items, integer rid, integer workers = 0)
 end function
 
 --**
--- Keep only elements of ##items## where ##pred_rid(item)## returns non-zero,
+-- Keep only elements of `items` where `pred_rid(item)` returns non-zero,
 -- executing predicates in parallel and preserving original order.
 public function par_filter(sequence items, integer pred_rid, integer workers = 0)
 	integer n = length(items)
@@ -209,8 +208,8 @@ public function par_filter(sequence items, integer pred_rid, integer workers = 0
 end function
 
 --**
--- Map ##items## in parallel using ##map_rid(item)## and fold all mapped values
--- left-to-right starting from ##init_val## using ##combine_rid(acc, val)##.
+-- Map `items` in parallel using `map_rid(item)` and fold all mapped values
+-- left-to-right starting from `init_val` using `combine_rid(acc, val)`.
 public function par_reduce(sequence items, integer map_rid, integer combine_rid, object init_val = 0, integer workers = 0)
 	sequence mapped = par_map(items, map_rid, workers)
 	object acc = init_val
@@ -221,7 +220,7 @@ public function par_reduce(sequence items, integer map_rid, integer combine_rid,
 end function
 
 --**
--- Sort ##items## in ascending order using parallel chunk sorting followed by
+-- Sort `items` in ascending order using parallel chunk sorting followed by
 -- deterministic k-way merge.
 public function par_sort(sequence items, integer workers = 0)
 	integer n = length(items)
@@ -254,8 +253,8 @@ public function par_sort(sequence items, integer workers = 0)
 end function
 
 --**
--- Recursively walk ##root_dir##, traversing top-level subdirectories in parallel.
--- Optional ##match_rid(full_path)## filters which file paths are returned.
+-- Recursively walk `root_dir`, traversing top-level subdirectories in parallel.
+-- Optional `match_rid(full_path)` filters which file paths are returned.
 public function par_walk_dir(sequence root_dir, integer match_rid = -1, integer workers = 0)
 	object entries = dir(root_dir)
 	if atom(entries) then

@@ -1,7 +1,6 @@
 --****
--- == Prime Numbers
+-- ## Prime Numbers
 --
--- <<LEVELTOC level=2 depth=4>>
 
 namespace primes
 
@@ -10,45 +9,44 @@ include std/search.e
 sequence list_of_primes  = {2,3} -- Initial seedings.
 
 --****
--- === Routines
+-- ### Routines
 --
 
 --**
 -- returns all the prime numbers below a threshold, with a cap on computation time.
 --
--- Parameters:
---		# ##approx_limit## : an integer, This is not the upper limit but the last prime
---        returned is the //next// prime after or on this value.
---		# ##time_out_p## : an atom, the maximum number of seconds that this function can run for.
+-- **Parameters:**
+-- - `approx_limit`: an integer, This is not the upper limit but the last prime
+--        returned is the *next* prime after or on this value.
+-- - `time_out_p`: an atom, the maximum number of seconds that this function can run for.
 --                        The default is 10 (ten) seconds.
 --
--- Returns:
---		A **sequence**, made of prime numbers in increasing order. The last value is 
---      the next prime number that falls on or //after// the value of ##approx_limit##.
+-- **Returns:**
+-- 		A **sequence**, made of prime numbers in increasing order. The last value is
+--      the next prime number that falls on or *after* the value of `approx_limit`.
 --
--- Comments:
--- * The ##approx_limit## argument //does not// represent the largest value to return. 
+-- **Comments:**
+-- - The `approx_limit` argument *does not* represent the largest value to return.
 --   The largest value returned will be the next prime number on or after ##approx_limit#.
---   The [[:prime_list]] function will allow to specify a upper limit.
--- * The returned sequence contains all the prime numbers less than its last element.
+--   The `prime_list` function will allow to specify a upper limit.
+-- - The returned sequence contains all the prime numbers less than its last element.
 --
--- * If the function times out, it may not hold all primes below ##approx_limit##,
--- but only the largest ones will be absent. If the last element returned is 
--- less than ##approx_limit## then the function timed out.
+-- - If the function times out, it may not hold all primes below `approx_limit`,
+-- but only the largest ones will be absent. If the last element returned is
+-- less than `approx_limit` then the function timed out.
 --
--- * To disable the timeout, simply give it a negative value.
+-- - To disable the timeout, simply give it a negative value.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- ? calc_primes(1000, 5)
--- -- On a very slow computer, you may only get all primes up to say 719. 
--- -- On a faster computer, the last element printed out will be 1009. 
+-- -- On a very slow computer, you may only get all primes up to say 719.
+-- -- On a faster computer, the last element printed out will be 1009.
 -- -- This call will never take longer than 5 seconds.
--- </eucode>
+-- ```
 --
--- See Also:
---		[[:next_prime]] [[:prime_list]]
-
+-- **See Also:**
+-- 		`next_prime` `prime_list`
 public function calc_primes(integer approx_limit, atom time_limit_p = 10)
 	sequence result_
 	integer candidate_
@@ -156,28 +154,27 @@ end function
 --**
 -- returns the next prime number on or after the supplied number.
 --
--- Parameters:
--- 		# ##n## : an integer, the starting point for the search
---		# ##fail_signal_p## : an integer, used to signal error. Defaults to -1.
+-- **Parameters:**
+-- - `n`: an integer, the starting point for the search
+-- - `fail_signal_p`: an integer, used to signal error. Defaults to -1.
 --
--- Returns:
---		An **integer**, which is prime only if it took less than one second 
---      to determine the next prime greater or equal to ##n##.
+-- **Returns:**
+-- 		An **integer**, which is prime only if it took less than one second
+--      to determine the next prime greater or equal to `n`.
 --
--- Comments:
+-- **Comments:**
 -- The default value of -1 will alert you about an invalid returned value,
--- since a prime not less than ##n## is expected. However, you can pass
+-- since a prime not less than `n` is expected. However, you can pass
 -- another value for this parameter.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- ? next_prime(997)
 -- -- On a very slow computer, you might get -997, but 1009 is expected.
--- </eucode>
+-- ```
 --
--- See Also:
--- [[:calc_primes]]
-
+-- **See Also:**
+-- `calc_primes`
 public function next_prime(integer n, object fail_signal_p = -1, atom time_out_p = 1)
 	integer i
 
@@ -206,23 +203,23 @@ end function
 --**
 -- returns a list of prime numbers.
 --
--- Parameters:
--- 		# ##top_prime_p## : The list will end with the prime less than or equal
---        to this value. If ##top_prime_p## is zero, the current list of calculated primes
+-- **Parameters:**
+-- - `top_prime_p`: The list will end with the prime less than or equal
+--        to this value. If `top_prime_p` is zero, the current list of calculated primes
 --        is returned.
 --
--- Returns:
---		An **sequence**, a list of prime numbers from ##2## to ##<=## ##top_prime_p##
+-- **Returns:**
+-- 		An **sequence**, a list of prime numbers from `2` to `<=` `top_prime_p`
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- sequence pList = prime_list(1000)
 -- -- pList will now contain all the primes from 2 up to the largest less than or
 -- --    equal to 1000, which is 997.
--- </eucode>
+-- ```
 --
--- See Also:
--- [[:calc_primes]], [[:next_prime]]
+-- **See Also:**
+-- `calc_primes`, `next_prime`
 --
 public function prime_list(integer top_prime_p = 0)
 	integer index_

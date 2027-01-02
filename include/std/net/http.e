@@ -1,5 +1,5 @@
 --****
--- == HTTP Client (Basic, Plaintext Only)
+-- ## HTTP Client (Basic, Plaintext Only)
 --
 -- **WARNING — NOT RECOMMENDED FOR PRODUCTION OR HTTPS:**
 -- This module provides a minimal, pure-Euphoria **HTTP/1.1 plaintext-only**
@@ -12,7 +12,6 @@
 -- Euphoria MT **Bundle** flavor):
 -- https://github.com/xfox26/EULibCurl
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace http
@@ -42,7 +41,7 @@ enum R_HOST, R_PORT, R_PATH, R_REQUEST
 constant FR_SIZE = 4
 
 --****
--- === Error Codes
+-- ### Error Codes
 --
 
 public enum by -1
@@ -56,7 +55,7 @@ public enum by -1
 	ERR_RECEIVE_FAILED
 
 --****
--- === Constants
+-- ### Constants
 --
 
 public enum
@@ -64,11 +63,11 @@ public enum
 	MULTIPART_FORM_DATA
 
 public enum
-	--**
-	-- No encoding is necessary
+--**
+-- No encoding is necessary
 	ENCODE_NONE = 0,
-	--**
-	-- Use Base64 encoding
+--**
+-- Use Base64 encoding
 	ENCODE_BASE64
 
 constant ENCODING_STRINGS = {
@@ -81,7 +80,7 @@ type natural(integer n)
 end type
 
 --****
--- === Internal Helpers
+-- ### Internal Helpers
 --
 
 function parse_hex_int(sequence s)
@@ -419,7 +418,7 @@ function execute_request(sequence host, integer port, sequence request, integer 
 end function
 
 --****
--- === Configuration Routines
+-- ### Configuration Routines
 --
 
 --@nodoc@
@@ -448,17 +447,16 @@ integer proxy_port = 0
 -- Configure the HTTP client to route requests through an HTTP proxy server.
 -- Pass `"", 0` to disable proxy usage.
 --
--- Parameters:
---   * ##ip## - IP address or hostname of the proxy server
---   * ##port## - TCP port of the proxy server (`0` disables the proxy)
-
+-- **Parameters:**
+-- - `ip` - IP address or hostname of the proxy server
+-- - `port` - TCP port of the proxy server (`0` disables the proxy)
 public procedure set_proxy_server(sequence ip, integer port)
 	proxy_ip = ip
 	proxy_port = port
 end procedure
 
 --****
--- === Get / Post Routines
+-- ### Get / Post Routines
 --
 -- Note: For production code or any HTTPS / HTTP/2 request, use `EULibCurl`
 -- (`https://github.com/xfox26/EULibCurl`).
@@ -467,25 +465,24 @@ end procedure
 --**
 -- Post data to a plaintext HTTP resource.
 --
--- Parameters:
---   * ##req_url## - URL to send the POST request to (`http://` only)
---   * ##data## - Form data (key/value pairs, pre-encoded string, or
+-- **Parameters:**
+-- - `req_url` - URL to send the POST request to (`http://` only)
+-- - `data` - Form data (key/value pairs, pre-encoded string, or
 --     `{ MULTIPART_FORM_DATA, fields }`)
---   * ##headers## - Additional `{ name, value }` headers (optional)
---   * ##follow_redirects## - Maximum `303` redirects to follow (default `10`)
---   * ##timeout## - Maximum seconds to wait for a response (default `15`)
+-- - `headers` - Additional `{ name, value }` headers (optional)
+-- - `follow_redirects` - Maximum `303` redirects to follow (default `10`)
+-- - `timeout` - Maximum seconds to wait for a response (default `15`)
 --
--- Returns:
+-- **Returns:**
 --   A negative **integer** error code on failure, or a 2-element **sequence**
 --   `{ headers, body }`.
 --
--- Comments:
+-- **Comments:**
 --   For HTTPS, HTTP/2, cookies, compression, or production workloads, use
 --   **`EULibCurl`** (`https://github.com/xfox26/EULibCurl`).
 --
--- See Also:
---   [[:http_get]]
-
+-- **See Also:**
+--   `http_get`
 public function http_post(sequence req_url, object data, object headers = 0,
 		natural follow_redirects = 10, natural timeout = 15)
 
@@ -549,23 +546,23 @@ end function
 --**
 -- Get a plaintext HTTP resource.
 --
--- Parameters:
---   * ##req_url## - URL to fetch (`http://` only)
---   * ##headers## - Additional `{ name, value }` headers (optional)
---   * ##follow_redirects## - Maximum redirects to follow (default `10`)
---   * ##timeout## - Maximum seconds to wait for a response (default `15`)
+-- **Parameters:**
+-- - `req_url` - URL to fetch (`http://` only)
+-- - `headers` - Additional `{ name, value }` headers (optional)
+-- - `follow_redirects` - Maximum redirects to follow (default `10`)
+-- - `timeout` - Maximum seconds to wait for a response (default `15`)
 --
--- Returns:
+-- **Returns:**
 --   A negative **integer** error code on failure, or a 2-element **sequence**
 --   `{ headers, body }`.
 --
--- Comments:
+-- **Comments:**
 --   Plaintext HTTP/1.1 only. For HTTPS, HTTP/2, cookies, compression, or
 --   production workloads, use **`EULibCurl`**
 --   (`https://github.com/xfox26/EULibCurl`).
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- include std/console.e
 -- include std/net/http.e
 --
@@ -577,11 +574,10 @@ end function
 --
 -- display(result[1])
 -- printf(1, "Content: %s\n", { result[2] })
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:http_post]]
-
+-- **See Also:**
+--   `http_post`
 public function http_get(sequence req_url, object headers = 0, natural follow_redirects = 10,
 		natural timeout = 15)
 	object request = 0

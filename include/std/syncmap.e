@@ -1,35 +1,34 @@
 --****
--- == Thread-Safe Concurrent Map
+-- ## Thread-Safe Concurrent Map
 --
--- <<LEVELTOC level=2 depth=4>>
 --
--- === General Notes
+-- ### General Notes
 --
--- A sharded, thread-safe key-value map built on top of ##mutex_*## and
--- ##shared_*## from ##std/thread.e##. Safe to share across any number of OS
+-- A sharded, thread-safe key-value map built on top of `mutex_*` and
+-- `shared_*` from `std/thread.e`. Safe to share across any number of OS
 -- threads without manual locking.
 --
 -- Keys and values can be any Euphoria object (strings, numbers, nested sequences).
 --
--- === Drop-in Compatibility with ##std/map.e##
+-- ### Drop-in Compatibility with `std/map.e`
 --
--- This module mirrors the naming and argument order of [[:std/map.e]] wherever
--- structurally possible, so single-threaded code using ##map## can be migrated
+-- This module mirrors the naming and argument order of `std/map.e` wherever
+-- structurally possible, so single-threaded code using `map` can be migrated
 -- to multi-threaded code with minimal changes (for example, changing
--- ##include std/map.e## to ##include std/syncmap.e as map##).
+-- `include std/map.e` to `include std/syncmap.e as map`).
 --
 -- Key structural differences to keep in mind:
--- * The handle returned by [[:new]] is a **sequence** of `{mutex, shared_var}`
+-- - The handle returned by `new` is a **sequence** of `{mutex, shared_var}`
 --   shards (not an `eumem` atom), so variables declared as `map` must be
 --   declared as `sequence` (or `object`).
--- * The optional argument to [[:new]] is `num_shards` (lock shards, default
+-- - The optional argument to `new` is `num_shards` (lock shards, default
 --   `16`), not an initial element capacity hint.
--- * Call [[:delete]] (i.e. `syncmap:delete(m)`) explicitly when all threads
+-- - Call `delete` (i.e. `syncmap:delete(m)`) explicitly when all threads
 --   are done using the map to release OS mutexes and shared buckets.
--- * Because each shard uses ##shared_get##/##shared_set## with linear lookup,
+-- - Because each shard uses `shared_get`/`shared_set` with linear lookup,
 --   performance is O(n / num_shards) rather than O(1). For large single-threaded
---   or thread-local maps, prefer [[:std/map.e]] (##namespace map##).
--- * [[:size]], [[:keys]], [[:values]], and [[:pairs]] lock one shard at a time
+--   or thread-local maps, prefer `std/map.e` (`namespace map`).
+-- - `size`, `keys`, `values`, and `pairs` lock one shard at a time
 --   and therefore return an eventual snapshot under concurrent writes.
 --
 
@@ -43,7 +42,7 @@ include std/sort.e as stdsort
 constant DEFAULT_SHARDS = 16
 
 --****
--- === Operation Codes for Put
+-- ### Operation Codes for Put
 
 public enum
 	PUT,
@@ -73,19 +72,19 @@ function find_key_index(sequence entries, object key)
 end function
 
 --****
--- === Routines
+-- ### Routines
 
 --**
 -- Create a new thread-safe concurrent map.
 --
--- Parameters:
--- 		# ##num_shards## : number of lock shards (default ##16##).
+-- **Parameters:**
+-- - `num_shards`: number of lock shards (default `16`).
 --
--- Returns:
+-- **Returns:**
 -- A **sequence** handle representing the concurrent map.
 --
--- See Also:
---   [[:delete]], [[:std/map.e]]
+-- **See Also:**
+--   `delete`, `std/map.e`
 public function new(integer num_shards = DEFAULT_SHARDS)
 	if num_shards < 1 then
 		num_shards = 1
@@ -100,18 +99,18 @@ public function new(integer num_shards = DEFAULT_SHARDS)
 end function
 
 --**
--- Add or update an entry in concurrent map ##m##.
+-- Add or update an entry in concurrent map `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key## : key object
--- 		# ##val## : value object to store or apply
--- 		# ##op## : operation code (default ##PUT##). Valid values match ##std/map.e##:
--- 		  ##PUT##, ##ADD##, ##SUBTRACT##, ##MULTIPLY##, ##DIVIDE##, ##APPEND##,
--- 		  ##CONCAT##, ##LEAVE##.
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key`: key object
+-- - `val`: value object to store or apply
+-- - `op`: operation code (default `PUT`). Valid values match `std/map.e`:
+-- 		  `PUT`, `ADD`, `SUBTRACT`, `MULTIPLY`, `DIVIDE`, `APPEND`,
+-- 		  `CONCAT`, `LEAVE`.
 --
--- See Also:
---   [[:get]], [[:add]], [[:remove]], [[:has]]
+-- **See Also:**
+--   `get`, `add`, `remove`, `has`
 public procedure put(sequence m, object key, object val, object op = PUT)
 	sequence shard = m[key_shard(key, length(m))]
 	atom mtx = shard[1]
@@ -194,19 +193,19 @@ public procedure put(sequence m, object key, object val, object op = PUT)
 end procedure
 
 --**
--- Atomically add ##delta## to the numeric value stored at ##key## (initializing
--- to ##0## if missing) and return the updated value.
+-- Atomically add `delta` to the numeric value stored at `key` (initializing
+-- to `0` if missing) and return the updated value.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key## : key object
--- 		# ##delta## : numeric increment
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key`: key object
+-- - `delta`: numeric increment
 --
--- Returns:
---   An **atom**, the updated value stored at ##key##.
+-- **Returns:**
+--   An **atom**, the updated value stored at `key`.
 --
--- See Also:
---   [[:put]], [[:get]]
+-- **See Also:**
+--   `put`, `get`
 public function add(sequence m, object key, atom delta)
 	sequence shard = m[key_shard(key, length(m))]
 	atom mtx = shard[1]
@@ -227,15 +226,15 @@ public function add(sequence m, object key, atom delta)
 end function
 
 --**
--- Get the value associated with ##key##, or ##default_val## if not present.
+-- Get the value associated with `key`, or `default_val` if not present.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key## : key object to look up
--- 		# ##default_val## : value returned if ##key## is absent (default ##0##)
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key`: key object to look up
+-- - `default_val`: value returned if `key` is absent (default `0`)
 --
--- See Also:
---   [[:has]], [[:put]], [[:values]]
+-- **See Also:**
+--   `has`, `put`, `values`
 public function get(sequence m, object key, object default_val = 0)
 	sequence shard = m[key_shard(key, length(m))]
 	atom mtx = shard[1]
@@ -251,14 +250,14 @@ public function get(sequence m, object key, object default_val = 0)
 end function
 
 --**
--- Return ##1## if ##key## exists in concurrent map ##m##, else ##0##.
+-- Return `1` if `key` exists in concurrent map `m`, else `0`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key## : key object to inspect
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key`: key object to inspect
 --
--- See Also:
---   [[:get]], [[:put]], [[:remove]]
+-- **See Also:**
+--   `get`, `put`, `remove`
 public function has(sequence m, object key)
 	sequence shard = m[key_shard(key, length(m))]
 	atom mtx = shard[1]
@@ -270,14 +269,14 @@ public function has(sequence m, object key)
 end function
 
 --**
--- Remove ##key## from concurrent map ##m## if present.
+-- Remove `key` from concurrent map `m` if present.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key## : key object to remove
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key`: key object to remove
 --
--- See Also:
---   [[:clear]], [[:has]]
+-- **See Also:**
+--   `clear`, `has`
 public procedure remove(sequence m, object key)
 	sequence shard = m[key_shard(key, length(m))]
 	atom mtx = shard[1]
@@ -293,13 +292,13 @@ public procedure remove(sequence m, object key)
 end procedure
 
 --**
--- Clear all entries from concurrent map ##m##.
+-- Clear all entries from concurrent map `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
+-- **Parameters:**
+-- - `m`: the concurrent map handle
 --
--- See Also:
---   [[:remove]], [[:delete]]
+-- **See Also:**
+--   `remove`, `delete`
 public procedure clear(sequence m)
 	for i = 1 to length(m) do
 		atom mtx = m[i][1]
@@ -314,10 +313,10 @@ end procedure
 -- Return the total number of entries across all shards (eventual snapshot
 -- under concurrent modifications).
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
+-- **Parameters:**
+-- - `m`: the concurrent map handle
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, the number of entries counted across shards.
 public function size(sequence m)
 	integer total = 0
@@ -332,14 +331,14 @@ public function size(sequence m)
 end function
 
 --**
--- Return a snapshot sequence of all keys currently stored in ##m##.
+-- Return a snapshot sequence of all keys currently stored in `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##sorted_result## : optional integer; if non-zero, sort the keys before returning (default ##0##).
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `sorted_result`: optional integer; if non-zero, sort the keys before returning (default `0`).
 --
--- See Also:
---   [[:values]], [[:pairs]], [[:has]]
+-- **See Also:**
+--   `values`, `pairs`, `has`
 public function keys(sequence m, integer sorted_result = 0)
 	sequence result = {}
 	for i = 1 to length(m) do
@@ -359,15 +358,15 @@ public function keys(sequence m, integer sorted_result = 0)
 end function
 
 --**
--- Return values, without their keys, from concurrent map ##m##.
+-- Return values, without their keys, from concurrent map `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##key_list## : optional sequence of keys whose values to return
--- 		# ##default_values## : optional default value or sequence of default values when ##key_list## is provided
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `key_list`: optional sequence of keys whose values to return
+-- - `default_values`: optional default value or sequence of default values when `key_list` is provided
 --
--- See Also:
---   [[:get]], [[:keys]], [[:pairs]]
+-- **See Also:**
+--   `get`, `keys`, `pairs`
 public function values(sequence m, object key_list = 0, object default_values = 0)
 	if sequence(key_list) then
 		if atom(default_values) then
@@ -397,14 +396,14 @@ public function values(sequence m, object key_list = 0, object default_values = 
 end function
 
 --**
--- Return all ##{key, value}## pairs currently stored in concurrent map ##m##.
+-- Return all `{key, value}` pairs currently stored in concurrent map `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
--- 		# ##sorted_result## : optional integer; if non-zero, sort the pairs before returning (default ##0##).
+-- **Parameters:**
+-- - `m`: the concurrent map handle
+-- - `sorted_result`: optional integer; if non-zero, sort the pairs before returning (default `0`).
 --
--- See Also:
---   [[:get]], [[:keys]], [[:values]]
+-- **See Also:**
+--   `get`, `keys`, `values`
 public function pairs(sequence m, integer sorted_result = 0)
 	sequence result = {}
 	for i = 1 to length(m) do
@@ -424,14 +423,14 @@ public function pairs(sequence m, integer sorted_result = 0)
 end function
 
 --**
--- Destroy all internal locks and shared buckets owned by ##m##.
+-- Destroy all internal locks and shared buckets owned by `m`.
 --
--- Parameters:
--- 		# ##m## : the concurrent map handle
+-- **Parameters:**
+-- - `m`: the concurrent map handle
 --
--- Comments:
---   Must be called explicitly once all threads have finished using ##m##.
---   Unlike [[:std/map.e]], concurrent maps are not garbage-collected by
+-- **Comments:**
+--   Must be called explicitly once all threads have finished using `m`.
+--   Unlike `std/map.e`, concurrent maps are not garbage-collected by
 --   reference counting.
 public procedure delete(sequence m)
 	for i = 1 to length(m) do

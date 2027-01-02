@@ -1,11 +1,10 @@
 --****
--- == Base 64 Encoding and Decoding
+-- ## Base 64 Encoding and Decoding
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 -- Base64 is used to encode binary data into an ASCII string; this allows
 -- binary data to be transmitted using media designed to transmit text data only.
--- See [[en.wikipedia.org/wiki/Base64]] and the RFC 2045 standard for more
+-- See `en.wikipedia.org/wiki/Base64` and the RFC 2045 standard for more
 -- information.
 
 namespace base64
@@ -91,25 +90,25 @@ constant nc3   = { 3, 1, 2 }    --# 321321321321...
 constant ldrop = { 2, 1, 1 }    --# to drop len by 4 every 3 output
 
 --****
--- === Routines
+-- ### Routines
 --
 
 --**
 -- encodes to base64.
 --
--- Parameters:
---	 # ##in## ~-- must be a simple sequence
---   # ##wrap_column## ~-- column to wrap the base64 encoded message to;
---     defaults to ##0## which is do not wrap
+-- **Parameters:**
+-- - `in` — must be a simple sequence
+-- - `wrap_column` — column to wrap the base64 encoded message to;
+--     defaults to `0` which is do not wrap
 --
--- Returns:
--- A **sequence**, a base64 encoded sequence representing ##in##.
+-- **Returns:**
+-- A **sequence**, a base64 encoded sequence representing `in`.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- puts(1, encode( "Hello Euphoria!") )
 -- --> SGVsbG8gRXVwaG9yaWEh
--- </eucode>
+-- ```
 --
 public function encode(sequence in, integer wrap_column = 0) 
 	integer len, oidx, prev, case4, tmp, inch
@@ -165,17 +164,17 @@ public function encode(sequence in, integer wrap_column = 0)
 end function
 
 --**
--- decodes from base64. 
+-- decodes from base64.
 --
--- Parameters:
---	 # ##in## ~-- must be a simple sequence of length ##4## to ##76## .
+-- **Parameters:**
+-- - `in` — must be a simple sequence of length `4` to `76` .
 --
--- Returns:
+-- **Returns:**
 -- A **sequence**, base256 decode of passed sequence if the length of
--- the data to decode is a multiple of ##4## and a valid Base64 code.
+-- the data to decode is a multiple of `4` and a valid Base64 code.
 -- Otherwise, -1 is returned.
 --
--- Comments:
+-- **Comments:**
 -- The calling program is expected to strip newlines and so on before calling.
 --
 public function decode(sequence in) 

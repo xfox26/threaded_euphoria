@@ -1,5 +1,5 @@
 --****
--- == Modern Sockets
+-- ## Modern Sockets
 --
 -- Thread-safe, cross-platform (Linux/Windows) TCP and UDP socket library
 -- including IPv4 multicast and local endpoint inspection (`local_address()`).
@@ -11,19 +11,18 @@
 -- across OS threads.
 --
 -- Compared to the deprecated legacy `std/socket.e` (`namespace sockets`):
--- * `namespace socket` (singular) avoids collisions with legacy code.
--- * `set_option()` consistently returns `OK` (`0`) on success or a negative
+-- - `namespace socket` (singular) avoids collisions with legacy code.
+-- - `set_option()` consistently returns `OK` (`0`) on success or a negative
 --   `ERR_*` code on failure.
--- * `receive_from()` returns the peer port in **host byte order**.
--- * Adds IPv4 multicast constants, `join_multicast_group()`,
+-- - `receive_from()` returns the peer port in **host byte order**.
+-- - Adds IPv4 multicast constants, `join_multicast_group()`,
 --   `leave_multicast_group()`, `set_multicast_ttl()`, `set_multicast_loop()`,
 --   and `local_address()`.
--- * Socket handles are `{ fd, 0 }` with no heap-allocated `sockaddr_in` and
+-- - Socket handles are `{ fd, 0 }` with no heap-allocated `sockaddr_in` and
 --   no `delete_routine`: `connect()` and `bind()` use stack-local addresses,
 --   eliminating cross-thread `sockaddr_in` use-after-free/double-free risks
 --   (`[RISK-064]`). Callers remain responsible for calling `close(sock)`.
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace socket
@@ -59,13 +58,12 @@ enum
 constant M_SOCK_INFO = 4
 
 --****
--- === Error Information
+-- ### Error Information
 --
 
 --**
 -- Returns the last socket error code as `OK` (`0`) or one of the `ERR_*`
 -- constants.
-
 public function error_code()
 	return machine_func(M_SOCK_ERROR_CODE, {})
 end function
@@ -114,7 +112,7 @@ public constant
 	ERR_WOULDBLOCK = -40
 
 --****
--- === Socket Backend Constants
+-- ### Socket Backend Constants
 --
 
 public constant
@@ -126,7 +124,7 @@ public constant
 	ESOCK_TYPE_IP_OPTION  = 4
 
 --****
--- === Socket Type Euphoria Constants
+-- ### Socket Type Euphoria Constants
 --
 
 public constant
@@ -144,12 +142,11 @@ public constant
 	ESOCK_SEQPACKET = 5
 
 --****
--- === Address Family and Socket Type Constants
+-- ### Address Family and Socket Type Constants
 --
 
 --**
 -- Returns OS-specific constant tables from the backend.
-
 public function info(integer Type)
 	return machine_func(M_SOCK_INFO, Type)
 end function
@@ -172,7 +169,7 @@ public constant
 	SOCK_SEQPACKET = sockinfo[ESOCK_SEQPACKET]
 
 --****
--- === Select Accessor Constants
+-- ### Select Accessor Constants
 --
 
 public enum
@@ -182,7 +179,7 @@ public enum
 	SELECT_IS_ERROR
 
 --****
--- === Shutdown Options
+-- ### Shutdown Options
 --
 
 public constant
@@ -191,7 +188,7 @@ public constant
 	SD_BOTH    = 2
 
 --****
--- === Socket Options
+-- ### Socket Options
 --
 
 constant
@@ -323,7 +320,7 @@ public constant
 	SO_RXQ_OVFL      = sockinfo[ESO_RXQ_OVFL]
 
 --****
--- === IPv4 Protocol & Multicast Options
+-- ### IPv4 Protocol & Multicast Options
 --
 
 constant
@@ -345,7 +342,7 @@ public constant
 	IP_MULTICAST_IF    = sockinfo[EIP_MULTICAST_IF]
 
 --****
--- === Send Flags
+-- ### Send Flags
 --
 
 public constant
@@ -368,7 +365,7 @@ public constant
 	MSG_MORE      = #8000
 
 --****
--- === Socket Type & Lifecycle
+-- ### Socket Type & Lifecycle
 --
 
 export enum
@@ -392,30 +389,26 @@ end type
 -- Creates a new socket handle `{ fd, 0 }` with no heap-allocated
 -- `sockaddr_in` or `delete_routine`. Always call `close(sock)` when done.
 --
--- Returns:
+-- **Returns:**
 --   A valid `socket` sequence on success, or a negative `ERR_*` integer on failure.
-
 public function create(integer family, integer sock_type, integer protocol = 0)
 	return machine_func(M_SOCK_SOCKET_NOSTRUCT, { family, sock_type, protocol })
 end function
 
 --**
 -- Closes a socket. Returns `OK` (`0`) on success or a negative `ERR_*` code.
-
 public function close(socket sock)
 	return machine_func(M_SOCK_CLOSE, { sock })
 end function
 
 --**
 -- Shuts down part or all of a connection. Returns `OK` (`0`) on success or a negative `ERR_*` code.
-
 public function shutdown(socket sock, atom method = SD_BOTH)
 	return machine_func(M_SOCK_SHUTDOWN, { sock, method })
 end function
 
 --**
 -- Queries readability, writability, and error status of one or more sockets.
-
 public function select(object sockets_read, object sockets_write,
 		object sockets_err, integer timeout = 0, integer timeout_micro = 0)
 	sequence sockets_all
@@ -443,12 +436,11 @@ public function select(object sockets_read, object sockets_write,
 end function
 
 --****
--- === Data Transfer
+-- ### Data Transfer
 --
 
 --**
 -- Sends data on a connected socket. Returns bytes sent (`>= 0`) or negative `ERR_*`.
-
 public function send(socket sock, sequence data, atom flags = 0)
 	return machine_func(M_SOCK_SEND, { sock, data, flags })
 end function
@@ -456,7 +448,6 @@ end function
 --**
 -- Receives data from a connected socket. Returns a sequence of bytes, `0` on EOF,
 -- or a negative `ERR_*` code.
-
 public function receive(socket sock, atom flags = 0)
 	return machine_func(M_SOCK_RECV, { sock, flags })
 end function
@@ -465,15 +456,14 @@ end function
 -- Sends all bytes in `data` over a connected stream socket, looping over
 -- partial writes until the entire sequence is sent or an error occurs.
 --
--- Parameters:
---   # ##sock## : connected stream socket
---   # ##data## : byte sequence to send
---   # ##flags## : optional send flags (default `0`)
+-- **Parameters:**
+-- - `sock`: connected stream socket
+-- - `data`: byte sequence to send
+-- - `flags`: optional send flags (default `0`)
 --
--- Returns:
+-- **Returns:**
 --   Total bytes sent (`length(data)`) on success, or a negative `ERR_*` code
 --   on failure (or `ERR_IO` if `send()` returns `0` before completion).
-
 public function send_all(socket sock, sequence data, atom flags = 0)
 	integer total = length(data)
 	integer sent = 0
@@ -492,16 +482,15 @@ end function
 --**
 -- Receives exactly `count` bytes from a connected stream socket.
 --
--- Parameters:
---   # ##sock## : connected stream socket
---   # ##count## : exact number of bytes to read (`>= 0`)
---   # ##flags## : optional receive flags (default `0`)
+-- **Parameters:**
+-- - `sock`: connected stream socket
+-- - `count`: exact number of bytes to read (`>= 0`)
+-- - `flags`: optional receive flags (default `0`)
 --
--- Returns:
+-- **Returns:**
 --   A byte **sequence** of length `count` on success, `0` on premature EOF
 --   (connection closed before `count` bytes arrived), or a negative `ERR_*`
 --   code on error.
-
 public function recv_exact(socket sock, integer count, atom flags = 0)
 	if count <= 0 then
 		return ""
@@ -522,17 +511,16 @@ end function
 -- the accumulated buffer, `max_bytes` is reached, EOF occurs, or an error
 -- happens.
 --
--- Parameters:
---   # ##sock## : connected stream socket
---   # ##delimiter## : byte sequence marker to stop at (e.g. `"\r\n\r\n"`)
---   # ##max_bytes## : safety limit (`0` = unlimited, default `65536`)
---   # ##flags## : optional receive flags (default `0`)
+-- **Parameters:**
+-- - `sock`: connected stream socket
+-- - `delimiter`: byte sequence marker to stop at (e.g. `"\r\n\r\n"`)
+-- - `max_bytes`: safety limit (`0` = unlimited, default `65536`)
+-- - `flags`: optional receive flags (default `0`)
 --
--- Returns:
+-- **Returns:**
 --   The accumulated byte **sequence** (including `delimiter` and any trailing
 --   bytes already read in the same chunk), `0` if EOF occurred with no bytes
 --   read, or a negative `ERR_*` code on error.
-
 public function recv_until(socket sock, sequence delimiter, integer max_bytes = 65536, atom flags = 0)
 	sequence buf = ""
 	while length(delimiter) = 0 or match(delimiter, buf) = 0 do
@@ -552,12 +540,11 @@ public function recv_until(socket sock, sequence delimiter, integer max_bytes = 
 end function
 
 --****
--- === Options & Local Endpoint
+-- ### Options & Local Endpoint
 --
 
 --**
 -- Gets an integer socket option value. Returns the value on success or a negative `ERR_*` code.
-
 public function get_option(socket sock, integer level, integer optname)
 	return machine_func(M_SOCK_GETSOCKOPT, { sock, level, optname })
 end function
@@ -565,10 +552,9 @@ end function
 --**
 -- Sets an integer socket option value.
 --
--- Returns:
+-- **Returns:**
 --   `OK` (`0`) on success, or a negative `ERR_*` code on failure.
 --   (Unlike deprecated `std/socket.e`, which returned `optval`.)
-
 public function set_option(socket sock, integer level, integer optname, integer val)
 	object r = machine_func(M_SOCK_SETSOCKOPT, { sock, level, optname, val })
 	if atom(r) and r < 0 then
@@ -580,16 +566,15 @@ end function
 --**
 -- Returns the local address and port bound to `sock` (`getsockname()`).
 --
--- Returns:
+-- **Returns:**
 --   `{ ip_string, port }` (with `port` in host byte order) on success,
 --   or a negative `ERR_*` error code on failure.
-
 public function local_address(socket sock)
 	return machine_func(M_SOCK_GETSOCKNAME, { sock })
 end function
 
 --****
--- === Connection & Server Operations
+-- ### Connection & Server Operations
 --
 
 public function connect(socket sock, sequence address, integer port = -1)
@@ -611,13 +596,12 @@ public function accept(socket sock)
 end function
 
 --****
--- === UDP & IPv4 Multicast
+-- ### UDP & IPv4 Multicast
 --
 
 --**
 -- Sends a UDP datagram to `address` (optionally with `:PORT` or separate `port`).
 -- Returns bytes sent (`>= 0`) or negative `ERR_*`.
-
 public function send_to(socket sock, sequence data, sequence address,
 		integer port = -1, atom flags = 0)
 	object sock_data = common:parse_ip_address(address, port)
@@ -627,10 +611,9 @@ end function
 --**
 -- Receives a UDP datagram.
 --
--- Returns:
+-- **Returns:**
 --   `{ client_ip, client_port, data }` (with `client_port` in **host byte order**)
 --   on success, `0` if empty, or a negative `ERR_*` error code on failure.
-
 public function receive_from(socket sock, atom flags = 0)
 	return machine_func(M_SOCK_RECVFROM_HBO, { sock, flags })
 end function
@@ -638,9 +621,8 @@ end function
 --**
 -- Joins an IPv4 multicast group (`IP_ADD_MEMBERSHIP`).
 --
--- Returns:
+-- **Returns:**
 --   `OK` (`0`) on success, or a negative `ERR_*` error code on failure.
-
 public function join_multicast_group(socket sock, sequence group_ip,
 		sequence iface_ip = "0.0.0.0")
 	return machine_func(M_SOCK_MULTICAST_GROUP, {
@@ -651,9 +633,8 @@ end function
 --**
 -- Leaves an IPv4 multicast group (`IP_DROP_MEMBERSHIP`).
 --
--- Returns:
+-- **Returns:**
 --   `OK` (`0`) on success, or a negative `ERR_*` error code on failure.
-
 public function leave_multicast_group(socket sock, sequence group_ip,
 		sequence iface_ip = "0.0.0.0")
 	return machine_func(M_SOCK_MULTICAST_GROUP, {
@@ -664,9 +645,8 @@ end function
 --**
 -- Sets the IPv4 multicast TTL (`IP_MULTICAST_TTL`, 0..255).
 --
--- Returns:
+-- **Returns:**
 --   `OK` (`0`) on success, or a negative `ERR_*` error code on failure.
-
 public function set_multicast_ttl(socket sock, integer ttl)
 	if ttl < 0 or ttl > 255 then
 		return ERR_INVAL
@@ -677,15 +657,14 @@ end function
 --**
 -- Enables (`1`) or disables (`0`) IPv4 multicast loopback (`IP_MULTICAST_LOOP`).
 --
--- Returns:
+-- **Returns:**
 --   `OK` (`0`) on success, or a negative `ERR_*` error code on failure.
-
 public function set_multicast_loop(socket sock, integer enabled)
 	return set_option(sock, IPPROTO_IP, IP_MULTICAST_LOOP, enabled != 0)
 end function
 
 --****
--- === Service Information
+-- ### Service Information
 --
 
 public function service_by_name(sequence name, object protocol = 0)

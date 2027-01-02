@@ -1,14 +1,13 @@
 --****
--- == Pipe Input and Output
+-- ## Pipe Input and Output
 --
--- <<LEVELTOC level=2 depth=4>>
 --
--- === Notes
--- Due to a bug, Euphoria does not handle ##STDERR## properly.
--- ##STDERR## cannot captured for Euphoria programs (other programs will work fully)
+-- ### Notes
+-- Due to a bug, Euphoria does not handle `STDERR` properly.
+-- `STDERR` cannot captured for Euphoria programs (other programs will work fully)
 -- The IO functions currently work with file handles, a future version might wrap them in streams
 -- so that they can be used directly alongside other file/socket/other-streams with a
--- ##stream_select## function.
+-- `stream_select` function.
 --
 
 namespace pipeio
@@ -79,7 +78,7 @@ elsedef
 end ifdef
 
 --****
--- === Accessor Constants
+-- ### Accessor Constants
 
 public enum
 	--** Child processes standard input
@@ -95,7 +94,7 @@ public enum
 public enum
 	--** Set of pipes that are for the use of the parent
 	PARENT,
-	--** Set of pipes that are given to the child ~-- should not be used by the parent
+	--** Set of pipes that are given to the child — should not be used by the parent
 	CHILD
 
 --
@@ -111,11 +110,10 @@ function get_errno()
 end function
 
 --****
--- === Opening and Closing
+-- ### Opening and Closing
 
 --**
 -- Process Type
-
 public type process(object o)
 	if atom(o) then
 		return 0
@@ -129,17 +127,16 @@ public type process(object o)
 end type
 
 --**
--- closes handle ##fd##.
+-- closes handle `fd`.
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, 0 on success, -1 on failure
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- integer status = pipeio:close(p[STDIN])
--- </eucode>
+-- ```
 --
-
 public function close(atom fd)
 	atom ret
 
@@ -158,17 +155,16 @@ public function close(atom fd)
 end function
 
 --**
--- closes pipes and kills process ##p## with signal signal (default 15).
+-- closes pipes and kills process `p` with signal signal (default 15).
 --
--- Comments:
---   Signal is ignored on //Windows//.
+-- **Comments:**
+--   Signal is ignored on *Windows*.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- kill(p)
--- </eucode>
+-- ```
 --
-
 public procedure kill(process p, atom signal=15)
 
 	close(p[STDIN])
@@ -216,21 +212,20 @@ function os_pipe()
 end function
 
 --****
--- === Read and Write Process
+-- ### Read and Write Process
 
 --**
--- reads ##bytes## bytes from handle ##fd##.
+-- reads `bytes` bytes from handle `fd`.
 --
--- Returns:
+-- **Returns:**
 --   A **sequence**, containing data, an empty sequence on EOF or an error code.
---   Similar to [[:get_bytes]].
+--   Similar to `get_bytes`.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- sequence data=read(p[STDOUT],256)
--- </eucode>
+-- ```
 --
-
 public function read(atom fd, integer bytes)
 	if bytes=0 then return "" end if
 
@@ -262,17 +257,16 @@ public function read(atom fd, integer bytes)
 end function
 
 --**
--- writes ##bytes## to handle ##fd##.
+-- writes `bytes` to handle `fd`.
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, number of bytes written, or -1 on error
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- integer bytes_written = write(p[STDIN],"Hello World!")
--- </eucode>
+-- ```
 --
-
 public function write(atom fd, sequence str)
 	atom
 		buf = allocate_string(str),
@@ -305,13 +299,13 @@ end procedure
 --**
 -- gets error no from last call to a pipe function.
 --
--- Comments:
---   Value returned will be OS-specific, and is not always set on //Windows// at least
+-- **Comments:**
+--   Value returned will be OS-specific, and is not always set on *Windows* at least
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- integer error = error_no()
--- </eucode>
+-- ```
 --
 public function error_no()
 	return os_errno
@@ -363,17 +357,17 @@ ifdef WINDOWS then
 		return ProcInfo
 	end function
 
-	--**
-	-- creates pipes for inter-process communication.
-	--
-	-- Returns:
-	--   A **handle**, process handles { {parent side pipes},{child side pipes} }
-	--
-	-- Example 1:
-	-- <eucode>
-	-- object p = exec("dir", create())
-	-- </eucode>
-	--
+--**
+-- creates pipes for inter-process communication.
+--
+-- **Returns:**
+--   A **handle**, process handles { {parent side pipes},{child side pipes} }
+--
+-- **Example 1:**
+-- ```euphoria
+-- object p = exec("dir", create())
+-- ```
+--
 	public function create()
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,
 	     hChildStdInWr, hChildStdOutRd,hChildStdErrRd
@@ -415,18 +409,17 @@ ifdef WINDOWS then
 	
 	--WIN32 version of exec()
 
-	--**
-	-- opens process with command line cmd.
-	--
-	-- Returns:
-	--   A **handle**, process handles { [[:PID]], [[:STDIN]], [[:STDOUT]], [[:STDERR]] }
-	--
-	-- Example 1:
-	-- <eucode>
-	-- object p = exec("dir", create())
-	-- </eucode>
-	--
-
+--**
+-- opens process with command line cmd.
+--
+-- **Returns:**
+--   A **handle**, process handles { `PID`, `STDIN`, `STDOUT`, `STDERR` }
+--
+-- **Example 1:**
+-- ```euphoria
+-- object p = exec("dir", create())
+-- ```
+--
 	public function exec(sequence cmd, sequence pipe)
 	object fnVal
 	atom hChildStdInRd,hChildStdOutWr, hChildStdErrWr,

@@ -1,16 +1,15 @@
 --****
--- == Keyword Data
+-- ## Keyword Data
 --
 -- Keywords and routines built in to Euphoria, plus separate lists of
 -- Euphoria MT standard library concurrency routines and constants.
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace keywords
 
 --****
--- === Constants
+-- ### Constants
 --
 
 --**

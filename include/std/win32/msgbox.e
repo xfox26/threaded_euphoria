@@ -1,7 +1,6 @@
 --****
--- == Windows Message Box
+-- ## Windows Message Box
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace msgbox
@@ -12,8 +11,8 @@ include std/machine.e
 without warning
 
 --****
--- === Style Constants
--- 
+-- ### Style Constants
+--
 -- Possible style values for message_box() style sequence
 --
 
@@ -69,7 +68,7 @@ public constant
 	MB_YESNOCANCEL = #03              
 
 --****
--- === Return Value Constants
+-- ### Return Value Constants
 --
 -- possible values returned by MessageBox(). 0 means failure
 
@@ -109,25 +108,24 @@ ifdef WINDOWS then
 end ifdef
 
 --****
--- === Routines
+-- ### Routines
 --
 
 --**
 -- Displays a window with a title, message, buttons and an icon, usually known as a message box.
 --
--- Parameters:
---   # ##text##: a sequence, the message to be displayed
---   # ##title##: a sequence, the title the box should have
---   # ##style##: an object which defines which,icon should be displayed, if any, and which buttons will be presented.
+-- **Parameters:**
+-- - `text`: a sequence, the message to be displayed
+-- - `title`: a sequence, the title the box should have
+-- - `style`: an object which defines which,icon should be displayed, if any, and which buttons will be presented.
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, the button which was clicked to close the message box, or 0 on failure.
 --
--- Comments:
---   See [[:Style Constants]] above for a complete list of possible values for ##style## and
---   [[:Return Value Constants]] for the returned value. If ##style## is a sequence, its elements will be
+-- **Comments:**
+--   See `Style Constants` above for a complete list of possible values for `style` and
+--   `Return Value Constants` for the returned value. If `style` is a sequence, its elements will be
 --   or'ed together.
-
 public function message_box(sequence text, sequence title, object style)
 	integer or_style
 	atom text_ptr, title_ptr, ret

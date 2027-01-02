@@ -1,10 +1,9 @@
 --****
--- == URL Handling
+-- ## URL Handling
 --
 -- Pure-Euphoria URL parsing, query-string parsing, and RFC 3986
 -- percent-encoding/decoding with IPv6 host support and fragment handling.
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace url
@@ -13,7 +12,7 @@ include std/get.e
 include std/map.e
 
 --****
--- === Helpers
+-- ### Helpers
 --
 
 constant
@@ -38,26 +37,25 @@ function hex_digit_val(integer c)
 end function
 
 --****
--- === Query String Parsing
+-- ### Query String Parsing
 --
 
 --**
--- Parse a query string into a [[:map]].
+-- Parse a query string into a `map`.
 --
--- Parameters:
---   # ##query_string## : Query string to parse (e.g. `"name=John&age=18"`).
+-- **Parameters:**
+-- - `query_string`: Query string to parse (e.g. `"name=John&age=18"`).
 --     A non-sequence (e.g. `0`) returns an empty map.
 --
--- Returns:
---   A [[:map]] containing the decoded key/value pairs. Keys without an `=`
+-- **Returns:**
+--   A `map` containing the decoded key/value pairs. Keys without an `=`
 --   separator are stored with an empty string `""` value.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- map qs = parse_querystring("name=John&age=18")
 -- printf(1, "%s is %s years old\n", { map:get(qs, "name"), map:get(qs, "age") })
--- </eucode>
-
+-- ```
 public function parse_querystring(object query_string)
 	map:map the_map = map:new()
 
@@ -131,43 +129,43 @@ public function parse_querystring(object query_string)
 end function
 
 --****
--- === URL Parse Accessor Constants
+-- ### URL Parse Accessor Constants
 --
--- Use with the result of [[:parse]].
+-- Use with the result of `parse`.
 --
--- Notes:
+-- **Notes:**
 --   If the host name, port, path, username, password, or query string are not
 --   part of the URL, they are returned as integer `0`.
 --
 
 public enum
-	--**
-	-- The protocol (scheme) of the URL
+--**
+-- The protocol (scheme) of the URL
 	URL_PROTOCOL,
 
-	--**
-	-- The hostname or IP address of the URL (without brackets for IPv6)
+--**
+-- The hostname or IP address of the URL (without brackets for IPv6)
 	URL_HOSTNAME,
 
-	--**
-	-- The TCP port of the URL (`0` if unspecified)
+--**
+-- The TCP port of the URL (`0` if unspecified)
 	URL_PORT,
 
-	--**
-	-- The protocol-specific pathname of the URL (`0` if unspecified)
+--**
+-- The protocol-specific pathname of the URL (`0` if unspecified)
 	URL_PATH,
 
-	--**
-	-- The username of the URL (`0` if unspecified)
+--**
+-- The username of the URL (`0` if unspecified)
 	URL_USER,
 
-	--**
-	-- The password of the URL (`0` if unspecified)
+--**
+-- The password of the URL (`0` if unspecified)
 	URL_PASSWORD,
 
-	--**
-	-- The query string (without leading `?`), or parsed [[:map]] when
-	-- `querystring_also` is non-zero (`0` if unspecified)
+--**
+-- The query string (without leading `?`), or parsed `map` when
+-- `querystring_also` is non-zero (`0` if unspecified)
 	URL_QUERY_STRING
 
 --**
@@ -178,21 +176,20 @@ public enum
 -- (`http://[::1]:8080/path?q=1`). Any `#fragment` suffix is stripped before
 -- parsing so it does not pollute the port or query string.
 --
--- Parameters:
---   # ##url## : URL string to parse
---   # ##querystring_also## : if non-zero, parse the query string into a [[:map]]
+-- **Parameters:**
+-- - `url`: URL string to parse
+-- - `querystring_also`: if non-zero, parse the query string into a `map`
 --
--- Returns:
+-- **Returns:**
 --   A 7-element **sequence** indexed by `URL_PROTOCOL`..`URL_QUERY_STRING`,
 --   or `0` if the URL has no scheme separator (`:`).
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- sequence parsed =
 --     parse("http://user:pass@www.debian.org:80/index.html?name=John&age=39")
 -- -- { "http", "www.debian.org", 80, "/index.html", "user", "pass", "name=John&age=39" }
--- </eucode>
-
+-- ```
 public function parse(sequence url, integer querystring_also = 0)
 	integer colon_pos = find(':', url)
 	if colon_pos <= 1 then
@@ -319,30 +316,29 @@ public function parse(sequence url, integer querystring_also = 0)
 end function
 
 --****
--- === URL Encoding and Decoding
+-- ### URL Encoding and Decoding
 --
 
 --**
 -- Percent-encodes a string according to RFC 3986, leaving unreserved
 -- characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) intact.
 --
--- Parameters:
---   # ##what## : the byte string to encode
---   # ##spacecode## : replacement for ASCII space (`"+"` by default for
+-- **Parameters:**
+-- - `what`: the byte string to encode
+-- - `spacecode`: replacement for ASCII space (`"+"` by default for
 --     `application/x-www-form-urlencoded`; pass `"%20"` for strict URL paths)
 --
--- Returns:
+-- **Returns:**
 --   The encoded **sequence**.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- puts(1, encode("Fred & Ethel"))        -- "Fred+%26+Ethel"
 -- puts(1, encode("Fred & Ethel", "%20")) -- "Fred%20%26%20Ethel"
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:decode]]
-
+-- **See Also:**
+--   `decode`
 public function encode(sequence what, sequence spacecode = "+")
 	sequence encoded = ""
 
@@ -367,20 +363,19 @@ end function
 -- Decodes a percent-encoded string (`%XX` hex sequences and `+` as spaces).
 -- Malformed `%` sequences are preserved literally without crashing.
 --
--- Parameters:
---   # ##what## : encoded string to decode
+-- **Parameters:**
+-- - `what`: encoded string to decode
 --
--- Returns:
+-- **Returns:**
 --   The decoded **sequence**.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- puts(1, decode("Fred+%26+Ethel")) -- "Fred & Ethel"
--- </eucode>
+-- ```
 --
--- See Also:
---   [[:encode]]
-
+-- **See Also:**
+--   `encode`
 public function decode(sequence what)
 	sequence out = ""
 	integer len = length(what)

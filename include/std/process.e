@@ -1,12 +1,11 @@
 --****
--- == Asynchronous Subprocesses (No Temp Files)
+-- ## Asynchronous Subprocesses (No Temp Files)
 --
--- <<LEVELTOC level=2 depth=4>>
 --
--- === General Notes
+-- ### General Notes
 --
--- Ergonomic, deadlock-free subprocess execution built on top of ##std/pipeio.e##
--- and ##std/thread.e##. Two dedicated reader threads drain ##stdout## and ##stderr##
+-- Ergonomic, deadlock-free subprocess execution built on top of `std/pipeio.e`
+-- and `std/thread.e`. Two dedicated reader threads drain `stdout` and `stderr`
 -- concurrently into a unified channel, supporting real-time streaming and timeouts
 -- natively on Linux and Windows without creating temporary files.
 --
@@ -107,19 +106,19 @@ procedure pipe_reader_worker(atom fd, integer stream_tag, atom out_ch)
 end procedure
 
 --**
--- Run ##cmd## asynchronously with concurrent ##stdout## and ##stderr## capture,
+-- Run `cmd` asynchronously with concurrent `stdout` and `stderr` capture,
 -- optional timeout, and optional streaming callback.
 --
--- Parameters:
--- 		# ##cmd## : command string executed via system shell (##/bin/sh -c## on Linux, ##CreateProcess## on Windows).
--- 		# ##timeout_sec## : max seconds to wait (default ##-1## = no timeout).
--- 		# ##on_chunk_rid## : optional ##routine_id## of ##procedure(integer stream_tag, sequence data)##
--- 		  where ##stream_tag## is ##1## for stdout and ##2## for stderr.
+-- **Parameters:**
+-- - `cmd`: command string executed via system shell (`/bin/sh -c` on Linux, `CreateProcess` on Windows).
+-- - `timeout_sec`: max seconds to wait (default `-1` = no timeout).
+-- - `on_chunk_rid`: optional `routine_id` of `procedure(integer stream_tag, sequence data)`
+-- 		  where `stream_tag` is `1` for stdout and `2` for stderr.
 --
--- Returns:
--- A 4-element **sequence** ##{status, exit_code, stdout_data, stderr_data}## where:
--- * ##status## is ##PROC_OK## (0), ##PROC_TIMEOUT## (-1), or ##PROC_SPAWN_ERR## (-2).
--- * ##exit_code## is the child process exit code (or ##-1## on spawn error/timeout).
+-- **Returns:**
+-- A 4-element **sequence** `{status, exit_code, stdout_data, stderr_data}` where:
+-- - `status` is `PROC_OK` (0), `PROC_TIMEOUT` (-1), or `PROC_SPAWN_ERR` (-2).
+-- - `exit_code` is the child process exit code (or `-1` on spawn error/timeout).
 public function process_run(sequence cmd, atom timeout_sec = -1, integer on_chunk_rid = -1)
 	object pipes = pipeio:create()
 	if atom(pipes) then

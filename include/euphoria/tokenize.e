@@ -1,7 +1,6 @@
 --****
--- == Euphoria Source Tokenizer
+-- ## Euphoria Source Tokenizer
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace tokenize
@@ -18,7 +17,7 @@ constant
 	FALSE = 0
 
 --****
--- === tokenize return sequence key
+-- ### tokenize return sequence key
 
 public enum
 	ET_TOKENS,
@@ -27,7 +26,7 @@ public enum
 	ET_ERR_COLUMN
 
 --****
--- === Tokens
+-- ### Tokens
 
 public enum
 	T_EOF,
@@ -36,11 +35,11 @@ public enum
 	T_NEWLINE,
 	T_COMMENT,
 	T_NUMBER,
-	--**
-	-- quoted character
+--**
+-- quoted character
 	T_CHAR,
-	--**
-	-- string
+--**
+-- string
 	T_STRING,
 	T_IDENTIFIER,
 	T_KEYWORD,
@@ -81,8 +80,8 @@ public enum
 	T_TEXT,
 	T_THREAD_ROUTINE,
 	T_THREAD_CONSTANT,
-	--****
-	-- === T_NUMBER formats and T_types
+--****
+-- ### T_NUMBER formats and T_types
 	TF_HEX = 1,
 	TF_INT,
 	TF_ATOM,
@@ -98,7 +97,7 @@ public enum
 constant Delimiters = "+-*/<>!&" & "=(){}[]?,.:$" -- double & single ops
 
 --****
--- === Token accessors
+-- ### Token accessors
 public enum
 	TTYPE,
 	TDATA,
@@ -120,7 +119,7 @@ integer ERR_LNUM  = 0
 integer ERR_LPOS  = 0
 
 --****
--- === ET error codes
+-- ### ET error codes
 
 public enum
 	ERR_NONE = 0,
@@ -166,7 +165,6 @@ end procedure
 --**
 -- Get an error message string for a given error code.
 --
-
 public function error_string(integer err)
 	if err >= ERR_OPEN and err <= length(ERROR_STRING) then
 		return ERROR_STRING[err]
@@ -198,10 +196,9 @@ atom g_last_state = g_state
 --**
 -- Create a new tokenizer state
 --
--- See Also:
---   [[:reset]], [[:tokenize_string]], [[:tokenize_file]]
+-- **See Also:**
+--   `reset`, `tokenize_string`, `tokenize_file`
 --
-
 public function new()
 	atom state = eumem:malloc()
 	
@@ -213,17 +210,16 @@ end function
 --**
 -- Reset the state to begin parsing a new file
 --
--- See Also:
---   [[:new]], [[:tokenize_string]], [[:tokenize_file]]
+-- **See Also:**
+--   `new`, `tokenize_string`, `tokenize_file`
 --
-
 public procedure reset(atom state = g_state)
 	eumem:ram_space[state] = default_state()
 end procedure
 
 
 --****
--- === get/set options
+-- ### get/set options
 
 enum
 IGNORE_NEWLINES,
@@ -242,7 +238,6 @@ LAST_MULTI
 -- Specify whether to identify Euphoria MT stdlib routines specially or not
 --
 -- default is FALSE
-
 public procedure keep_thread_routines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_THREAD_ROUTINES] = val
 end procedure
@@ -251,7 +246,6 @@ end procedure
 -- Specify whether to identify Euphoria MT stdlib constants specially or not
 --
 -- default is FALSE
-
 public procedure keep_thread_constants(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_THREAD_CONSTANTS] = val
 end procedure
@@ -260,7 +254,6 @@ end procedure
 -- Specify whether to identify builtins specially or not
 --
 -- default is FALSE
-
 public procedure keep_builtins(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_BUILTIN] = val
 end procedure
@@ -269,7 +262,6 @@ end procedure
 -- Specify whether to identify keywords specially or not
 --
 -- default is TRUE
-
 public procedure keep_keywords(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][ID_KEYWORD] = val
 end procedure
@@ -278,7 +270,6 @@ end procedure
 -- Return white space (other than newlines) as tokens.
 --
 -- default is FALSE
-
 public procedure keep_whitespace(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][DELETE_WHITE] = not val
 end procedure
@@ -287,7 +278,6 @@ end procedure
 -- Return new lines as tokens.
 --
 -- default is FALSE
-
 public procedure keep_newlines(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][IGNORE_NEWLINES] = not val
 end procedure
@@ -297,7 +287,6 @@ end procedure
 --
 -- default is FALSE
 --
-
 public procedure keep_comments(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][IGNORE_COMMENTS] = not val
 end procedure
@@ -311,7 +300,6 @@ end procedure
 --
 -- default is FALSE - process the string and return its value
 --
-
 public procedure return_literal_string(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][LITERAL_STRING] = val
 end procedure
@@ -321,7 +309,6 @@ end procedure
 --
 -- default is TRUE
 --
-
 public procedure string_strip_quotes(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][STRING_KEEP_QUOTES] = not val
 end procedure
@@ -330,12 +317,11 @@ end procedure
 -- Return TDATA for all T_NUMBER tokens in "string" format.
 --
 -- Defaults:
---	* T_NUMBER tokens return atoms
---	* T_CHAR tokens return single integer chars
---	* T_EOF tokens return undefined data
---	* Other tokens return strings
+-- - T_NUMBER tokens return atoms
+-- - T_CHAR tokens return single integer chars
+-- - T_EOF tokens return undefined data
+-- - Other tokens return strings
 --
-
 public procedure string_numbers(integer val = 1, atom state = g_state)
 	eumem:ram_space[state][STRING_NUMBERS] = val
 end procedure
@@ -564,18 +550,17 @@ end type
 --**
 -- Return the multiline token left open at the end of the last tokenized string.
 --
--- Parameters:
--- # ##state## : tokenizer state handle (default ##0##, which queries the most
+-- **Parameters:**
+-- - `state`: tokenizer state handle (default `0`, which queries the most
 --   recently tokenized state for backwards compatibility).
 --
--- Returns:
--- One of ##0##, ##TF_COMMENT_MULTIPLE##, ##TF_STRING_BACKTICK##, ##TF_STRING_TRIPLE##.
+-- **Returns:**
+-- One of `0`, `TF_COMMENT_MULTIPLE`, `TF_STRING_BACKTICK`, `TF_STRING_TRIPLE`.
 --
--- Comments:
--- After calling ##[[:tokenize_string]]##, this function returns ##0## if the line
+-- **Comments:**
+-- After calling `tokenize_string`, this function returns `0` if the line
 -- did not end in the middle of a multiline construct, or the token form constant
 -- for the open construct. This facilitates proper line-by-line tokenizing.
-
 public function last_multiline_token(atom state = 0)
 	if state = 0 then
 		state = g_last_state
@@ -1221,20 +1206,19 @@ end procedure
 
 
 --****
--- === Routines
+-- ### Routines
 
 --**
 -- Tokenize euphoria source code
 --
--- Parameters:
--- # ##code## The code to be tokenized
--- # ##state## (default g_state) the tokenizer returned by ##[[:new]]##
--- # ##stop_on_error## (default TRUE)
--- # ##multi## one of 0, TF_COMMENT_MULTIPLE, TF_STRING_BACKTICK, TF_STRING_TRIPLE
+-- **Parameters:**
+-- - `code` The code to be tokenized
+-- - `state` (default g_state) the tokenizer returned by `new`
+-- - `stop_on_error` (default TRUE)
+-- - `multi` one of 0, TF_COMMENT_MULTIPLE, TF_STRING_BACKTICK, TF_STRING_TRIPLE
 --
--- Returns:
+-- **Returns:**
 -- Sequence of tokens
-
 public function tokenize_string(sequence code, atom state = g_state, integer stop_on_error = TRUE, multiline_token multi = 0)
 	sequence tokens
 	report_and_stop_on_error = stop_on_error
@@ -1307,14 +1291,14 @@ end function
 --**
 -- Tokenize euphoria source code
 --
--- Parameters:
--- # ##fname## the file to be read and tokenized
--- # ##state## (default g_state) the tokenizer returned by ##[[:new]]##
--- # ##mode## the mode in which to open the file. One of: ##[[:io:BINARY_MODE]]## (default) or ##[[:io:TEXT_MODE]]##. 
---   Note that for large files with Windows line endings, text mode may be much slower. 
---   See [[:io:read_file]] for more information.
+-- **Parameters:**
+-- - `fname` the file to be read and tokenized
+-- - `state` (default g_state) the tokenizer returned by `new`
+-- - `mode` the mode in which to open the file. One of: `io:BINARY_MODE` (default) or `io:TEXT_MODE`.
+--   Note that for large files with Windows line endings, text mode may be much slower.
+--   See `io:read_file` for more information.
 --
--- Returns:
+-- **Returns:**
 -- Sequence of tokens
 public function tokenize_file(sequence fname, atom state = g_state, integer mode = io:BINARY_MODE )
 	object txt = io:read_file(fname, mode )
@@ -1326,7 +1310,7 @@ public function tokenize_file(sequence fname, atom state = g_state, integer mode
 end function
 
 --****
--- === Debugging
+-- ### Debugging
 --
 
 --**
@@ -1349,18 +1333,17 @@ public constant token_forms = {
 --**
 -- Print token names and data for each token in `tokens` to the file handle `fh`
 --
--- Parameters:
---   * ##fh## - file handle to print information to
---   * ##tokens## - token sequence to print
+-- **Parameters:**
+-- - `fh` - file handle to print information to
+-- - `tokens` - token sequence to print
 --
--- Comments:
---   This does not take direct output from ##[[:tokenize_string]]## or ##[[:tokenize_file]]##. Instead
+-- **Comments:**
+--   This does not take direct output from `tokenize_string` or `tokenize_file`. Instead
 --   they take the first element of their return value, the token stream only.
 --
--- See Also:
---   [[:tokenize_string]], [[:tokenize_file]]
+-- **See Also:**
+--   `tokenize_string`, `tokenize_file`
 --
-
 public procedure show_tokens(integer fh, sequence tokens)
 	for i = 1 to length(tokens) do
 		switch tokens[i][TTYPE] do

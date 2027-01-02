@@ -1,13 +1,12 @@
 --****
--- == Common Internet Routines
+-- ## Common Internet Routines
 --
 -- Helper routines for IPv4/IPv6 address validation and parsing,
 -- `host:port` formatting, and legacy regex URL parsing.
 --
 -- For robust RFC 3986 URL parsing, query strings, and percent-encoding,
--- prefer [[:std/net/url.e]].
+-- prefer `std/net/url.e`.
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace common
@@ -52,18 +51,17 @@ function is_hex_group(sequence s)
 end function
 
 --****
--- === IP Address Handling
+-- ### IP Address Handling
 --
 
 --**
 -- Checks if `address` is a valid IPv4 address (`#.#.#.#`).
 --
--- Parameters:
---   # ##address## : the address string to check
+-- **Parameters:**
+-- - `address`: the address string to check
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, `1` if `address` is a valid IPv4 address, `0` otherwise.
-
 public function is_ipv4(sequence address)
 	return regex:is_match(re_ipv4, address)
 end function
@@ -73,12 +71,11 @@ end function
 -- Supports compressed `::` notation and IPv4-mapped addresses (e.g.
 -- `::ffff:192.0.2.1`).
 --
--- Parameters:
---   # ##address## : the address string to check
+-- **Parameters:**
+-- - `address`: the address string to check
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, `1` if `address` is a valid IPv6 address, `0` otherwise.
-
 public function is_ipv6(sequence address)
 	integer len = length(address)
 	if len < 2 then
@@ -158,19 +155,18 @@ end function
 
 --**
 -- Checks if `address` is a valid IPv4 or IPv6 address, optionally with a port:
--- * IPv4: `127.0.0.1` or `127.0.0.1:8080`
--- * IPv6: `::1`, `2001:db8::1`, `[::1]`, or `[::1]:8080`
+-- - IPv4: `127.0.0.1` or `127.0.0.1:8080`
+-- - IPv6: `::1`, `2001:db8::1`, `[::1]`, or `[::1]:8080`
 --
--- Parameters:
---   # ##address## : the address to check
+-- **Parameters:**
+-- - `address`: the address to check
 --
--- Returns:
+-- **Returns:**
 --   An **integer**, `1` if `address` is a valid inet address, `0` otherwise.
 --
--- Comments:
+-- **Comments:**
 --   Some IP validation algorithms reject `0.0.0.0` (or `::`). They are allowed
 --   here because servers commonly bind to all interfaces.
-
 public function is_inetaddr(sequence address)
 	integer len = length(address)
 	if len = 0 then
@@ -216,24 +212,23 @@ end function
 -- Converts a text `"address:port"` (or `"[ipv6]:port"` / bare IPv6) into
 -- `{"address", port}` format.
 --
--- Parameters:
---   # ##address## : IPv4, IPv6, or hostname, optionally with `:PORT` at the end
+-- **Parameters:**
+-- - `address`: IPv4, IPv6, or hostname, optionally with `:PORT` at the end
 --     (IPv6 addresses with a port must be bracketed: `"[::1]:8080"`).
---   # ##port## : optional override port (`0..65535`). If omitted or negative,
+-- - `port`: optional override port (`0..65535`). If omitted or negative,
 --     any `:PORT` in `address` is parsed, otherwise default port `80` is used.
 --
--- Returns:
+-- **Returns:**
 --   A **sequence** of two elements: `{ host_string, integer_port }`.
 --
--- Example 1:
--- <eucode>
+-- **Example 1:**
+-- ```euphoria
 -- addr = parse_ip_address("11.1.1.1")        --> {"11.1.1.1", 80}
 -- addr = parse_ip_address("11.1.1.1:110")    --> {"11.1.1.1", 110}
 -- addr = parse_ip_address("11.1.1.1", 345)   --> {"11.1.1.1", 345}
 -- addr = parse_ip_address("[::1]:8080")      --> {"::1", 8080}
 -- addr = parse_ip_address("::1", 443)        --> {"::1", 443}
--- </eucode>
-
+-- ```
 public function parse_ip_address(sequence address, integer port = -1)
 	integer override_port = (port >= 0 and port <= 65_535)
 	sequence host = address
@@ -278,13 +273,12 @@ end function
 -- Joins a host (IPv4, IPv6, or hostname) and port into `"host:port"` format,
 -- automatically wrapping bare IPv6 addresses in brackets (`"[::1]:8080"`).
 --
--- Parameters:
---   # ##host## : IPv4, IPv6, or hostname string
---   # ##port## : integer port number (`0..65535`)
+-- **Parameters:**
+-- - `host`: IPv4, IPv6, or hostname string
+-- - `port`: integer port number (`0..65535`)
 --
--- Returns:
+-- **Returns:**
 --   A **sequence** formatted as `"host:port"` or `"[ipv6]:port"`.
-
 public function join_host_port(sequence host, integer port)
 	if eu:find(':', host) > 0 and not (length(host) >= 2 and host[1] = '[' and host[$] = ']') then
 		return sprintf("[%s]:%d", { host, port })
@@ -293,10 +287,10 @@ public function join_host_port(sequence host, integer port)
 end function
 
 --****
--- === URL Parsing (Legacy)
+-- ### URL Parsing (Legacy)
 --
 -- For full RFC 3986 parsing (ports, userinfo, IPv6 hosts, fragments, and
--- query-string decoding), use `url:parse()` in [[:std/net/url.e]].
+-- query-string decoding), use `url:parse()` in `std/net/url.e`.
 --
 
 public constant
@@ -314,17 +308,16 @@ public constant
 -- Parse a common URL using regular expressions. Currently supported URLs are
 -- `http(s)`, `ftp(s)`, `gopher(s)`, and `mailto`.
 --
--- Parameters:
---   # ##url## : URL string to parse
+-- **Parameters:**
+-- - `url`: URL string to parse
 --
--- Returns:
+-- **Returns:**
 --   A **sequence** containing the URL details (access via the `URL_*` constants),
 --   or `regex:ERROR_NOMATCH` (`-1`) on parse failure.
 --
--- Comments:
+-- **Comments:**
 --   Kept for backwards compatibility. New code should prefer `url:parse()` from
---   [[:std/net/url.e]].
-
+--   `std/net/url.e`.
 public function parse_url(sequence url)
 	object m
 

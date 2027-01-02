@@ -1,7 +1,6 @@
 --****
--- == Pretty Printing
+-- ## Pretty Printing
 --
--- <<LEVELTOC level=2 depth=4>>
 --
 
 namespace pretty
@@ -191,7 +190,7 @@ public enum
 	LINE_BREAKS
 
 --****
--- === Routines
+-- ### Routines
 
 procedure pretty( object x, sequence options )
 	if length(options) < length( PRETTY_DEFAULT ) then
@@ -220,97 +219,97 @@ procedure pretty( object x, sequence options )
 end procedure
 
 --**
--- prints an object to a file or device using braces ##{ , , , }##, indentation, and multiple lines
+-- prints an object to a file or device using braces `{ , , , }`, indentation, and multiple lines
 -- to show the structure.
 --
--- Parameters:
--- # ##fn## : an integer, the file or device number to write to
--- # ##x## : the object to display or convert to printable form
--- # ##options## : is an (up to) 10-element options sequence.
+-- **Parameters:**
+-- - `fn`: an integer, the file or device number to write to
+-- - `x`: the object to display or convert to printable form
+-- - `options`: is an (up to) 10-element options sequence.
 --
--- Comments:
+-- **Comments:**
 --
---  Pass ##{}## in ##options## to select the defaults, or set options as below:
---   # display ASCII characters:
---     ** 0 ~-- never
---     ** 1 ~-- alongside any integers in printable ASCII range (default)
---     ** 2 ~--  display as "string" when all integers of a sequence
+--  Pass `{}` in `options` to select the defaults, or set options as below:
+-- - display ASCII characters:
+--   - 0 — never
+--   - 1 — alongside any integers in printable ASCII range (default)
+--   - 2 —  display as "string" when all integers of a sequence
 --             are in ASCII range
---     ** 3 ~-- show strings, and quoted characters (only) for any integers
+--   - 3 — show strings, and quoted characters (only) for any integers
 --             in ASCII range as well as the characters: \t \r \n
---   # amount to indent for each level of sequence nesting ~-- default: 2
---   # column we are starting at ~-- default: 1
---   # approximate column to wrap at ~-- default: 78
---   # format to use for integers ~-- default: "%d"
---   # format to use for floating-point numbers ~-- default: "%.10g"
---   # minimum value for printable ASCII ~-- default 32
---   # maximum value for printable ASCII ~-- default 127
---   # maximum number of lines to output 
---   # line breaks between elements   ~-- default 1 (0 = no line breaks, -1 = line breaks to wrap only)
--- 
+-- - amount to indent for each level of sequence nesting — default: 2
+-- - column we are starting at — default: 1
+-- - approximate column to wrap at — default: 78
+-- - format to use for integers — default: "%d"
+-- - format to use for floating-point numbers — default: "%.10g"
+-- - minimum value for printable ASCII — default 32
+-- - maximum value for printable ASCII — default 127
+-- - maximum number of lines to output
+-- - line breaks between elements   — default 1 (0 = no line breaks, -1 = line breaks to wrap only)
+--
 -- If the length is less than ten, unspecified options at
--- the end of the sequence will keep the default values.    
--- For example: ##{0, 5}## will choose ##"never display ASCII"##,
+-- the end of the sequence will keep the default values.
+-- For example: `{0, 5}` will choose `"never display ASCII"`,
 -- plus 5-character indentation, with defaults for everything else.
 --
--- The default options can be applied using the public constant ##PRETTY_DEFAULT##, and the
--- elements may be accessed using the following public enum~:
+-- The default options can be applied using the public constant `PRETTY_DEFAULT`, and the
+-- elements may be accessed using the following public enum:
 --
--- # ##DISPLAY_ASCII##
--- # ##INDENT##
--- # ##START_COLUMN##
--- # ##WRAP##
--- # ##INT_FORMAT##
--- # ##FP_FORMAT##
--- # ##MIN_ASCII##
--- # ##MAX_ASCII##
--- # ##MAX_LINES##
--- # ##LINE_BREAKS##
+-- - `DISPLAY_ASCII`
+-- - `INDENT`
+-- - `START_COLUMN`
+-- - `WRAP`
+-- - `INT_FORMAT`
+-- - `FP_FORMAT`
+-- - `MIN_ASCII`
+-- - `MAX_ASCII`
+-- - `MAX_LINES`
+-- - `LINE_BREAKS`
 --
--- The display will start at the current cursor position. Normally you will want to call 
--- ##pretty_print## when the cursor is in column 1 (after printing a ##\n## character). 
--- If you want to start in a different column, you should call ##position## and specify a value 
--- for option ##[3]##. This will ensure that the first and last braces in a sequence line up 
+-- The display will start at the current cursor position. Normally you will want to call
+-- `pretty_print` when the cursor is in column 1 (after printing a `\n` character).
+-- If you want to start in a different column, you should call `position` and specify a value
+-- for option `[3]`. This will ensure that the first and last braces in a sequence line up
 -- vertically.
 --
--- When specifying the format to use for integers and floating-point numbers, you can add 
--- some decoration. For example: ##"(%d)"## or ##"$ %.2f"## . 
+-- When specifying the format to use for integers and floating-point numbers, you can add
+-- some decoration. For example: `"(%d)"` or `"$ %.2f"` .
 --
--- Example 1:
--- <eucode>
--- pretty_print(1, "ABC", {})    
+-- **Example 1:**
+-- ```euphoria
+-- pretty_print(1, "ABC", {})
 --
 -- {65'A',66'B',67'C'}
--- </eucode>
+-- ```
 --
--- Example 2:
--- <eucode>
--- pretty_print(1, {{1,2,3}, {4,5,6}}, {})  
--- 
+-- **Example 2:**
+-- ```euphoria
+-- pretty_print(1, {{1,2,3}, {4,5,6}}, {})
+--
 -- {
 --   {1,2,3},
 --   {4,5,6}
 -- }
--- </eucode>
+-- ```
 --
--- Example 3:
--- <eucode>
--- pretty_print(1, {"Euphoria", "Programming", "Language"}, {2})  
+-- **Example 3:**
+-- ```euphoria
+-- pretty_print(1, {"Euphoria", "Programming", "Language"}, {2})
 --
 -- {
 --   "Euphoria",
 --   "Programming",
 --   "Language"
 -- }
--- </eucode>
+-- ```
 --
--- Example 4:
--- <eucode>
+-- **Example 4:**
+-- ```euphoria
 -- puts(1, "word_list = ") -- moves cursor to column 13
--- pretty_print(1, 
---     {{"Euphoria", 8, 5.3}, 
---      {"Programming", 11, -2.9}, 
---      {"Language", 8, 9.8}}, 
+-- pretty_print(1,
+--     {{"Euphoria", 8, 5.3},
+--      {"Programming", 11, -2.9},
+--      {"Language", 8, 9.8}},
 --      {2, 4, 13, 78, "%03d", "%.3f"}) -- first 6 of 8 options
 --
 -- word_list = {
@@ -330,10 +329,10 @@ end procedure
 --         9.800
 --     }
 -- }
--- </eucode>
+-- ```
 --
--- See Also:
--- [[:print]], [[:sprint]], [[:printf]], [[:sprintf]], [[:pretty_sprint]]
+-- **See Also:**
+-- `print`, `sprint`, `printf`, `sprintf`, `pretty_sprint`
 --
 public procedure pretty_print(integer fn, object x, sequence options = PRETTY_DEFAULT )
 	pretty_printing = 1
@@ -345,21 +344,20 @@ end procedure
 --**
 -- formats an object using braces { , , , }, indentation, and multiple lines to show the structure.
 --
--- Parameters:
---   # ##x## : the object to display
---   # ##options## : is an (up to) 10-element options sequence: Pass {} to select the defaults, or
---     set options 
+-- **Parameters:**
+-- - `x`: the object to display
+-- - `options`: is an (up to) 10-element options sequence: Pass {} to select the defaults, or
+--     set options
 --
--- Returns:
---		A **sequence**, of printable characters, representing ##x## in an human-readable form.
+-- **Returns:**
+-- 		A **sequence**, of printable characters, representing `x` in an human-readable form.
 --
--- Comments:
+-- **Comments:**
 --
---   This function formats objects the same as [[:pretty_print]] but returns the sequence obtained instead of sending it to some file..
+--   This function formats objects the same as `pretty_print` but returns the sequence obtained instead of sending it to some file..
 --
--- See Also:
---   [[:pretty_print]], [[:sprint]]
-
+-- **See Also:**
+--   `pretty_print`, `sprint`
 public function pretty_sprint(object x, sequence options = PRETTY_DEFAULT )
 	pretty_printing = 0
 	pretty( x, options )

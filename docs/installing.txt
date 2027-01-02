@@ -331,6 +331,7 @@ euc.exe -v
 euc.exe -batch -con hello.ex
 }}}
 
+* **CRT requirement (MSVCRT):** Prebuilt Windows runtime libraries (##bin\eu.a## in ##windows-x64## and ##windows-x86## releases) are compiled against **MSVCRT** (Debian MinGW-w64 ##14-win32##). Use an **MSVCRT**-based MinGW-w64 toolchain (such as MSYS2 ##mingw64## / ##mingw32##, **not** ##ucrt64## or ##UCRT##-based WinLibs / GitHub Actions ##windows-latest## ##C:\mingw64## GCC 15.2, which fail to link with undefined references to ##_setjmp## and ##__imp___argc##).
 * **Automation tip:** Always pass ##-batch## to ##eui.exe## / ##euc.exe## in non-interactive scripts so Windows Euphoria does not pause waiting for a keypress.
 * **Both x64 and x86 on one PC:** Keep one compiler on ##PATH## and pass ##-gcc <path>\gcc.exe## (or ##-cc-prefix##) to ##euc.exe## when targeting the other architecture.
 

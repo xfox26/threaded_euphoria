@@ -37,6 +37,12 @@ downloaded from their respective Web sites.
   with //MinGW// or //Cygwin//. The official distribution may only contain 
   ##eu.lib## compiled with //Watcom//. Also, the ##-stack## and ##-con## options 
   may not produce the expected result with //GCC C//.
+* **Windows CRT requirement (##MSVCRT##):** Prebuilt ##windows-x64## / ##windows-x86##
+  ##bin/eu.a## archives in Euphoria MT releases target **MSVCRT** (not **UCRT**).
+  Linking with a **UCRT** MinGW-w64 toolchain (such as MSYS2 ##ucrt64## or
+  ##windows-latest## ##C:/mingw64## GCC 15.2) fails with undefined references to
+  ##_setjmp## and ##__imp___argc##. Use an **MSVCRT** MinGW-w64 toolchain
+  (e.g., MSYS2 ##mingw64## / Debian ##gcc-mingw-w64-x86-64##).
 * Currently, only 32-bit compilers are supported on 64-bit platforms.
 
 === Run the Translator

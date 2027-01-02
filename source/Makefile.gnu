@@ -274,14 +274,6 @@ CYPINCDIR=-i $(CYPTRUNKDIR)/include
 
 BE_CALLC = be_callc
 
-ifeq "$(EUDOC)" ""
-    EUDOC=eudoc
-endif
-
-ifeq "$(CREOLE)" ""
-    CREOLE=creole
-endif
-
 ifeq "$(TRANSLATE)" "euc"
 	TRANSLATE="euc"
 else
@@ -450,12 +442,11 @@ EU_STD_INC = \
 DOCDIR = $(TRUNKDIR)/docs
 EU_DOC_SOURCE = \
 	$(EU_STD_INC) \
-	$(DOCDIR)/manual.af \
-	$(wildcard $(TRUNKDIR)/include/*.*) \
-	$(TRUNKDIR)/ \
+	$(DOCDIR)/docs.json \
+	$(DOCDIR)/style.css \
+	$(wildcard $(DOCDIR)/*/*.md) \
 	$(wildcard $(TRUNKDIR)/demo/*.*) \
 	$(wildcard $(TRUNKDIR)/demo/*/*.*) \
-	$(wildcard $(DOCDIR)/*.txt) \
 	$(wildcard $(INCDIR)/euphoria/debug/*.e) \
 	$(wildcard $(DOCDIR)/release/*.txt)
 
@@ -767,71 +758,22 @@ $(BUILDDIR)/include/be_ver.h $(BUILDDIR)/ver.cache : $(EU_BACKEND_RUNNER_FILES) 
 #
 ###############################################################################
 
-get-eudoc: $(TRUNKDIR)/source/eudoc/eudoc.ex
-get-creole: $(TRUNKDIR)/source/creole/creole.ex
+#
+# Documentation (first-party Python 3 Markdown generator — zero external deps)
+#
+###############################################################################
 
-$(TRUNKDIR)/source/eudoc/eudoc.ex :
-	git clone git://github.com/openeuphoria/eudoc $(TRUNKDIR)/source/eudoc
-
-$(TRUNKDIR)/source/creole/creole.ex :
-	git clone git://github.com/openeuphoria/creole $(TRUNKDIR)/source/creole
-
-$(BUILDDIR)/euphoria.txt : $(EU_DOC_SOURCE)
-	cd $(TRUNKDIR)/docs && $(EUDOC) -d HTML --strip=2 --verbose -a manual.af -o $(CYPBUILDDIR)/euphoria.txt
-
-$(BUILDDIR)/docs/index.html : $(BUILDDIR)/euphoria.txt $(DOCDIR)/*.txt $(TRUNKDIR)/include/std/*.e
-	-mkdir -p $(BUILDDIR)/docs/images
-	-mkdir -p $(BUILDDIR)/docs/js
-	cd $(CYPTRUNKDIR)/docs && $(CREOLE) -A -d=$(CYPTRUNKDIR)/docs/ -t=template.html -o=$(CYPBUILDDIR)/docs $(CYPBUILDDIR)/euphoria.txt
-	cp $(DOCDIR)/html/images/* $(BUILDDIR)/docs/images
-	cp $(DOCDIR)/style.css $(BUILDDIR)/docs
-
-manual : $(BUILDDIR)/docs/index.html
-
-manual-send : manual
-	$(SCP) $(TRUNKDIR)/docs/style.css $(BUILDDIR)/docs/*.html $(oe_username)@openeuphoria.org:/home/euweb/docs
-
-manual-reindex:
-	$(SSH) $(oe_username)@openeuphoria.org "cd /home/euweb/prod/euweb/source/ && sh reindex_manual.sh"
-
-manual-upload: manual-send manual-reindex
-
-$(BUILDDIR)/html/index.html : $(BUILDDIR)/euphoria.txt $(DOCDIR)/offline-template.html
-	-mkdir -p $(BUILDDIR)/html/images
-	-mkdir -p $(BUILDDIR)/html/js
-	cd $(CYPTRUNKDIR)/docs && $(CREOLE) -A -d=$(CYPTRUNKDIR)/docs/ -t=offline-template.html -o=$(CYPBUILDDIR)/html $(CYPBUILDDIR)/euphoria.txt
-	cp $(DOCDIR)/*js $(BUILDDIR)/html/js
-	cp $(DOCDIR)/html/images/* $(BUILDDIR)/html/images
-	cp $(DOCDIR)/style.css $(BUILDDIR)/html
-
-$(BUILDDIR)/html/js/scriptaculous.js: $(DOCDIR)/scriptaculous.js  | $(BUILDDIR)/html/js
-	copy $(DOCDIR)/scriptaculous.js $^@
-
-$(BUILDDIR)/html/js/prototype.js: $(DOCDIR)/prototype.js  | $(BUILDDIR)/html/js
-	copy $(DOCDIR)/prototype.js $^@
+$(BUILDDIR)/html/index.html : $(EU_DOC_SOURCE) $(TRUNKDIR)/tools/build_docs.py
+	python3 $(TRUNKDIR)/tools/build_docs.py --root $(TRUNKDIR) --out $(BUILDDIR)/html
 
 htmldoc : $(BUILDDIR)/html/index.html
 
-#
-# PDF manual
-#
+manual : htmldoc
 
-pdfdoc : $(BUILDDIR)/euphoria.pdf
+pdfdoc : $(BUILDDIR)/html/index.html
+	python3 $(TRUNKDIR)/tools/build_docs.py --root $(TRUNKDIR) --out $(BUILDDIR)/html --pdf $(BUILDDIR)/euphoriamt-manual.pdf
 
-$(BUILDDIR)/pdf/euphoria.txt : $(EU_DOC_SOURCE) $(TRUNKDIR)/LICENSE
-	-mkdir -p $(BUILDDIR)/pdf
-	$(EUDOC) -d PDF --single --strip=2 -a $(TRUNKDIR)/docs/manual.af -o $(CYPBUILDDIR)/pdf/euphoria.txt
-
-$(BUILDDIR)/pdf/euphoria.tex : $(BUILDDIR)/pdf/euphoria.txt $(TRUNKDIR)/docs/template.tex
-	cd $(TRUNKDIR)/docs && $(CREOLE) -f latex -A -t=$(TRUNKDIR)/docs/template.tex -o=$(CYPBUILDDIR)/pdf $<
-
-$(BUILDDIR)/euphoria.pdf : $(BUILDDIR)/pdf/euphoria.tex
-	cd $(TRUNKDIR)/docs && pdflatex -output-directory=$(BUILDDIR)/pdf $(BUILDDIR)/pdf/euphoria.tex && pdflatex -output-directory=$(BUILDDIR)/pdf $(BUILDDIR)/pdf/euphoria.tex && cp $(BUILDDIR)/pdf/euphoria.pdf $(BUILDDIR)/
-
-pdfdoc-initial : $(BUILDDIR)/euphoria.pdf
-	cd $(TRUNKDIR)/docs && pdflatex -output-directory=$(BUILDDIR)/pdf $(BUILDDIR)/pdf/euphoria.tex && cp $(BUILDDIR)/pdf/euphoria.pdf $(BUILDDIR)/
-
-.PHONY : pdfdoc-initial pdfdoc
+.PHONY : htmldoc manual pdfdoc
 
 ###############################################################################
 #
@@ -840,14 +782,13 @@ pdfdoc-initial : $(BUILDDIR)/euphoria.pdf
 ###############################################################################
 
 #
-# Test <eucode>...</eucode> blocks found in our API reference docs
+# Syntax-check runnable examples and validate links / zero residual Creole
 #
 
 .PHONY: test-eucode
 
 test-eucode :
-	$(EUDOC) --single --verbose --test-eucode --work-dir=$(CYPBUILDDIR)/eudoc_test -o $(BUILDDIR)/test_eucode.txt $(EU_STD_INC)
-	$(CREOLE) -o $(CYPBUILDDIR) $(CYPBUILDDIR)/test_eucode.txt
+	python3 $(TRUNKDIR)/tools/build_docs.py --root $(TRUNKDIR) --out $(BUILDDIR)/html --strict --check-links --test-examples
 
 #
 # Unit Testing

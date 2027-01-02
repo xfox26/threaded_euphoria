@@ -1,6 +1,6 @@
 ##
 ## Usage:
-##   make -f build.mak -j$(nproc) PLATFORM=platform-name [WITH_EUDOC=1] [WITH_CREOLE=1]
+##   make -f build.mak -j$(nproc) PLATFORM=platform-name
 ##       [WITH_EUBIN=0] [USE_CCACHE=0] [VERBOSE=0]
 ##
 ## Options:
@@ -8,8 +8,6 @@
 ##   PLATFORM       Specify one of the platform names lited below.
 ##   USE_CCACHE     Enable ccache to speed up rebuilds. Must have ccache installed.
 ##   WITH_EUBIN     Build native eubins first to speed up subsequent steps.
-##   WITH_EUDOC     Build latest EuDoc with the package and use it for htmldoc.
-##   WITH_CREOLE    Build latest Creole with the package and use it for htmldoc.
 ##   VERBOSE        Show makefile commands being run.
 ##
 ## Dependencies:
@@ -28,7 +26,6 @@
 ## 1. Runs ./configure with the options for (cross-)compiling to the target platform.
 ## 2. Renames config.gnu file created by ./configure to include the platform name.
 ## 3. Runs make, specifying the CONFIG_FILE option to the file created in steps 1-2.
-## 4. Gets creole and eudoc from GitHub, builds the binaries and add them to the package.
 ## 4. Collects the artifacts from the build directory into a temporary directory in /tmp.
 ## 5. Creates a tarball or zip file in the source directory with the files from step 5.
 ##
@@ -44,8 +41,6 @@ else
   HAVE_CCACHE := 0
 endif
 
-WITH_EUDOC ?= 1
-WITH_CREOLE ?= 1
 WITH_EUBIN ?= 0
 USE_CCACHE ?= $(HAVE_CCACHE)
 VERBOSE ?= 0
@@ -156,15 +151,7 @@ INCLUDE_FILES = $(wildcard $(TRUNKDIR)/include/*.e) $(wildcard $(TRUNKDIR)/inclu
   $(wildcard $(TRUNKDIR)/include/*/*/*.e*) $(wildcard $(TRUNKDIR)/include/*.h)
 INCLUDE_TARGETS = $(patsubst $(TRUNKDIR)/%,$(PACKAGE_PATH)/%,$(INCLUDE_FILES))
 
-HTMLDOC_FILES = $(addprefix $(BUILDDIR)/html/,$(shell eui docs.ex ../docs/manual.af)) \
-  $(BUILDDIR)/html/images/next.png \
-  $(BUILDDIR)/html/images/prev.png \
-  $(BUILDDIR)/html/js/prototype.js \
-  $(BUILDDIR)/html/js/scriptaculous.js \
-  $(BUILDDIR)/html/js/search.js \
-  $(BUILDDIR)/html/search.dat \
-  $(BUILDDIR)/html/style.css
-HTMLDOC_TARGETS = $(patsubst $(BUILDDIR)/html/%,$(PACKAGE_PATH)/docs/html/%,$(HTMLDOC_FILES))
+HTMLDOC_DIR = $(BUILDDIR)/html
 
 OTHER_FILES = \
   $(wildcard $(TRUNKDIR)/demo/*/*.*) \
@@ -223,22 +210,12 @@ endif
 TRANSLATE = $(EUBIN_EUC)
 EUCFLAGS = -c $(BUILDDIR)/eu.cfg -makefile -silent
 
-ifeq ($(WITH_EUDOC),1)
-  HTMLDOC_FLAGS += EUDOC="$(EUBIN_EUI) $(TRUNKDIR)/source/eudoc/eudoc.ex"
-  PACKAGE_TARGETS += $(PACKAGE_PATH)/bin/eudoc$(EXE_EXT)
-endif
-
-ifeq ($(WITH_CREOLE),1)
-  HTMLDOC_FLAGS += CREOLE="$(EUBIN_EUI) $(TRUNKDIR)/source/creole/creole.ex"
-  PACKAGE_TARGETS += $(PACKAGE_PATH)/bin/creole$(EXE_EXT)
-endif
-
 ifneq ($(VERBOSE),1)
   ECHO := @
 endif
 
 ifeq ($(VERBOSE),1)
-CMDLINE_VARIABLES := CC PLATFORM USE_CCACHE VERBOSE WITH_CREOLE WITH_EUBIN WITH_EUDOC
+CMDLINE_VARIABLES := CC PLATFORM USE_CCACHE VERBOSE WITH_EUBIN
 $(foreach v,$(sort $(CMDLINE_VARIABLES) $(filter-out .% %_FILES %_TARGETS $(VARIABLES) VARIABLES,$(.VARIABLES))),$(info $(v)=$($(v))))
 endif
 
@@ -287,17 +264,8 @@ eutest: $(BUILDDIR)/eutest$(EXE_EXT)
 $(TRANSLATED_FILES) : | $(LIBRARY_FILES) $(CONFIG_FILE) $(EUCFG_FILE)
 	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) TRANSLATE="$(TRANSLATE)" $@
 
-htmldoc: $(HTMLDOC_FILES)
-
-$(filter-out $(BUILDDIR)/html/index.html,$(HTMLDOC_FILES)) : $(BUILDDIR)/html/index.html
-
-$(BUILDDIR)/html/index.html : | $(CONFIG_FILE) $(EUCFG_FILE)
-	@mkdir -p $(BUILDDIR)/html
-	$(ECHO)$(MAKE) CONFIG_FILE=$(CONFIG_FILE) $(HTMLDOC_FLAGS) htmldoc
-
-$(HTMLDOC_TARGETS) : $(PACKAGE_PATH)/docs/html/% : $(BUILDDIR)/html/%
-	@mkdir -p $(dir $@)
-	$(ECHO)cp -p $< $@
+htmldoc:
+	$(ECHO)python3 $(TRUNKDIR)/tools/build_docs.py --root $(TRUNKDIR) --out $(HTMLDOC_DIR)
 
 ifeq ($(PLATFORM),$(filter windows-%,$(PLATFORM)))
 $(RESOURCE_TARGETS) : $(PACKAGE_PATH)/bin/% : $(BUILDDIR)/% | $(patsubst %.res,%.exe,$@)
@@ -363,52 +331,6 @@ $(TRANSLATED_FILES) : | $(EUBIN_EUC)
 .PHONY: eubin
 
 .NOTPARALLEL: $(EUBIN_CONFIG) $(EUBIN_EUCFG)
-
-endif
-
-ifeq ($(WITH_EUDOC),1)
-
-$(BUILDDIR)/html/index.html : | $(TRUNKDIR)/source/eudoc/eudoc.ex
-
-eudoc: $(PACKAGE_PATH)/bin/eudoc$(EXE_EXT)
-
-$(PACKAGE_PATH)/bin/eudoc$(EXE_EXT) : $(BUILDDIR)/eudoc$(EXE_EXT)
-	@mkdir -p $(dir $@)
-	$(ECHO)cp -p $< $@
-
-$(BUILDDIR)/eudoc$(EXE_EXT) : $(BUILDDIR)/eudoc-build/eudoc.mak
-	$(ECHO)$(MAKE) -C $(dir $<) -f $(notdir $<) CC="$(CC)" LINKER="$(CC)"
-
-$(BUILDDIR)/eudoc-build/eudoc.mak : $(TRUNKDIR)/source/eudoc/eudoc.ex | $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/eu$(LIB_EXT)
-	$(ECHO)$(TRANSLATE) $(EUCFLAGS) -build-dir $(dir $@) -o $(BUILDDIR)/eudoc$(EXE_EXT) $<
-
-$(TRUNKDIR)/source/eudoc/eudoc.ex :
-	$(ECHO)git clone --depth=1 https://github.com/OpenEuphoria/eudoc $(TRUNKDIR)/source/eudoc
-
-.PHONY: eudoc
-
-endif
-
-ifeq ($(WITH_CREOLE),1)
-
-$(BUILDDIR)/html/index.html : | $(TRUNKDIR)/source/creole/creole.ex
-
-creole: $(PACKAGE_PATH)/bin/creole$(EXE_EXT)
-
-$(PACKAGE_PATH)/bin/creole$(EXE_EXT) : $(BUILDDIR)/creole$(EXE_EXT)
-	@mkdir -p $(dir $@)
-	$(ECHO)cp -p $< $@
-
-$(BUILDDIR)/creole$(EXE_EXT) : $(BUILDDIR)/creole-build/creole.mak
-	$(ECHO)$(MAKE) -C $(dir $<) -f $(notdir $<) CC="$(CC)" LINKER="$(CC)"
-
-$(BUILDDIR)/creole-build/creole.mak : $(TRUNKDIR)/source/creole/creole.ex | $(CONFIG_FILE) $(EUCFG_FILE) $(BUILDDIR)/eu$(LIB_EXT)
-	$(ECHO)$(TRANSLATE) $(EUCFLAGS) -build-dir $(dir $@) -o $(BUILDDIR)/creole$(EXE_EXT) $<
-
-$(TRUNKDIR)/source/creole/creole.ex :
-	$(ECHO)git clone --depth=1 https://github.com/OpenEuphoria/creole $(TRUNKDIR)/source/creole
-
-.PHONY: creole
 
 endif
 

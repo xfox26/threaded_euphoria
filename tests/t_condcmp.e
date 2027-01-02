@@ -8,9 +8,9 @@ include std/os.e
 -- * 2. /source/version_info.rc
 -- * 3. /tests/t_condcmp.e
 -- * 4. /tests/t_euphoria_info.e
--- * 5. /docs/refman_2.txt (Euphoria MT Version Definitions)
+-- * 5. /docs/language/branching.md (Euphoria MT Version Definitions)
 -- * 6. /docs/release/ (Release notes)
--- * 7. /docs/manual.af (title + release notes)
+-- * 7. /docs/docs.json (version + release notes)
 
 
 ifdef hello then

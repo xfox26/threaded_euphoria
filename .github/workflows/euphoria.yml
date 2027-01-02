@@ -18,49 +18,27 @@ env:
 
 jobs:
   docs:
-    name: Build Offline HTML Docs
+    name: Build Offline HTML & PDF Docs
     runs-on: ubuntu-24.04
-    defaults:
-      run:
-        shell: bash
-        working-directory: ./source
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-tags: true
 
-      - name: Checkout creole
-        uses: actions/checkout@v6
-        with:
-          repository: OpenEuphoria/creole
-          path: source/creole
-          ref: master
-
-      - name: Checkout eudoc
-        uses: actions/checkout@v6
-        with:
-          repository: OpenEuphoria/eudoc
-          path: source/eudoc
-          ref: master
-
-      - name: Install build tools and Bootstrap Euphoria
+      - name: Install PDF renderer (WeasyPrint)
         run: |
           sudo apt-get update
-          sudo apt-get -qy install gcc make wget
-          wget -q https://github.com/OpenEuphoria/euphoria/releases/download/4.1.0/euphoria-4.1.0-Linux-x64-57179171dbed.tar.gz -O- | sudo tar -C /usr/local -xz euphoria-4.1.0-Linux-x64/{bin,include}
-          cd /usr/local/bin
-          sudo find /usr/local/euphoria-4.1.0-Linux-x64/bin -type f -executable -exec ln -sf {} \;
+          sudo apt-get -qy install python3 weasyprint
 
-      - name: Generate offline HTML manual
+      - name: Generate HTML, PDF, docs-index.json & llms.txt manual
         run: |
-          make -f build.mak PLATFORM=linux-x64 USE_CCACHE=0 WITH_EUBIN=0 WITH_EUDOC=1 WITH_CREOLE=1 config-linux-x64.gnu
-          make -f Makefile.gnu CONFIG_FILE=config-linux-x64.gnu \
-            EUDOC="eui -i $(pwd)/../include $(pwd)/eudoc/eudoc.ex" \
-            CREOLE="eui -i $(pwd)/../include $(pwd)/creole/creole.ex" \
-            htmldoc
+          python3 tools/build_docs.py \
+            --out source/build-linux-x64/html \
+            --pdf source/build-linux-x64/html/euphoriamt-1.0.0-manual.pdf \
+            --strict --check-links
 
-      - name: Upload HTML docs artifact
+      - name: Upload HTML & PDF docs artifact
         uses: actions/upload-artifact@v6
         with:
           name: html-docs
@@ -147,8 +125,8 @@ jobs:
 
       - name: Build Euphoria MT
         run: |
-          make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 eubin
-          make -f build.mak PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 config-${{ matrix.platform }}.gnu
+          make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 eubin
+          make -f build.mak PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 config-${{ matrix.platform }}.gnu
 
           if [[ "${{ matrix.platform }}" == linux-* ]]; then
             TARGETS="library shared-library debug-library debug-shared-library backend interpreter translator tools"
@@ -157,7 +135,7 @@ jobs:
           fi
 
           for t in $TARGETS; do
-            make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 WITH_EUDOC=0 WITH_CREOLE=0 "$t"
+            make -f build.mak -j$(nproc) PLATFORM=${{ matrix.platform }} USE_CCACHE=1 WITH_EUBIN=1 "$t"
           done
 
       - name: Verify eui -v identity and commit hash (Linux x64)

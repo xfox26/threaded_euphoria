@@ -6,22 +6,30 @@ JOBS ?= 2
 USE_CCACHE ?= 1
 WITH_EUBIN ?= 1
 
-EUBIN_ARGS := USE_CCACHE=$(USE_CCACHE) WITH_EUBIN=$(WITH_EUBIN) WITH_EUDOC=0 WITH_CREOLE=0
+EUBIN_ARGS := USE_CCACHE=$(USE_CCACHE) WITH_EUBIN=$(WITH_EUBIN)
 LINUX_TARGETS := library shared-library debug-library debug-shared-library backend interpreter translator tools
 WIN_TARGETS := library debug-library backend interpreter translator tools
 
-.PHONY: help linux windows test-threads test-tsan test-asan bench release clean
+.PHONY: help linux windows docs docs-check test-threads test-tsan test-asan bench release clean
 
 help:
 	@echo "Euphoria MT build targets:"
 	@echo "  make linux         Build native linux-x64 binaries and runtime libraries"
 	@echo "  make windows       Cross-compile windows-x64 binaries and runtime library"
+	@echo "  make docs          Build HTML, PDF, docs-index.json, llms.txt & print.html docs"
+	@echo "  make docs-check    Build docs with --strict --check-links --test-examples"
 	@echo "  make test-threads  Run concurrency & safety test suites (eui + euc)"
 	@echo "  make test-tsan     Run concurrency test suites under ThreadSanitizer (Linux)"
 	@echo "  make test-asan     Run concurrency test suites under AddressSanitizer (Linux)"
 	@echo "  make bench         Run quick benchmark suite from benchmarks/"
 	@echo "  make release       Package local linux-x64 and windows-x64 archives in dist/"
 	@echo "  make clean         Remove generated build directories in source/"
+
+docs:
+	python3 tools/build_docs.py --out source/build-linux-x64/html --pdf source/build-linux-x64/html/euphoriamt-1.0.0-manual.pdf
+
+docs-check:
+	python3 tools/build_docs.py --out source/build-linux-x64/html --strict --check-links --check-undocumented --test-examples
 
 linux:
 	$(MAKE) -C source -f build.mak -j$(JOBS) PLATFORM=linux-x64 $(EUBIN_ARGS) eubin
